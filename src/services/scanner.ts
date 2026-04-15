@@ -1,4 +1,4 @@
-import { expandPath, SUPPORTED_TOOLS, type Tool } from "../data/tools"
+import { expandPath, SUPPORTED_TOOLS, findConfigPath, type Tool } from "../data/tools"
 import type { ScanResult, MCPServer, Skill, ToolConfigState } from "../types"
 
 const configHashes = new Map<string, string>()
@@ -14,6 +14,55 @@ function hashConfig(content: any): string {
   return Math.abs(hash).toString(16).slice(0, 8)
 }
 
+function stripJsonComments(content: string): string {
+  let result = ""
+  let inString = false
+  let inSingleLineComment = false
+  let inMultiLineComment = false
+  
+  for (let i = 0; i < content.length; i++) {
+    const char = content[i]
+    const nextChar = content[i + 1]
+    
+    if (inSingleLineComment) {
+      if (char === "\n") {
+        inSingleLineComment = false
+        result += char
+      }
+      continue
+    }
+    
+    if (inMultiLineComment) {
+      if (char === "*" && nextChar === "/") {
+        inMultiLineComment = false
+        i++
+      }
+      continue
+    }
+    
+    if (char === '"' && (i === 0 || content[i-1] !== "\\")) {
+      inString = !inString
+    }
+    
+    if (!inString) {
+      if (char === "/" && nextChar === "/") {
+        inSingleLineComment = true
+        i++
+        continue
+      }
+      if (char === "/" && nextChar === "*") {
+        inMultiLineComment = true
+        i++
+        continue
+      }
+    }
+    
+    result += char
+  }
+  
+  return result
+}
+
 async function readConfigContent(filePath: string, format: string): Promise<any> {
   const file = Bun.file(filePath)
   if (!await file.exists()) {
@@ -21,8 +70,10 @@ async function readConfigContent(filePath: string, format: string): Promise<any>
   }
 
   try {
-    if (format === "json") {
-      return await file.json()
+    if (format === "json" || format === "jsonc") {
+      const text = await file.text()
+      const cleanText = format === "jsonc" ? stripJsonComments(text) : text
+      return JSON.parse(cleanText)
     }
     
     if (format === "toml") {
@@ -38,7 +89,7 @@ async function readConfigContent(filePath: string, format: string): Promise<any>
     }
     
     return await file.json()
-  } catch {
+  } catch (e) {
     return null
   }
 }
@@ -57,29 +108,35 @@ export async function detectAndScanTools(): Promise<{
   for (const tool of detectedTools) {
     if (!tool.detected) continue
 
-    const paths = getConfigPaths(tool)
+    const mcpPath = await findConfigPath(tool.id, "mcp")
+    const skillsPath = await findConfigPath(tool.id, "skills")
     
-    if (paths.mcp) {
-      const mcpResult = await scanMcpConfig(tool.id, paths.mcp, tool.configFormat)
+    if (mcpPath) {
+      const format = mcpPath.endsWith(".toml") ? "toml" 
+        : mcpPath.endsWith(".yaml") || mcpPath.endsWith(".yml") ? "yaml"
+        : mcpPath.endsWith(".jsonc") ? "jsonc"
+        : "json"
+      
+      const mcpResult = await scanMcpConfig(tool.id, mcpPath, format)
       mcpServers.push(...mcpResult)
       
-      const content = await readConfigContent(paths.mcp, tool.configFormat)
+      const content = await readConfigContent(mcpPath, format)
       if (content) {
         const currentHash = hashConfig(content)
-        const previousHash = configHashes.get(paths.mcp)
+        const previousHash = configHashes.get(mcpPath)
         configStates.push({
           toolId: tool.id,
-          configPath: paths.mcp,
+          configPath: mcpPath,
           currentHash,
           previousHash: previousHash || null,
           hasDrifted: previousHash !== undefined && previousHash !== currentHash,
         })
-        configHashes.set(paths.mcp, currentHash)
+        configHashes.set(mcpPath, currentHash)
       }
     }
 
-    if (paths.skills) {
-      const skillResult = await scanSkillDirectory(paths.skills, tool.id)
+    if (skillsPath) {
+      const skillResult = await scanSkillDirectory(skillsPath, tool.id)
       skills.push(...skillResult)
     }
   }
