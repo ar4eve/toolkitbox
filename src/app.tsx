@@ -2,20 +2,58 @@ import { useState, useMemo } from "react"
 import { useKeyboard } from "@opentui/react"
 import { Header } from "./components/Header"
 import { SkillList } from "./components/SkillList"
+import { ToolList } from "./components/ToolList"
+import { MCPServerList } from "./components/MCPServerList"
 import { SearchBar } from "./components/SearchBar"
 import { StatusBar } from "./components/StatusBar"
 import { useInventory } from "./hooks/useInventory"
 import { toggleSkill } from "./services/sync"
-import type { InventoryItem } from "./types"
 
-type Tab = "all" | "installed" | "updates"
+type Tab = "tools" | "skills" | "mcps" | "all" | "installed"
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<Tab>("all")
+  const [activeTab, setActiveTab] = useState<Tab>("tools")
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedIndex, setSelectedIndex] = useState(0)
 
-  const { items, loading, error, refresh, installedItems } = useInventory()
+  const { 
+    items, 
+    tools, 
+    mcpServers, 
+    skills, 
+    loading, 
+    error, 
+    refresh, 
+    installedItems,
+    detectedToolsCount 
+  } = useInventory()
+
+  const filteredTools = useMemo(() => {
+    if (!searchQuery) return tools
+    const q = searchQuery.toLowerCase()
+    return tools.filter(t => 
+      t.name.toLowerCase().includes(q) || 
+      t.executable.toLowerCase().includes(q)
+    )
+  }, [tools, searchQuery])
+
+  const filteredMcpServers = useMemo(() => {
+    if (!searchQuery) return mcpServers
+    const q = searchQuery.toLowerCase()
+    return mcpServers.filter(m => 
+      m.name.toLowerCase().includes(q) || 
+      m.tool.toLowerCase().includes(q)
+    )
+  }, [mcpServers, searchQuery])
+
+  const filteredSkills = useMemo(() => {
+    if (!searchQuery) return skills
+    const q = searchQuery.toLowerCase()
+    return skills.filter(s => 
+      s.name.toLowerCase().includes(q) || 
+      s.description.toLowerCase().includes(q)
+    )
+  }, [skills, searchQuery])
 
   const filteredItems = useMemo(() => {
     let result = items
@@ -36,15 +74,26 @@ export function App() {
     return result
   }, [items, activeTab, searchQuery])
 
+  const currentListLength = useMemo(() => {
+    switch (activeTab) {
+      case "tools": return filteredTools.length
+      case "mcps": return filteredMcpServers.length
+      case "skills": return filteredSkills.length
+      default: return filteredItems.length
+    }
+  }, [activeTab, filteredTools, filteredMcpServers, filteredSkills, filteredItems])
+
   useMemo(() => {
     setSelectedIndex(0)
-  }, [filteredItems])
+  }, [activeTab, searchQuery])
 
-  useKeyboard((key) => {
+  const handleKeyDown = (key: string) => {
+    const length = currentListLength
+    
     switch (key.name) {
       case "j":
       case "down":
-        setSelectedIndex((i) => Math.min(i + 1, filteredItems.length - 1))
+        setSelectedIndex((i) => Math.min(i + 1, length - 1))
         break
       case "k":
       case "up":
@@ -54,7 +103,7 @@ export function App() {
         setSelectedIndex(0)
         break
       case "G":
-        setSelectedIndex(filteredItems.length - 1)
+        setSelectedIndex(Math.max(0, length - 1))
         break
       case "r":
         refresh()
@@ -66,24 +115,39 @@ export function App() {
       case "escape":
         process.exit(0)
         break
+      case "t":
+        setActiveTab("tools")
+        break
+      case "s":
+        setActiveTab(activeTab === "skills" ? "tools" : "skills")
+        break
+      case "m":
+        setActiveTab(activeTab === "mcps" ? "tools" : "mcps")
+        break
     }
-  })
+  }
+
+  useKeyboard(handleKeyDown)
 
   const handleToggle = async () => {
-    const item = filteredItems[selectedIndex]
-    if (!item || item.tools.length === 0) return
+    if (activeTab === "skills" || activeTab === "all" || activeTab === "installed") {
+      const item = filteredItems[selectedIndex]
+      if (!item || item.tools.length === 0) return
 
-    const toolSkill = item.tools[0]
-    const newEnabled = !toolSkill.enabled
+      const toolSkill = item.tools[0]
+      const newEnabled = !toolSkill.enabled
 
-    await toggleSkill(toolSkill.tool, toolSkill.skillId, newEnabled)
-    refresh()
+      await toggleSkill(toolSkill.tool, toolSkill.skillId, newEnabled)
+      refresh()
+    }
   }
 
   const counts = {
+    tools: detectedToolsCount,
+    skills: skills.length,
+    mcps: mcpServers.length,
     all: items.length,
     installed: installedItems.length,
-    updates: 0,
   }
 
   return (
@@ -94,12 +158,8 @@ export function App() {
       backgroundColor="#0a0a0f"
     >
       <box paddingX={2} paddingY={1} borderBottomColor="#1a1b26" borderBottom={1}>
-        <text fg="#7aa2f7" bold>
-          Toolkitbox
-        </text>
-        <text fg="#565f89">
-          {" "}─── Manage your AI tools
-        </text>
+        <text fg="#7aa2f7" bold>Toolkitbox</text>
+        <text fg="#565f89"> ─── {detectedToolsCount}/7 tools detected</text>
       </box>
 
       <box paddingX={2} paddingY={1}>
@@ -111,18 +171,40 @@ export function App() {
       </box>
 
       <box flex={1} paddingX={2} overflow="hidden">
-        {loading && (
-          <text fg="#e0af68">Loading...</text>
-        )}
-        {error && (
-          <text fg="#f7768e">Error: {error}</text>
-        )}
+        {loading && <text fg="#e0af68">Loading...</text>}
+        {error && <text fg="#f7768e">Error: {error}</text>}
         {!loading && !error && (
           <>
-            {filteredItems.length === 0 ? (
-              <text fg="#565f89">No skills found</text>
-            ) : (
-              <SkillList items={filteredItems} selectedIndex={selectedIndex} />
+            {activeTab === "tools" && (
+              filteredTools.length === 0 ? (
+                <text fg="#565f89">No tools detected. Press 'r' to refresh.</text>
+              ) : (
+                <ToolList tools={filteredTools} selectedIndex={selectedIndex} />
+              )
+            )}
+            {activeTab === "mcps" && (
+              filteredMcpServers.length === 0 ? (
+                <text fg="#565f89">No MCP servers configured</text>
+              ) : (
+                <MCPServerList servers={filteredMcpServers} selectedIndex={selectedIndex} />
+              )
+            )}
+            {activeTab === "skills" && (
+              filteredSkills.length === 0 ? (
+                <text fg="#565f89">No skills found</text>
+              ) : (
+                <SkillList items={filteredSkills.map(s => ({
+                  skill: s,
+                  tools: []
+                }))} selectedIndex={selectedIndex} />
+              )
+            )}
+            {(activeTab === "all" || activeTab === "installed") && (
+              filteredItems.length === 0 ? (
+                <text fg="#565f89">No skills found</text>
+              ) : (
+                <SkillList items={filteredItems} selectedIndex={selectedIndex} />
+              )
             )}
           </>
         )}
@@ -133,7 +215,11 @@ export function App() {
       </box>
 
       <box paddingX={2} paddingY={1} borderTopColor="#1a1b26" borderTop={1}>
-        <StatusBar total={filteredItems.length} />
+        <StatusBar 
+          total={currentListLength} 
+          tab={activeTab}
+          detected={detectedToolsCount}
+        />
       </box>
     </box>
   )

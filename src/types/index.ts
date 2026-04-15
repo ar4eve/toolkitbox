@@ -6,12 +6,37 @@ export interface Skill {
   registry?: string
   version?: string
   enabled: boolean
+  tool?: string
+}
+
+export interface MCPServer {
+  name: string
+  tool: string
+  command: string
+  args: string[]
+  enabled: boolean
+  type: "stdio" | "http" | "sse"
+  url?: string
+}
+
+export interface Tool {
+  id: string
+  name: string
+  executable: string
+  configPath: string
+  configFormat: "json" | "toml" | "yaml" | "markdown"
+  skillsPath?: string
+  mcpPath?: string
+  detected: boolean
+  running?: boolean
 }
 
 export interface ToolConfig {
   name: string
   configPath: string
-  format: "json" | "markdown"
+  format: "json" | "toml" | "yaml" | "markdown"
+  skillsPath?: string
+  mcpPath?: string
 }
 
 export interface ToolSkill {
