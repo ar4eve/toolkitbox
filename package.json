@@ -1,0 +1,22 @@
+{
+  "name": "toolkitbox",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --watch src/index.tsx",
+    "build": "bun build src/index.tsx --compile --outfile toolkitbox",
+    "build:macos": "bun build src/index.tsx --compile --outfile toolkitbox-macos --target=bun-darwin-arm64",
+    "build:linux": "bun build src/index.tsx --compile --outfile toolkitbox-linux --target=bun-linux-x64",
+    "start": "bun run src/index.tsx"
+  },
+  "dependencies": {
+    "@opentui/core": "^0.1.97",
+    "@opentui/react": "^0.1.99",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "bun-types": "^1.0.0"
+  }
+}
