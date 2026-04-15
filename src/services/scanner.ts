@@ -1,14 +1,58 @@
 import { expandPath, SUPPORTED_TOOLS, type Tool } from "../data/tools"
-import type { ScanResult, MCPServer, Skill } from "../types"
+import type { ScanResult, MCPServer, Skill, ToolConfigState } from "../types"
+
+const configHashes = new Map<string, string>()
+
+function hashConfig(content: any): string {
+  const str = JSON.stringify(content, Object.keys(content).sort())
+  let hash = 0
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i)
+    hash = ((hash << 5) - hash) + char
+    hash = hash & hash
+  }
+  return Math.abs(hash).toString(16).slice(0, 8)
+}
+
+async function readConfigContent(filePath: string, format: string): Promise<any> {
+  const file = Bun.file(filePath)
+  if (!await file.exists()) {
+    return null
+  }
+
+  try {
+    if (format === "json") {
+      return await file.json()
+    }
+    
+    if (format === "toml") {
+      const { parse } = await import("smol-toml")
+      const content = await file.text()
+      return parse(content)
+    }
+    
+    if (format === "yaml") {
+      const yaml = await import("js-yaml")
+      const content = await file.text()
+      return yaml.load(content)
+    }
+    
+    return await file.json()
+  } catch {
+    return null
+  }
+}
 
 export async function detectAndScanTools(): Promise<{
   tools: Tool[]
   mcpServers: MCPServer[]
   skills: Skill[]
+  configStates: ToolConfigState[]
 }> {
   const detectedTools = await detectTools()
   const mcpServers: MCPServer[] = []
   const skills: Skill[] = []
+  const configStates: ToolConfigState[] = []
 
   for (const tool of detectedTools) {
     if (!tool.detected) continue
@@ -16,8 +60,22 @@ export async function detectAndScanTools(): Promise<{
     const paths = getConfigPaths(tool)
     
     if (paths.mcp) {
-      const mcpResult = await scanMcpConfig(tool.id, paths.mcp)
+      const mcpResult = await scanMcpConfig(tool.id, paths.mcp, tool.configFormat)
       mcpServers.push(...mcpResult)
+      
+      const content = await readConfigContent(paths.mcp, tool.configFormat)
+      if (content) {
+        const currentHash = hashConfig(content)
+        const previousHash = configHashes.get(paths.mcp)
+        configStates.push({
+          toolId: tool.id,
+          configPath: paths.mcp,
+          currentHash,
+          previousHash: previousHash || null,
+          hasDrifted: previousHash !== undefined && previousHash !== currentHash,
+        })
+        configHashes.set(paths.mcp, currentHash)
+      }
     }
 
     if (paths.skills) {
@@ -26,7 +84,44 @@ export async function detectAndScanTools(): Promise<{
     }
   }
 
-  return { tools: detectedTools, mcpServers, skills }
+  return { tools: detectedTools, mcpServers, skills, configStates }
+}
+
+export function hasConfigDrifted(toolId: string): boolean {
+  const tool = SUPPORTED_TOOLS.find(t => t.id === toolId)
+  if (!tool) return false
+  
+  const paths = getConfigPaths(tool)
+  if (!paths.mcp) return false
+  
+  const currentHash = configHashes.get(paths.mcp)
+  return currentHash !== undefined
+}
+
+export function getConfigDriftStatus(toolId: string): boolean | null {
+  const tool = SUPPORTED_TOOLS.find(t => t.id === toolId)
+  if (!tool) return null
+  
+  const paths = getConfigPaths(tool)
+  if (!paths.mcp) return null
+  
+  return configHashes.has(paths.mcp) ? configHashes.get(paths.mcp) !== undefined : null
+}
+
+export async function detectAndScanToolsWithDrift(): Promise<{
+  tools: Tool[]
+  mcpServers: MCPServer[]
+  skills: Skill[]
+  configStates: ToolConfigState[]
+  hasChanges: boolean
+}> {
+  const result = await detectAndScanTools()
+  const hasChanges = result.configStates.some(s => s.hasDrifted)
+  
+  return {
+    ...result,
+    hasChanges,
+  }
 }
 
 async function detectTools(): Promise<Tool[]> {
@@ -56,23 +151,22 @@ function getConfigPaths(tool: Tool): { config: string; mcp?: string; skills?: st
   }
 }
 
-async function scanMcpConfig(toolId: string, mcpPath: string): Promise<MCPServer[]> {
+async function scanMcpConfig(toolId: string, mcpPath: string, format: string = "json"): Promise<MCPServer[]> {
   try {
-    const file = Bun.file(mcpPath)
-    if (!await file.exists()) {
+    const content = await readConfigContent(mcpPath, format)
+    if (!content) {
       return []
     }
-
-    const content = await file.json()
     
     if (content.mcpServers) {
       return Object.entries(content.mcpServers).map(([name, config]: [string, any]) => ({
         name,
         tool: toolId,
-        command: config.command || "",
+        command: config.command || config.cmd || "",
         args: config.args || [],
-        enabled: config.enabled !== false,
-        type: "stdio" as const,
+        enabled: config.enabled !== false && config.disabled !== true,
+        type: config.url || config.httpUrl ? "http" as const : "stdio" as const,
+        url: config.url || config.httpUrl,
       }))
     }
     
@@ -84,6 +178,31 @@ async function scanMcpConfig(toolId: string, mcpPath: string): Promise<MCPServer
         args: config.args || [],
         enabled: true,
         type: "stdio" as const,
+      }))
+    }
+    
+    if (content.mcp) {
+      const mcpContent = content.mcp
+      return Object.entries(mcpContent).map(([name, config]: [string, any]) => ({
+        name,
+        tool: toolId,
+        command: config.command || config.cmd || "",
+        args: config.args || [],
+        enabled: config.enabled !== false,
+        type: config.type === "remote" ? "http" as const : "stdio" as const,
+        url: config.url,
+      }))
+    }
+    
+    if (content.mcp_servers) {
+      return Object.entries(content.mcp_servers).map(([name, config]: [string, any]) => ({
+        name,
+        tool: toolId,
+        command: config.command || config.cmd || "",
+        args: config.args || [],
+        enabled: config.enabled !== false,
+        type: config.url ? "http" as const : "stdio" as const,
+        url: config.url,
       }))
     }
     
@@ -204,9 +323,6 @@ export async function scanTools(tools: { name: string; configPath: string; forma
 
 function extractSkillsFromJson(tool: string, content: any): string[] {
   if (tool === "claude") {
-    return content?.skills?.map((s: any) => s.name) || []
-  }
-  if (tool === "cursor" || tool === "cline" || tool === "windsurf") {
     return content?.mcpServers ? Object.keys(content.mcpServers) : []
   }
   return []

@@ -76,3 +76,11 @@ export interface SyncResult {
   tool: string
   error?: string
 }
+
+export interface ToolConfigState {
+  toolId: string
+  configPath: string
+  currentHash: string
+  previousHash: string | null
+  hasDrifted: boolean
+}
