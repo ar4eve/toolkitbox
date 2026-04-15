@@ -5,9 +5,24 @@ TUI for managing AI skills and MCPs across multiple coding agents.
 ## Quick Start
 
 ```bash
-bun run src/index.tsx    # Development
-bun build src/index.tsx --compile --outfile toolkitbox  # Build binary
-./toolkitbox            # Run binary
+bun run src/index.tsx    # Development (recommended)
+./toolkitbox            # Binary - requires proper TTY
+```
+
+## Running the Binary
+
+The binary works best when run with a proper TTY. If you see "killed", use:
+
+```bash
+# Option 1: Run via bun (recommended)
+bun run src/index.tsx
+
+# Option 2: In tmux/screen
+tmux new -s toolkitbox -d './toolkitbox'
+# Then attach: tmux attach -t toolkitbox
+
+# Option 3: Force PTY
+script -q /dev/null ./toolkitbox
 ```
 
 ## Key Commands
