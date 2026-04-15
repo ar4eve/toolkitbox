@@ -15,10 +15,10 @@ export const SUPPORTED_TOOLS: Tool[] = [
     id: "opencode",
     name: "OpenCode",
     executable: "opencode",
-    configPath: "~/.config/opencode/opencode.json",
-    configFormat: "json",
+    configPath: "~/.config/opencode/opencode.jsonc",
+    configFormat: "jsonc",
     skillsPath: "~/.config/opencode/skills/",
-    mcpPath: "~/.config/opencode/opencode.json",
+    mcpPath: "~/.config/opencode/opencode.jsonc",
     detected: false,
   },
   {
@@ -123,67 +123,82 @@ export const SUPPORTED_TOOLS: Tool[] = [
   },
 ]
 
+export const TOOL_FALLBACK_PATHS: Record<string, { config: string[]; mcp: string[]; skills: string[] }> = {
+  opencode: {
+    config: ["~/.config/opencode/opencode.jsonc", "~/.config/opencode/opencode.json", "~/.opencode.json"],
+    mcp: ["~/.config/opencode/opencode.jsonc", "~/.config/opencode/opencode.json", "~/.opencode.json"],
+    skills: ["~/.config/opencode/skills/", "~/.opencode/skills/"],
+  },
+  claude: {
+    config: ["~/.claude.json", "~/.claude/settings.json"],
+    mcp: ["~/.claude.json", "~/.claude/mcp.json"],
+    skills: ["~/.claude/skills/"],
+  },
+  cursor: {
+    config: ["~/.cursor/mcp.json", "~/.cursor/settings/mcp.json"],
+    mcp: ["~/.cursor/mcp.json", "~/.cursor/settings/mcp.json"],
+    skills: ["~/.cursor/skills/", "~/.agents/skills/"],
+  },
+  gemini: {
+    config: ["~/.gemini/settings.json", "~/.gemini/config.json"],
+    mcp: ["~/.gemini/settings.json", "~/.gemini/mcp.json"],
+    skills: ["~/.gemini/skills/", "~/.agents/skills/"],
+  },
+  codex: {
+    config: ["~/.codex/config.toml", "~/.codex/config.json"],
+    mcp: ["~/.codex/config.toml"],
+    skills: ["~/.codex/skills/", "~/.agents/skills/"],
+  },
+  cline: {
+    config: ["~/.cline/data/settings/cline_mcp_settings.json"],
+    mcp: ["~/.cline/data/settings/cline_mcp_settings.json"],
+    skills: ["~/.cline/skills/", ".cline/skills/"],
+  },
+  windsurf: {
+    config: ["~/.codeium/windsurf/mcp_config.json"],
+    mcp: ["~/.codeium/windsurf/mcp_config.json"],
+    skills: ["~/.codeium/windsurf/skills/", ".windsurf/skills/", "~/.agents/skills/"],
+  },
+  qwen: {
+    config: ["~/.qwen/settings.json"],
+    mcp: ["~/.qwen/settings.json"],
+    skills: ["~/.qwen/skills/", ".qwen/skills/", "~/.agents/skills/"],
+  },
+  continue: {
+    config: ["~/.continue/config.yaml", "~/.continue/config.json"],
+    mcp: ["~/.continue/config.yaml", "~/.continue/config.json"],
+    skills: [],
+  },
+  amazonq: {
+    config: ["~/.aws/amazonq/mcp.json"],
+    mcp: ["~/.aws/amazonq/mcp.json"],
+    skills: [],
+  },
+  goose: {
+    config: ["~/.config/goose/config.yaml", "~/.goose/config.yaml"],
+    mcp: ["~/.config/goose/config.yaml", "~/.goose/config.yaml"],
+    skills: [],
+  },
+  trae: {
+    config: ["~/.trae/mcp.json"],
+    mcp: ["~/.trae/mcp.json"],
+    skills: [],
+  },
+}
+
 export const LEGACY_TOOLS: ToolConfig[] = [
-  {
-    name: "claude",
-    configPath: "~/.claude.json",
-    format: "json",
-  },
-  {
-    name: "opencode",
-    configPath: "~/.config/opencode/opencode.json",
-    format: "json",
-  },
-  {
-    name: "cursor",
-    configPath: "~/.cursor/mcp.json",
-    format: "json",
-  },
-  {
-    name: "gemini",
-    configPath: "~/.gemini/settings.json",
-    format: "json",
-  },
-  {
-    name: "codex",
-    configPath: "~/.codex/config.toml",
-    format: "toml",
-  },
-  {
-    name: "cline",
-    configPath: "~/.cline/data/settings/cline_mcp_settings.json",
-    format: "json",
-  },
-  {
-    name: "windsurf",
-    configPath: "~/.codeium/windsurf/mcp_config.json",
-    format: "json",
-  },
-  {
-    name: "qwen",
-    configPath: "~/.qwen/settings.json",
-    format: "json",
-  },
-  {
-    name: "continue",
-    configPath: "~/.continue/config.yaml",
-    format: "yaml",
-  },
-  {
-    name: "amazonq",
-    configPath: "~/.aws/amazonq/mcp.json",
-    format: "json",
-  },
-  {
-    name: "goose",
-    configPath: "~/.config/goose/config.yaml",
-    format: "yaml",
-  },
-  {
-    name: "trae",
-    configPath: "~/.trae/mcp.json",
-    format: "json",
-  },
+  { name: "claude", configPath: "~/.claude.json", format: "json" },
+  { name: "opencode", configPath: "~/.config/opencode/opencode.jsonc", format: "jsonc" },
+  { name: "cursor", configPath: "~/.cursor/mcp.json", format: "json" },
+  { name: "gemini", configPath: "~/.gemini/settings.json", format: "json" },
+  { name: "codex", configPath: "~/.codex/config.toml", format: "toml" },
+  { name: "cline", configPath: "~/.cline/data/settings/cline_mcp_settings.json", format: "json" },
+  { name: "windsurf", configPath: "~/.codeium/windsurf/mcp_config.json", format: "json" },
+  { name: "qwen", configPath: "~/.qwen/settings.json", format: "json" },
+  { name: "continue", configPath: "~/.continue/config.yaml", format: "yaml" },
+  { name: "amazonq", configPath: "~/.aws/amazonq/mcp.json", format: "json" },
+  { name: "goose", configPath: "~/.config/goose/config.yaml", format: "yaml" },
+  { name: "trae", configPath: "~/.trae/mcp.json", format: "json" },
 ]
 
 export const TOOLS = LEGACY_TOOLS
@@ -229,4 +244,32 @@ export function getConfigPaths(tool: Tool): { config: string; mcp?: string; skil
     mcp: tool.mcpPath ? expandPath(tool.mcpPath) : undefined,
     skills: tool.skillsPath ? expandPath(tool.skillsPath) : undefined,
   }
+}
+
+export async function findConfigPath(toolId: string, type: "config" | "mcp" | "skills"): Promise<string | null> {
+  const tool = SUPPORTED_TOOLS.find(t => t.id === toolId)
+  if (!tool) return null
+
+  const primaryPath = type === "config" ? tool.configPath 
+    : type === "mcp" ? tool.mcpPath 
+    : tool.skillsPath
+
+  if (primaryPath) {
+    const expanded = expandPath(primaryPath)
+    const file = Bun.file(expanded)
+    if (await file.exists()) {
+      return expanded
+    }
+  }
+
+  const fallbacks = TOOL_FALLBACK_PATHS[toolId]?.[type] || []
+  for (const path of fallbacks) {
+    const expanded = expandPath(path)
+    const file = Bun.file(expanded)
+    if (await file.exists()) {
+      return expanded
+    }
+  }
+
+  return null
 }

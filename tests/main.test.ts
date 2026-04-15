@@ -80,15 +80,15 @@ describe("scanner.ts", () => {
 })
 
 describe("sync.ts", () => {
-  test("toggleSkill returns success false for unknown tool", async () => {
-    const result = await toggleSkill("unknown-tool", "test-skill", true)
-    
-    expect(result.success).toBe(false)
-    expect(result.error).toBe("Unknown tool")
-  })
-
   test("toggleSkill returns error for non-existent config", async () => {
     const result = await toggleSkill("amazonq", "test-server", true)
+    
+    expect(result.success).toBe(false)
+    expect(result.error).toBe("Config not found")
+  })
+
+  test("toggleSkill returns error for unknown tool", async () => {
+    const result = await toggleSkill("unknown-tool", "test-skill", true)
     
     expect(result.success).toBe(false)
     expect(result.error).toBe("Config not found")

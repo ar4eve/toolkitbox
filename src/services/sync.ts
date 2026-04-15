@@ -1,14 +1,11 @@
-import { expandPath, getToolByName, SUPPORTED_TOOLS } from "../data/tools"
+import { expandPath, getToolByName, SUPPORTED_TOOLS, findConfigPath } from "../data/tools"
 import type { SyncResult } from "../types"
 
-function getToolConfigPath(toolId: string): string | undefined {
-  const tool = SUPPORTED_TOOLS.find(t => t.id === toolId)
-  return tool?.configPath
-}
-
-function getToolFormat(toolId: string): string {
-  const tool = SUPPORTED_TOOLS.find(t => t.id === toolId)
-  return tool?.configFormat || "json"
+function getToolFormat(filePath: string): string {
+  if (filePath.endsWith(".toml")) return "toml"
+  if (filePath.endsWith(".yaml") || filePath.endsWith(".yml")) return "yaml"
+  if (filePath.endsWith(".jsonc")) return "jsonc"
+  return "json"
 }
 
 async function readConfigFile(filePath: string, format: string): Promise<any> {
@@ -17,23 +14,81 @@ async function readConfigFile(filePath: string, format: string): Promise<any> {
     return null
   }
 
-  if (format === "json") {
+  try {
+    if (format === "json" || format === "jsonc") {
+      const text = await file.text()
+      if (format === "jsonc") {
+        const cleanText = stripJsonComments(text)
+        return JSON.parse(cleanText)
+      }
+      return JSON.parse(text)
+    }
+    
+    if (format === "toml") {
+      const { parse } = await import("smol-toml")
+      const content = await file.text()
+      return parse(content)
+    }
+    
+    if (format === "yaml") {
+      const yaml = await import("js-yaml")
+      const content = await file.text()
+      return yaml.load(content)
+    }
+    
     return await file.json()
+  } catch (e) {
+    return null
+  }
+}
+
+function stripJsonComments(content: string): string {
+  let result = ""
+  let inString = false
+  let inSingleLineComment = false
+  let inMultiLineComment = false
+  
+  for (let i = 0; i < content.length; i++) {
+    const char = content[i]
+    const nextChar = content[i + 1]
+    
+    if (inSingleLineComment) {
+      if (char === "\n") {
+        inSingleLineComment = false
+        result += char
+      }
+      continue
+    }
+    
+    if (inMultiLineComment) {
+      if (char === "*" && nextChar === "/") {
+        inMultiLineComment = false
+        i++
+      }
+      continue
+    }
+    
+    if (char === '"' && (i === 0 || content[i-1] !== "\\")) {
+      inString = !inString
+    }
+    
+    if (!inString) {
+      if (char === "/" && nextChar === "/") {
+        inSingleLineComment = true
+        i++
+        continue
+      }
+      if (char === "/" && nextChar === "*") {
+        inMultiLineComment = true
+        i++
+        continue
+      }
+    }
+    
+    result += char
   }
   
-  if (format === "toml") {
-    const { parse, stringify } = await import("smol-toml")
-    const content = await file.text()
-    return parse(content)
-  }
-  
-  if (format === "yaml") {
-    const yaml = await import("js-yaml")
-    const content = await file.text()
-    return yaml.load(content)
-  }
-  
-  return await file.json()
+  return result
 }
 
 async function writeConfigFile(filePath: string, format: string, content: any): Promise<void> {
@@ -61,21 +116,20 @@ export async function toggleSkill(
   enabled: boolean
 ): Promise<SyncResult> {
   try {
-    const configPath = getToolConfigPath(toolId)
+    const configPath = await findConfigPath(toolId, "mcp")
     if (!configPath) {
-      return { success: false, tool: toolId, error: "Unknown tool" }
+      return { success: false, tool: toolId, error: "Config not found" }
     }
 
-    const filePath = expandPath(configPath)
-    const format = getToolFormat(toolId)
-    const content = await readConfigFile(filePath, format)
+    const format = getToolFormat(configPath)
+    const content = await readConfigFile(configPath, format)
 
     if (!content) {
       return { success: false, tool: toolId, error: "Config not found" }
     }
 
     const updated = updateToolConfig(toolId, content, skillName, enabled)
-    await writeConfigFile(filePath, format, updated)
+    await writeConfigFile(configPath, format, updated)
 
     return { success: true, tool: toolId }
   } catch (error) {
