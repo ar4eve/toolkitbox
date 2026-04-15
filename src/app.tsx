@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react"
+import { useState, useMemo, useEffect } from "react"
 import { useKeyboard } from "@opentui/react"
 import { Header } from "./components/Header"
 import { SkillList } from "./components/SkillList"
@@ -6,8 +6,9 @@ import { ToolList } from "./components/ToolList"
 import { MCPServerList } from "./components/MCPServerList"
 import { SearchBar } from "./components/SearchBar"
 import { StatusBar } from "./components/StatusBar"
+import { ConfirmDialog } from "./components/ConfirmDialog"
 import { useInventory } from "./hooks/useInventory"
-import { toggleSkill } from "./services/sync"
+import { toggleMcpServer, toggleSkill } from "./services/sync"
 
 type Tab = "tools" | "skills" | "mcps" | "all" | "installed"
 
@@ -15,6 +16,13 @@ export function App() {
   const [activeTab, setActiveTab] = useState<Tab>("tools")
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedIndex, setSelectedIndex] = useState(0)
+  const [confirmAction, setConfirmAction] = useState<{
+    type: "toggle" | "bulk"
+    tool: string
+    name: string
+    enabled: boolean
+    callback: () => void
+  } | null>(null)
 
   const { 
     items, 
@@ -83,11 +91,21 @@ export function App() {
     }
   }, [activeTab, filteredTools, filteredMcpServers, filteredSkills, filteredItems])
 
-  useMemo(() => {
+  useEffect(() => {
     setSelectedIndex(0)
   }, [activeTab, searchQuery])
 
   const handleKeyDown = (key: string) => {
+    if (confirmAction) {
+      if (key.name === "y" || key.name === "enter") {
+        confirmAction.callback()
+        setConfirmAction(null)
+      } else if (key.name === "n" || key.name === "escape") {
+        setConfirmAction(null)
+      }
+      return
+    }
+
     const length = currentListLength
     
     switch (key.name) {
@@ -124,21 +142,70 @@ export function App() {
       case "m":
         setActiveTab(activeTab === "mcps" ? "tools" : "mcps")
         break
+      case "a":
+        handleBulkToggle()
+        break
     }
   }
 
   useKeyboard(handleKeyDown)
 
   const handleToggle = async () => {
-    if (activeTab === "skills" || activeTab === "all" || activeTab === "installed") {
+    if (activeTab === "mcps") {
+      const server = filteredMcpServers[selectedIndex]
+      if (!server) return
+
+      const newEnabled = !server.enabled
+      setConfirmAction({
+        type: "toggle",
+        tool: server.tool,
+        name: server.name,
+        enabled: newEnabled,
+        callback: async () => {
+          await toggleMcpServer(server.tool, server.name, newEnabled)
+          refresh()
+        },
+      })
+    } else if (activeTab === "skills" || activeTab === "all" || activeTab === "installed") {
       const item = filteredItems[selectedIndex]
       if (!item || item.tools.length === 0) return
 
       const toolSkill = item.tools[0]
       const newEnabled = !toolSkill.enabled
 
-      await toggleSkill(toolSkill.tool, toolSkill.skillId, newEnabled)
-      refresh()
+      setConfirmAction({
+        type: "toggle",
+        tool: toolSkill.tool,
+        name: toolSkill.skillId,
+        enabled: newEnabled,
+        callback: async () => {
+          await toggleSkill(toolSkill.tool, toolSkill.skillId, newEnabled)
+          refresh()
+        },
+      })
+    }
+  }
+
+  const handleBulkToggle = () => {
+    if (activeTab === "mcps" && filteredMcpServers.length > 0) {
+      const firstServer = filteredMcpServers[0]
+      const allSameEnabled = filteredMcpServers.every(s => s.enabled === firstServer.enabled)
+      const newEnabled = !firstServer.enabled
+
+      if (allSameEnabled) {
+        setConfirmAction({
+          type: "bulk",
+          tool: firstServer.tool,
+          name: `${filteredMcpServers.length} servers`,
+          enabled: newEnabled,
+          callback: async () => {
+            for (const server of filteredMcpServers) {
+              await toggleMcpServer(server.tool, server.name, newEnabled)
+            }
+            refresh()
+          },
+        })
+      }
     }
   }
 
@@ -159,7 +226,7 @@ export function App() {
     >
       <box paddingX={2} paddingY={1} borderBottomColor="#1a1b26" borderBottom={1}>
         <text fg="#7aa2f7" bold>Toolkitbox</text>
-        <text fg="#565f89"> ─── {detectedToolsCount}/7 tools detected</text>
+        <text fg="#565f89"> ─── {detectedToolsCount}/12 tools detected</text>
       </box>
 
       <box paddingX={2} paddingY={1}>
@@ -221,6 +288,15 @@ export function App() {
           detected={detectedToolsCount}
         />
       </box>
+
+      {confirmAction && (
+        <ConfirmDialog
+          title={confirmAction.type === "bulk" ? "Bulk Toggle MCP Servers" : "Toggle MCP Server"}
+          message={`${confirmAction.enabled ? "Enable" : "Disable"} "${confirmAction.name}" on ${confirmAction.tool}?`}
+          onConfirm={confirmAction.callback}
+          onCancel={() => setConfirmAction(null)}
+        />
+      )}
     </box>
   )
 }

@@ -1,14 +1,14 @@
 import { useState, useEffect, useCallback, useMemo } from "react"
-import { detectAndScanTools, scanTools } from "../services/scanner"
-import { parseToolConfig } from "../services/parser"
-import { TOOLS, expandPath, SUPPORTED_TOOLS, type Tool } from "../data/tools"
-import type { InventoryItem, MCPServer, Skill } from "../types"
+import { detectAndScanTools } from "../services/scanner"
+import { type Tool } from "../data/tools"
+import type { InventoryItem, MCPServer, Skill, ToolConfigState } from "../types"
 
 interface InventoryState {
   items: InventoryItem[]
   tools: Tool[]
   mcpServers: MCPServer[]
   skills: Skill[]
+  configStates: ToolConfigState[]
   loading: boolean
   error: string | null
 }
@@ -19,6 +19,7 @@ export function useInventory() {
     tools: [],
     mcpServers: [],
     skills: [],
+    configStates: [],
     loading: false,
     error: null,
   })
@@ -27,53 +28,70 @@ export function useInventory() {
     setState(s => ({ ...s, loading: true, error: null }))
 
     try {
-      const { tools, mcpServers, skills } = await detectAndScanTools()
+      const result = await detectAndScanTools()
+      const { tools, mcpServers, skills, configStates } = result
       
-      const results = await scanTools(TOOLS)
       const inventory: InventoryItem[] = []
-
-      for (const result of results) {
-        if (!result.exists) continue
-
-        const toolConfig = TOOLS.find((t) => t.name === result.tool)
-        if (!toolConfig) continue
-
-        const filePath = expandPath(toolConfig.configPath)
-        const file = Bun.file(filePath)
+      
+      for (const server of mcpServers) {
+        const existing = inventory.find((i) => i.skill.name === server.name)
         
-        if (!(await file.exists())) continue
+        if (existing) {
+          existing.tools.push({
+            tool: server.tool,
+            skillId: server.name,
+            enabled: server.enabled,
+          })
+        } else {
+          inventory.push({
+            skill: {
+              id: `${server.tool}-${server.name}`,
+              name: server.name,
+              description: server.command ? `MCP: ${server.command} ${server.args?.join(" ")}` : "MCP Server",
+              source: "local",
+              enabled: server.enabled,
+              tool: server.tool,
+            },
+            tools: [
+              {
+                tool: server.tool,
+                skillId: server.name,
+                enabled: server.enabled,
+              },
+            ],
+          })
+        }
+      }
+      
+      for (const skill of skills) {
+        const existing = inventory.find((i) => i.skill.name === skill.name && i.skill.source === skill.source)
         
-        const content = await file.json()
-        const parsedSkills = await parseToolConfig(result.tool, content)
-
-        for (const skill of parsedSkills) {
-          const existing = inventory.find((i) => i.skill.name === skill.name)
-
-          if (existing) {
+        if (existing) {
+          if (!existing.tools.find(t => t.tool === skill.tool)) {
             existing.tools.push({
-              tool: result.tool,
+              tool: skill.tool!,
               skillId: skill.name,
               enabled: skill.enabled,
             })
-          } else {
-            inventory.push({
-              skill: {
-                id: skill.name,
-                name: skill.name,
-                description: skill.description,
-                source: "local",
-                enabled: true,
-                tool: result.tool,
-              },
-              tools: [
-                {
-                  tool: result.tool,
-                  skillId: skill.name,
-                  enabled: skill.enabled,
-                },
-              ],
-            })
           }
+        } else {
+          inventory.push({
+            skill: {
+              id: skill.id,
+              name: skill.name,
+              description: skill.description,
+              source: skill.source,
+              enabled: skill.enabled,
+              tool: skill.tool,
+            },
+            tools: [
+              {
+                tool: skill.tool!,
+                skillId: skill.name,
+                enabled: skill.enabled,
+              },
+            ],
+          })
         }
       }
 
@@ -82,6 +100,7 @@ export function useInventory() {
         tools,
         mcpServers,
         skills,
+        configStates,
         loading: false,
         error: null,
       })
@@ -108,15 +127,28 @@ export function useInventory() {
     [state.tools]
   )
 
+  const hasConfigChanges = useMemo(
+    () => state.configStates.some(s => s.hasDrifted),
+    [state.configStates]
+  )
+
+  const driftedTools = useMemo(
+    () => state.configStates.filter(s => s.hasDrifted).map(s => s.toolId),
+    [state.configStates]
+  )
+
   return {
     items: state.items,
     tools: state.tools,
     mcpServers: state.mcpServers,
     skills: state.skills,
+    configStates: state.configStates,
     loading: state.loading,
     error: state.error,
     refresh,
     installedItems,
     detectedToolsCount,
+    hasConfigChanges,
+    driftedTools,
   }
 }
