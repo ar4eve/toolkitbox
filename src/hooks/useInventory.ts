@@ -1,19 +1,34 @@
 import { useState, useEffect, useCallback, useMemo } from "react"
-import { scanTools } from "../services/scanner"
+import { detectAndScanTools, scanTools } from "../services/scanner"
 import { parseToolConfig } from "../services/parser"
-import { TOOLS, expandPath } from "../data/tools"
-import type { InventoryItem } from "../types"
+import { TOOLS, expandPath, SUPPORTED_TOOLS, type Tool } from "../data/tools"
+import type { InventoryItem, MCPServer, Skill } from "../types"
+
+interface InventoryState {
+  items: InventoryItem[]
+  tools: Tool[]
+  mcpServers: MCPServer[]
+  skills: Skill[]
+  loading: boolean
+  error: string | null
+}
 
 export function useInventory() {
-  const [items, setItems] = useState<InventoryItem[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [state, setState] = useState<InventoryState>({
+    items: [],
+    tools: [],
+    mcpServers: [],
+    skills: [],
+    loading: false,
+    error: null,
+  })
 
   const refresh = useCallback(async () => {
-    setLoading(true)
-    setError(null)
+    setState(s => ({ ...s, loading: true, error: null }))
 
     try {
+      const { tools, mcpServers, skills } = await detectAndScanTools()
+      
       const results = await scanTools(TOOLS)
       const inventory: InventoryItem[] = []
 
@@ -29,9 +44,9 @@ export function useInventory() {
         if (!(await file.exists())) continue
         
         const content = await file.json()
-        const skills = await parseToolConfig(result.tool, content)
+        const parsedSkills = await parseToolConfig(result.tool, content)
 
-        for (const skill of skills) {
+        for (const skill of parsedSkills) {
           const existing = inventory.find((i) => i.skill.name === skill.name)
 
           if (existing) {
@@ -48,6 +63,7 @@ export function useInventory() {
                 description: skill.description,
                 source: "local",
                 enabled: true,
+                tool: result.tool,
               },
               tools: [
                 {
@@ -61,11 +77,20 @@ export function useInventory() {
         }
       }
 
-      setItems(inventory)
+      setState({
+        items: inventory,
+        tools,
+        mcpServers,
+        skills,
+        loading: false,
+        error: null,
+      })
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load inventory")
-    } finally {
-      setLoading(false)
+      setState(s => ({
+        ...s,
+        loading: false,
+        error: e instanceof Error ? e.message : "Failed to load inventory",
+      }))
     }
   }, [])
 
@@ -74,15 +99,24 @@ export function useInventory() {
   }, [refresh])
 
   const installedItems = useMemo(
-    () => items.filter((item) => item.tools.some((t) => t.enabled)),
-    [items]
+    () => state.items.filter((item) => item.tools.some((t) => t.enabled)),
+    [state.items]
+  )
+
+  const detectedToolsCount = useMemo(
+    () => state.tools.filter(t => t.detected).length,
+    [state.tools]
   )
 
   return {
-    items,
-    loading,
-    error,
+    items: state.items,
+    tools: state.tools,
+    mcpServers: state.mcpServers,
+    skills: state.skills,
+    loading: state.loading,
+    error: state.error,
     refresh,
     installedItems,
+    detectedToolsCount,
   }
 }

@@ -1,16 +1,17 @@
-type Tab = "all" | "installed" | "updates"
+type Tab = "tools" | "skills" | "mcps" | "all" | "installed"
 
 interface HeaderProps {
   activeTab: Tab
   onTabChange: (tab: Tab) => void
-  counts: { all: number; installed: number; updates: number }
+  counts: { tools: number; skills: number; mcps: number; all: number; installed: number }
 }
 
 export function Header(props: HeaderProps) {
   const tabs: { key: Tab; label: string }[] = [
+    { key: "tools", label: "Tools" },
+    { key: "mcps", label: "MCPs" },
+    { key: "skills", label: "Skills" },
     { key: "all", label: "All" },
-    { key: "installed", label: "Installed" },
-    { key: "updates", label: "Updates" },
   ]
 
   return (
@@ -24,7 +25,7 @@ export function Header(props: HeaderProps) {
         </text>
       ))}
       <text fg="#565f89">
-        {" "}({props.counts[props.activeTab]})
+        {" "}({props.counts[props.activeTab] || 0})
       </text>
     </box>
   )
