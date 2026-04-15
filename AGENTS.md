@@ -64,3 +64,25 @@ Config paths (in `src/data/tools.ts`):
 - React 19 with SolidJS-like signals
 - Build produces ~68MB single binary
 - No tests currently (add with `bun test`)
+
+## Building
+
+```bash
+# Build for current platform
+bun build src/index.tsx --compile --outfile toolkitbox
+
+# Build for all platforms
+bun run build:all
+
+# Build specific platforms
+bun run build:macos      # Apple Silicon
+bun run build:macos:x64   # Intel
+bun run build:linux       # Linux x64
+```
+
+## GitHub Actions CI
+
+The repo includes `.github/workflows/` with:
+- CI on push/PR
+- Release builds on tag push
+- Builds for macOS (arm64, x64), Linux (x64)
