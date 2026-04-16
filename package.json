@@ -14,7 +14,8 @@
     "build:linux": "bun build src/index.tsx --compile --outfile toolkitbox-linux-x64 --target=bun-linux-x64",
     "build:win": "bun build src/index.tsx --compile --outfile toolkitbox.exe --target=bun-windows-x64",
     "build:all": "bun run build:macos && bun run build:macos:x64 && bun run build:linux",
-    "start": "bun run src/index.tsx"
+    "start": "bun run src/index.tsx",
+    "test": "bun test"
   },
   "dependencies": {
     "@opentui/core": "^0.1.97",

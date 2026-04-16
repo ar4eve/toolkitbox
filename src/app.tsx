@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react"
+import { useState, useMemo, useEffect, useCallback, useRef } from "react"
 import { useKeyboard } from "@opentui/react"
 import { Header } from "./components/Header"
 import { SkillList } from "./components/SkillList"
@@ -23,6 +23,7 @@ export function App() {
     enabled: boolean
     callback: () => void
   } | null>(null)
+  const listScrollRef = useRef(0)
 
   const { 
     items, 
@@ -93,9 +94,10 @@ export function App() {
 
   useEffect(() => {
     setSelectedIndex(0)
+    listScrollRef.current = 0
   }, [activeTab, searchQuery])
 
-  const handleKeyDown = (key: string) => {
+  const handleKeyDown = useCallback((key: { name: string; ctrl?: boolean; meta?: boolean }) => {
     if (confirmAction) {
       if (key.name === "y" || key.name === "enter") {
         confirmAction.callback()
@@ -107,6 +109,7 @@ export function App() {
     }
 
     const length = currentListLength
+    if (length === 0) return
     
     switch (key.name) {
       case "j":
@@ -118,7 +121,15 @@ export function App() {
         setSelectedIndex((i) => Math.max(i - 1, 0))
         break
       case "g":
-        setSelectedIndex(0)
+        if (key.ctrl || key.meta) {
+          setSelectedIndex(0)
+        } else {
+          const isFirstPress = listScrollRef.current === 0
+          setSelectedIndex(0)
+          if (!isFirstPress) {
+            listScrollRef.current = -1
+          }
+        }
         break
       case "G":
         setSelectedIndex(Math.max(0, length - 1))
@@ -146,7 +157,7 @@ export function App() {
         handleBulkToggle()
         break
     }
-  }
+  }, [confirmAction, currentListLength, activeTab, refresh])
 
   useKeyboard(handleKeyDown)
 
@@ -217,6 +228,46 @@ export function App() {
     installed: installedItems.length,
   }
 
+  const renderList = () => {
+    if (activeTab === "tools") {
+      if (filteredTools.length === 0) {
+        return <text fg="#565f89">No tools detected. Press 'r' to refresh.</text>
+      }
+      return <ToolList tools={filteredTools} selectedIndex={selectedIndex} />
+    }
+    
+    if (activeTab === "mcps") {
+      if (filteredMcpServers.length === 0) {
+        return <text fg="#565f89">No MCP servers configured</text>
+      }
+      return <MCPServerList servers={filteredMcpServers} selectedIndex={selectedIndex} />
+    }
+    
+    if (activeTab === "skills") {
+      if (filteredSkills.length === 0) {
+        return <text fg="#565f89">No skills found</text>
+      }
+      return (
+        <SkillList 
+          items={filteredSkills.map(s => ({
+            skill: s,
+            tools: []
+          }))} 
+          selectedIndex={selectedIndex} 
+        />
+      )
+    }
+    
+    if (activeTab === "all" || activeTab === "installed") {
+      if (filteredItems.length === 0) {
+        return <text fg="#565f89">No skills found</text>
+      }
+      return <SkillList items={filteredItems} selectedIndex={selectedIndex} />
+    }
+    
+    return null
+  }
+
   return (
     <box
       width="100%"
@@ -227,54 +278,24 @@ export function App() {
       <box paddingX={2} paddingY={1} borderBottomColor="#1a1b26" borderBottom={1}>
         <text fg="#7aa2f7" bold>Toolkitbox</text>
         <text fg="#565f89"> ─── {detectedToolsCount}/12 tools detected</text>
+        <text fg="#565f89"> │ </text>
+        <text fg="#e0af68">{skills.length} skills</text>
       </box>
 
-      <box paddingX={2} paddingY={1}>
+      <box paddingX={2} paddingY={1} flexDirection="row" alignItems="center">
         <Header
           activeTab={activeTab}
           onTabChange={setActiveTab}
           counts={counts}
         />
+        <text fg="#565f89"> │ </text>
+        <text fg="#e0af68">{skills.length} skills</text>
       </box>
 
       <box flex={1} paddingX={2} overflow="hidden">
         {loading && <text fg="#e0af68">Loading...</text>}
         {error && <text fg="#f7768e">Error: {error}</text>}
-        {!loading && !error && (
-          <>
-            {activeTab === "tools" && (
-              filteredTools.length === 0 ? (
-                <text fg="#565f89">No tools detected. Press 'r' to refresh.</text>
-              ) : (
-                <ToolList tools={filteredTools} selectedIndex={selectedIndex} />
-              )
-            )}
-            {activeTab === "mcps" && (
-              filteredMcpServers.length === 0 ? (
-                <text fg="#565f89">No MCP servers configured</text>
-              ) : (
-                <MCPServerList servers={filteredMcpServers} selectedIndex={selectedIndex} />
-              )
-            )}
-            {activeTab === "skills" && (
-              filteredSkills.length === 0 ? (
-                <text fg="#565f89">No skills found</text>
-              ) : (
-                <SkillList items={filteredSkills.map(s => ({
-                  skill: s,
-                  tools: []
-                }))} selectedIndex={selectedIndex} />
-              )
-            )}
-            {(activeTab === "all" || activeTab === "installed") && (
-              filteredItems.length === 0 ? (
-                <text fg="#565f89">No skills found</text>
-              ) : (
-                <SkillList items={filteredItems} selectedIndex={selectedIndex} />
-              )
-            )}
-          </>
-        )}
+        {!loading && !error && renderList()}
       </box>
 
       <box paddingX={2} paddingY={1} borderTopColor="#1a1b26" borderTop={1}>

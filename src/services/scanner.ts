@@ -1,4 +1,4 @@
-import { expandPath, SUPPORTED_TOOLS, findConfigPath, type Tool } from "../data/tools"
+import { expandPath, SUPPORTED_TOOLS, findConfigPath, findAllConfigPaths, type Tool } from "../data/tools"
 import type { ScanResult, MCPServer, Skill, ToolConfigState } from "../types"
 
 const configHashes = new Map<string, string>()
@@ -139,6 +139,18 @@ export async function detectAndScanTools(): Promise<{
       const skillResult = await scanSkillDirectory(skillsPath, tool.id)
       skills.push(...skillResult)
     }
+
+    const allSkillsPaths = await findAllConfigPaths(tool.id, "skills")
+    for (const skillPath of allSkillsPaths) {
+      if (skillPath !== skillsPath) {
+        const additionalSkills = await scanSkillDirectory(skillPath, tool.id)
+        for (const skill of additionalSkills) {
+          if (!skills.find(s => s.id === skill.id)) {
+            skills.push(skill)
+          }
+        }
+      }
+    }
   }
 
   return { tools: detectedTools, mcpServers, skills, configStates }
@@ -271,8 +283,11 @@ async function scanMcpConfig(toolId: string, mcpPath: string, format: string = "
 
 async function scanSkillDirectory(skillsPath: string, toolId: string): Promise<Skill[]> {
   try {
-    const dir = Bun.file(skillsPath)
-    if (!await dir.exists()) {
+    const expandedDir = expandPath(skillsPath)
+    const dir = Bun.file(expandedDir)
+    
+    const stat = await dir.stat()
+    if (!stat.isDirectory) {
       return []
     }
 
@@ -294,16 +309,11 @@ async function scanSkillDirectory(skillsPath: string, toolId: string): Promise<S
 
 async function getSkillFiles(dirPath: string): Promise<string[]> {
   const expandedDir = expandPath(dirPath)
-  const dir = Bun.file(expandedDir)
-  
-  if (!await dir.exists()) {
-    return []
-  }
 
   try {
-    const contents = await dir.text()
-    const lines = contents.split("\n").filter((line) => line.trim())
-    return lines.filter((line) => line.includes(".md") || line.includes("/"))
+    const glob = new Bun.Glob(`${expandedDir}/*/SKILL.md`)
+    const skillFiles = Array.from(glob.scanSync({ absolute: true }))
+    return skillFiles
   } catch {
     return []
   }
@@ -336,8 +346,14 @@ async function parseSkillFile(filePath: string, toolId: string): Promise<Skill |
 
 function extractSkillName(filePath: string): string {
   const parts = filePath.split("/")
-  const lastPart = parts[parts.length - 1]
-  return lastPart.replace(/\.md$/, "").replace(/-$/, "")
+  const fileName = parts[parts.length - 1]
+  
+  if (fileName === "SKILL.md" || fileName.endsWith(".md")) {
+    const dirName = parts[parts.length - 2]
+    return dirName.replace(/-$/, "")
+  }
+  
+  return fileName.replace(/\.md$/, "").replace(/-$/, "")
 }
 
 export async function scanTools(tools: { name: string; configPath: string; format: string }[]): Promise<ScanResult[]> {

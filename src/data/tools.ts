@@ -127,62 +127,62 @@ export const TOOL_FALLBACK_PATHS: Record<string, { config: string[]; mcp: string
   opencode: {
     config: ["~/.config/opencode/opencode.jsonc", "~/.config/opencode/opencode.json", "~/.opencode.json"],
     mcp: ["~/.config/opencode/opencode.jsonc", "~/.config/opencode/opencode.json", "~/.opencode.json"],
-    skills: ["~/.config/opencode/skills/", "~/.opencode/skills/"],
+    skills: ["~/.config/opencode/skills/", "~/.opencode/skills/", "~/.agents/skills/", ".opencode/skills/", ".agents/skills/"],
   },
   claude: {
-    config: ["~/.claude.json", "~/.claude/settings.json"],
-    mcp: ["~/.claude.json", "~/.claude/mcp.json"],
-    skills: ["~/.claude/skills/"],
+    config: ["~/.claude.json", "~/.claude/settings.json", ".mcp.json"],
+    mcp: ["~/.claude.json", "~/.claude/mcp.json", ".mcp.json"],
+    skills: ["~/.claude/skills/", "~/.agents/skills/", ".claude/skills/", ".agents/skills/"],
   },
   cursor: {
-    config: ["~/.cursor/mcp.json", "~/.cursor/settings/mcp.json"],
-    mcp: ["~/.cursor/mcp.json", "~/.cursor/settings/mcp.json"],
-    skills: ["~/.cursor/skills/", "~/.agents/skills/"],
+    config: ["~/.cursor/mcp.json", "~/.cursor/settings/mcp.json", ".cursor/mcp.json", ".mcp.json"],
+    mcp: ["~/.cursor/mcp.json", "~/.cursor/settings/mcp.json", ".cursor/mcp.json", ".mcp.json"],
+    skills: ["~/.cursor/skills/", "~/.agents/skills/", ".cursor/skills/", ".agents/skills/"],
   },
   gemini: {
-    config: ["~/.gemini/settings.json", "~/.gemini/config.json"],
-    mcp: ["~/.gemini/settings.json", "~/.gemini/mcp.json"],
-    skills: ["~/.gemini/skills/", "~/.agents/skills/"],
+    config: ["~/.gemini/settings.json", "~/.gemini/config.json", ".gemini/settings.json"],
+    mcp: ["~/.gemini/settings.json", "~/.gemini/mcp.json", ".gemini/mcp.json"],
+    skills: ["~/.gemini/skills/", "~/.agents/skills/", ".gemini/skills/", ".agents/skills/"],
   },
   codex: {
-    config: ["~/.codex/config.toml", "~/.codex/config.json"],
-    mcp: ["~/.codex/config.toml"],
-    skills: ["~/.codex/skills/", "~/.agents/skills/"],
+    config: ["~/.codex/config.toml", "~/.codex/config.json", ".codex/config.toml"],
+    mcp: ["~/.codex/config.toml", ".mcp.json"],
+    skills: ["~/.codex/skills/", "~/.agents/skills/", ".codex/skills/", ".agents/skills/"],
   },
   cline: {
-    config: ["~/.cline/data/settings/cline_mcp_settings.json"],
-    mcp: ["~/.cline/data/settings/cline_mcp_settings.json"],
-    skills: ["~/.cline/skills/", ".cline/skills/"],
+    config: ["~/.cline/data/settings/cline_mcp_settings.json", ".cline/mcp.json", ".mcp.json"],
+    mcp: ["~/.cline/data/settings/cline_mcp_settings.json", ".cline/mcp.json", ".mcp.json"],
+    skills: ["~/.cline/skills/", ".cline/skills/", ".agents/skills/"],
   },
   windsurf: {
-    config: ["~/.codeium/windsurf/mcp_config.json"],
-    mcp: ["~/.codeium/windsurf/mcp_config.json"],
-    skills: ["~/.codeium/windsurf/skills/", ".windsurf/skills/", "~/.agents/skills/"],
+    config: ["~/.codeium/windsurf/mcp_config.json", ".windsurf/mcp.json", ".mcp.json"],
+    mcp: ["~/.codeium/windsurf/mcp_config.json", ".windsurf/mcp.json", ".mcp.json"],
+    skills: ["~/.codeium/windsurf/skills/", ".windsurf/skills/", "~/.agents/skills/", ".agents/skills/"],
   },
   qwen: {
-    config: ["~/.qwen/settings.json"],
-    mcp: ["~/.qwen/settings.json"],
-    skills: ["~/.qwen/skills/", ".qwen/skills/", "~/.agents/skills/"],
+    config: ["~/.qwen/settings.json", ".qwen/settings.json"],
+    mcp: ["~/.qwen/settings.json", ".qwen/mcp.json"],
+    skills: ["~/.qwen/skills/", ".qwen/skills/", "~/.agents/skills/", ".agents/skills/"],
   },
   continue: {
-    config: ["~/.continue/config.yaml", "~/.continue/config.json"],
-    mcp: ["~/.continue/config.yaml", "~/.continue/config.json"],
-    skills: [],
+    config: ["~/.continue/config.yaml", "~/.continue/config.json", ".continue/config.yaml"],
+    mcp: ["~/.continue/config.yaml", "~/.continue/config.json", ".continue/mcp.json"],
+    skills: ["~/.agents/skills/", ".agents/skills/"],
   },
   amazonq: {
-    config: ["~/.aws/amazonq/mcp.json"],
-    mcp: ["~/.aws/amazonq/mcp.json"],
-    skills: [],
+    config: ["~/.aws/amazonq/mcp.json", ".amazonq/mcp.json", ".mcp.json"],
+    mcp: ["~/.aws/amazonq/mcp.json", ".amazonq/mcp.json", ".mcp.json"],
+    skills: ["~/.agents/skills/", ".agents/skills/"],
   },
   goose: {
-    config: ["~/.config/goose/config.yaml", "~/.goose/config.yaml"],
-    mcp: ["~/.config/goose/config.yaml", "~/.goose/config.yaml"],
-    skills: [],
+    config: ["~/.config/goose/config.yaml", "~/.goose/config.yaml", ".goose/config.yaml"],
+    mcp: ["~/.config/goose/config.yaml", "~/.goose/config.yaml", ".goose/mcp.json"],
+    skills: ["~/.agents/skills/", ".agents/skills/"],
   },
   trae: {
-    config: ["~/.trae/mcp.json"],
-    mcp: ["~/.trae/mcp.json"],
-    skills: [],
+    config: ["~/.trae/mcp.json", ".trae/mcp.json", ".mcp.json"],
+    mcp: ["~/.trae/mcp.json", ".trae/mcp.json", ".mcp.json"],
+    skills: ["~/.agents/skills/", ".agents/skills/"],
   },
 }
 
@@ -256,8 +256,7 @@ export async function findConfigPath(toolId: string, type: "config" | "mcp" | "s
 
   if (primaryPath) {
     const expanded = expandPath(primaryPath)
-    const file = Bun.file(expanded)
-    if (await file.exists()) {
+    if (await pathExists(expanded)) {
       return expanded
     }
   }
@@ -265,11 +264,50 @@ export async function findConfigPath(toolId: string, type: "config" | "mcp" | "s
   const fallbacks = TOOL_FALLBACK_PATHS[toolId]?.[type] || []
   for (const path of fallbacks) {
     const expanded = expandPath(path)
-    const file = Bun.file(expanded)
-    if (await file.exists()) {
+    if (await pathExists(expanded)) {
       return expanded
     }
   }
 
   return null
+}
+
+async function pathExists(filePath: string): Promise<boolean> {
+  const file = Bun.file(filePath)
+  try {
+    const stat = await file.stat()
+    return stat.isDirectory || stat.isFile
+  } catch {
+    return false
+  }
+}
+
+export async function findAllConfigPaths(toolId: string, type: "config" | "mcp" | "skills"): Promise<string[]> {
+  const tool = SUPPORTED_TOOLS.find(t => t.id === toolId)
+  if (!tool) return []
+
+  const paths: string[] = []
+
+  const primaryPath = type === "config" ? tool.configPath 
+    : type === "mcp" ? tool.mcpPath 
+    : tool.skillsPath
+
+  if (primaryPath) {
+    const expanded = expandPath(primaryPath)
+    if (await pathExists(expanded)) {
+      paths.push(expanded)
+    }
+  }
+
+  const fallbacks = TOOL_FALLBACK_PATHS[toolId]?.[type] || []
+  for (const path of fallbacks) {
+    const expanded = expandPath(path)
+    if (!paths.includes(expanded)) {
+      if (await pathExists(expanded)) {
+        paths.push(expanded)
+      }
+    }
+  }
+
+  return paths
 }
