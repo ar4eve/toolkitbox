@@ -248,10 +248,3 @@ func EnsureConfigDir() error {
 func ConfigPath() string {
 	return filepath.Join(GetDefaultConfigDir(), "config.toml")
 }
-
-func fmtBool(b bool) string {
-	if b {
-		return "true"
-	}
-	return "false"
-}

@@ -3,7 +3,6 @@ package scanner
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,18 +14,18 @@ import (
 
 // Scanner handles detection of AI tools and their MCP/skill configurations
 type Scanner struct {
-	Tools       []config.Tool
-	MCPServers  []config.MCPServer
-	Skills      []config.Skill
+	Tools        []config.Tool
+	MCPServers   []config.MCPServer
+	Skills       []config.Skill
 	configHashes map[string]string
 }
 
 // New creates a new Scanner instance
 func New() *Scanner {
 	return &Scanner{
-		Tools:       []config.Tool{},
-		MCPServers:  []config.MCPServer{},
-		Skills:      []config.Skill{},
+		Tools:        []config.Tool{},
+		MCPServers:   []config.MCPServer{},
+		Skills:       []config.Skill{},
 		configHashes: make(map[string]string),
 	}
 }
@@ -124,7 +123,7 @@ func parseMcpServers(servers map[string]interface{}, toolName string) []config.M
 		m := cfg.(map[string]interface{})
 		server := config.MCPServer{
 			Name:    name,
-			Tool:   toolName,
+			Tool:    toolName,
 			Enabled: true,
 		}
 
@@ -211,7 +210,6 @@ func hashConfig(content []byte) string {
 	hash := 0
 	for _, b := range content {
 		hash = ((hash << 5) - hash) + int(b)
-		hash = hash & hash
 	}
 	if hash < 0 {
 		hash = -hash
@@ -318,23 +316,7 @@ func ReadFileContent(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// fileExists checks if a file exists
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
-}
-
-// expandPath expands ~ to home directory
-func expandPath(path string) string {
-	if strings.HasPrefix(path, "~") {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return path
-		}
-		return strings.Replace(path, "~", home, 1)
-	}
-	return path
-}
+// ReadYAMLFile reads and parses a YAML file
 
 // stripJsonComments removes // and /* */ comments from JSON
 func stripJsonComments(content string) string {
@@ -416,32 +398,6 @@ func ReadYAMLFile(path string) (map[string]interface{}, error) {
 	}
 
 	return data, nil
-}
-
-// parseJSONWithComments parses JSON that may contain comments
-func parseJSONWithComments(content string) (map[string]interface{}, error) {
-	cleanContent := stripJsonComments(content)
-	var data map[string]interface{}
-	err := json.Unmarshal([]byte(cleanContent), &data)
-	return data, err
-}
-
-// copyFile copies a file from src to dst
-func copyFile(src, dst string) error {
-	sourceFile, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer sourceFile.Close()
-
-	destFile, err := os.Create(dst)
-	if err != nil {
-		return err
-	}
-	defer destFile.Close()
-
-	_, err = io.Copy(destFile, sourceFile)
-	return err
 }
 
 // GetMCPServerPath returns the MCP config path for a tool
