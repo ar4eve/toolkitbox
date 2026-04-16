@@ -1,6 +1,6 @@
 # Toolkitbox
 
-TUI for managing AI skills and MCPs across multiple coding agents.
+TUI for managing AI skills and MCPs across multiple coding agents. Built with Go + Bubble Tea.
 
 ## Supported Tools
 
@@ -11,17 +11,22 @@ TUI for managing AI skills and MCPs across multiple coding agents.
 - Codex
 - Cline
 - Windsurf
+- Qwen Code
+- Continue.dev
+- Amazon Q
+- Goose
+- Trae
 
 ## Installation
 
 ### Quick Install (macOS/Linux)
 
 ```bash
-# Via bun (recommended)
-bun install -g toolkitbox
+# Via Go (recommended)
+go install github.com/ambaragrawal/toolkitbox@latest
 
 # Or run directly
-bun run src/index.tsx
+go run main.go
 ```
 
 ### From Source
@@ -31,11 +36,8 @@ bun run src/index.tsx
 git clone https://github.com/ambaragrawal/toolkitbox.git
 cd toolkitbox
 
-# Install dependencies
-bun install
-
 # Build the binary
-bun build src/index.tsx --compile --outfile toolkitbox
+make build
 
 # Run
 ./toolkitbox
@@ -52,23 +54,21 @@ chmod +x toolkitbox
 ./toolkitbox
 
 # macOS (Intel)
-curl -L https://github.com/ambaragrawal/toolkitbox/releases/latest/download/toolkitbox-darwin-x64 -o toolkitbox
+curl -L https://github.com/ambaragrawal/toolkitbox/releases/latest/download/toolkitbox-darwin-amd64 -o toolkitbox
 chmod +x toolkitbox
 ./toolkitbox
 
 # Linux
-curl -L https://github.com/ambaragrawal/toolkitbox/releases/latest/download/toolkitbox-linux-x64 -o toolkitbox
+curl -L https://github.com/ambaragrawal/toolkitbox/releases/latest/download/toolkitbox-linux-amd64 -o toolkitbox
 chmod +x toolkitbox
 ./toolkitbox
 ```
 
 ## Usage
 
-### Running the App
-
 ```bash
-# Via bun (recommended for development)
-bun run src/index.tsx
+# Run with Go
+go run main.go
 
 # Or use the pre-built binary
 ./toolkitbox
@@ -78,47 +78,49 @@ bun run src/index.tsx
 
 | Key | Action |
 |-----|--------|
-| `j` / `k` | Navigate up/down |
+| `j` / `k` or `↑` / `↓` | Navigate up/down |
+| `g` / `G` | Jump to top/bottom |
 | `t` | Tools tab |
 | `m` | MCPs tab |
 | `s` | Skills tab |
-| `r` | Refresh detection |
-| `Space` | Toggle enable/disable |
+| `/` | Search |
+| `Space` | Toggle (requires Y confirmation) |
+| `a` | Toggle all MCPs |
+| `r` | Refresh |
+| `?` | Help |
 | `q` | Quit |
 
 ## Building from Source
 
 ```bash
 # Install dependencies
-bun install
+go mod download
 
 # Build for current platform
-bun build src/index.tsx --compile --outfile toolkitbox
+make build
 
 # Build for all platforms
-bun run build:all
+make build-all
 ```
 
 ## Features
 
 - **Tool Detection**: Auto-detects installed AI coding tools
-- **MCP Server Management**: View and manage MCP servers across tools
+- **MCP Server Management**: View and toggle MCP servers across tools
 - **Skills Discovery**: Find skills from config directories
 - **Visual Status**: See which tools and MCPs are enabled
+- **Config Drift Detection**: Track config file changes
 
 ## Requirements
 
-- Bun runtime (for development)
-- Terminal with TTY support (for binary)
+- Go 1.24+
+- Terminal with TTY support
 
 ### Running Without TTY
 
-If the binary shows "killed", try:
+If the binary gets killed, try:
 
 ```bash
-# Via bun
-bun run src/index.tsx
-
 # Force PTY
 script -q /dev/null ./toolkitbox
 
@@ -126,6 +128,11 @@ script -q /dev/null ./toolkitbox
 tmux new -s toolkitbox -d './toolkitbox'
 tmux attach -t toolkitbox
 ```
+
+## Tech Stack
+
+- [Bubble Tea](https://github.com/charmbracelet/bubbletea) - TUI framework
+- [Lip Gloss](https://github.com/charmbracelet/lipgloss) - Styling
 
 ## License
 
