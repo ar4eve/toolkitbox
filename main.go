@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/toolkitbox/toolkitbox/internal/config"
@@ -49,10 +48,9 @@ type Model struct {
 	// Scanner
 	Scanner *scanner.Scanner
 
-	// Viewport for lists
-	viewport viewport.Model
-	width    int
-	height   int
+	// Terminal dimensions
+	width  int
+	height int
 }
 
 // NewModel creates a new application model
@@ -318,7 +316,7 @@ func (m *Model) toggleAllMCPs() (tea.Model, tea.Cmd) {
 	}
 
 	for _, mcp := range mcps {
-		m.Scanner.ToggleMCPServer(mcp.Tool, mcp.Name, anyDisabled)
+		_ = m.Scanner.ToggleMCPServer(mcp.Tool, mcp.Name, anyDisabled)
 		mcp.Enabled = anyDisabled
 	}
 
