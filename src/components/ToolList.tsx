@@ -5,21 +5,28 @@ interface ToolListProps {
   selectedIndex: number
 }
 
+const VISIBLE_ROWS = 15
+
 export function ToolList(props: ToolListProps) {
+  const startIndex = Math.max(0, props.selectedIndex - Math.floor(VISIBLE_ROWS / 2))
+  const endIndex = Math.min(props.tools.length, startIndex + VISIBLE_ROWS)
+  const visibleTools = props.tools.slice(startIndex, endIndex)
+  const adjustedSelectedIndex = props.selectedIndex - startIndex
+
   return (
     <box flexDirection="column">
-      {props.tools.map((tool, index) => (
+      {visibleTools.map((tool, index) => (
         <box 
-          key={tool.id}
+          key={startIndex + index}
           flexDirection="row" 
           alignItems="center" 
           paddingX={1} 
-          backgroundColor={index === props.selectedIndex ? "#1a1b26" : "transparent"}
+          backgroundColor={index === adjustedSelectedIndex ? "#1a1b26" : "transparent"}
         >
           <text width={4} fg={tool.detected ? "#9ece6a" : "#f7768e"}>
             {tool.detected ? "✓" : "✗"}
           </text>
-          <text width={20} fg={index === props.selectedIndex ? "#7aa2f7" : "#c0caf5"}>
+          <text width={20} fg={index === adjustedSelectedIndex ? "#7aa2f7" : "#c0caf5"}>
             {tool.name}
           </text>
           <text width={15} fg="#565f89">
