@@ -3,329 +3,544 @@ package app
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/toolkitbox/toolkitbox/internal/config"
 	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
 )
 
-func (m Model) contentBudget() int {
-	header := lipgloss.Height(m.renderHeader())
-	footer := lipgloss.Height(m.renderFooter())
-	status := 1
-	decor := 6
-	budget := m.height - header - footer - status - decor
-	if budget < 1 {
+const (
+	tabToolsLabel  = "AI Coding Tools"
+	tabMCPsLabel   = "MCP Servers"
+	tabSkillsLabel = "Skills"
+)
+
+// chromeHeight: header + tabs + status + footer, plus the search line
+// while a search is active.
+func (m Model) chromeHeight() int {
+	c := 4
+	if m.searching {
+		c++
+	}
+	return c
+}
+
+// panelRows is the number of text lines inside the list panel borders.
+func (m Model) panelRows() int {
+	rows := m.height - m.chromeHeight() - 2
+	if rows < 1 {
 		return 1
 	}
-	return budget
+	return rows
+}
+
+func (m Model) innerWidth() int {
+	w := m.width - 4 // panel borders + horizontal padding
+	if w < 10 {
+		return 10
+	}
+	return w
 }
 
 func (m Model) View() string {
-	if m.loading && len(m.sc.Tools()) == 0 {
-		return styles.AppStyle.Render(m.loadingView())
+	if m.width <= 0 {
+		m.width = 80
 	}
-	if m.showHelp {
-		return styles.AppStyle.Render(m.helpView())
-	}
-	if m.showConfirm {
-		return styles.AppStyle.Render(m.confirmView())
+	if m.height <= 0 {
+		m.height = 24
 	}
 
-	var content string
-	switch m.activeTab {
-	case TabTools:
-		content = m.renderToolsView()
-	case TabMCPs:
-		content = m.renderMCPsView()
-	default:
-		content = m.renderSkillsView()
+	switch {
+	case m.loading && len(m.sc.Tools()) == 0:
+		return m.centered(m.loadingView())
+	case m.showHelp:
+		return m.centered(m.helpView())
+	case m.showConfirm:
+		return m.centered(m.confirmView())
 	}
 
-	body := lipgloss.JoinVertical(lipgloss.Top,
-		m.renderHeader(),
-		content,
-		m.renderStatusLine(),
-	)
-	if m.width > 0 {
-		body = lipgloss.NewStyle().Width(m.width).Render(body)
+	lines := []string{m.renderHeader(), m.renderTabs()}
+	if m.searching {
+		lines = append(lines, m.renderSearchLine())
 	}
-	return styles.AppStyle.Render(body + "\n" + m.renderFooter())
+	lines = append(lines, m.renderActivePanel(), m.renderStatusLine(), m.renderFooter())
+	body := strings.Join(lines, "\n")
+	return styles.AppStyle.Width(m.width).Render(body)
+}
+
+func (m Model) centered(content string) string {
+	return styles.AppStyle.Render(lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, content))
+}
+
+// padTwoZone places a right-aligned zone on the same line as left,
+// filling the middle with spaces. Total width is returned exactly w.
+func padTwoZone(leftStyled, leftPlain, rightStyled, rightPlain string, w int) string {
+	lw := utf8.RuneCountInString(leftPlain)
+	rw := utf8.RuneCountInString(rightPlain)
+	avail := w - lw - 1
+	if avail < 0 {
+		return truncatePlain(leftPlain, w)
+	}
+	if rw > avail {
+		rightPlain = truncatePlain(rightPlain, avail)
+		rightStyled = styles.HeaderTotals.Render(rightPlain)
+		rw = utf8.RuneCountInString(rightPlain)
+	}
+	gap := w - lw - rw
+	if gap < 0 {
+		gap = 0
+	}
+	return leftStyled + strings.Repeat(" ", gap) + rightStyled
+}
+
+func truncatePlain(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= w {
+		return s
+	}
+	if w == 1 {
+		return "…"
+	}
+	return string(runes[:w-1]) + "…"
+}
+
+func padRight(s string, w int) string {
+	n := utf8.RuneCountInString(s)
+	if n >= w {
+		return s
+	}
+	return s + strings.Repeat(" ", w-n)
+}
+
+func padOrTruncate(s string, w int) string {
+	runes := []rune(s)
+	if len(runes) > w {
+		if w <= 1 {
+			return string(runes[:w])
+		}
+		return string(runes[:w-1]) + "…"
+	}
+	return padRight(s, w)
 }
 
 func (m Model) renderHeader() string {
-	tabs := []string{
-		fmt.Sprintf("Tools (%d)", len(m.sc.Tools())),
-		fmt.Sprintf("MCPs (%d)", len(m.sc.MCPServers())),
-		fmt.Sprintf("Skills (%d)", len(m.sc.Skills())),
-	}
-	items := make([]string, 0, len(tabs))
-	for i, tab := range tabs {
-		if Tab(i) == m.activeTab {
-			items = append(items, styles.TabActive.Render(tab))
-		} else {
-			items = append(items, styles.TabNormal.Render(tab))
+	installed := 0
+	for _, t := range m.sc.Tools() {
+		if t.Installed {
+			installed++
 		}
 	}
-	header := styles.TabContainer.Render(lipgloss.JoinHorizontal(lipgloss.Top, items...))
-	if m.searching {
-		cursor := "█"
-		header += "\n" + styles.SearchBar.Render(styles.SearchPrompt.Render(" / ")+m.searchQuery+cursor)
-	} else if m.refreshing {
-		header += "\n" + styles.StatusBar.Render(styles.HelpText.Render("Refreshing..."))
+	totals := fmt.Sprintf("%d/%d tools · %d/%d mcp · %d skills",
+		installed, len(m.sc.Tools()),
+		m.sc.EnabledMCPServers(), len(m.sc.MCPServers()),
+		len(m.sc.Skills()))
+	left := styles.AppTitle.Render("◆ toolkitbox")
+	right := styles.HeaderTotals.Render(totals)
+	return padTwoZone(left, "◆ toolkitbox", right, totals, m.width)
+}
+
+func (m Model) renderTabs() string {
+	tabs := []struct {
+		label  string
+		count  int
+		active bool
+	}{
+		{"Tools", len(m.sc.Tools()), m.activeTab == TabTools},
+		{"MCPs", len(m.sc.MCPServers()), m.activeTab == TabMCPs},
+		{"Skills", len(m.sc.Skills()), m.activeTab == TabSkills},
 	}
-	return header
+	parts := make([]string, 0, len(tabs))
+	for _, t := range tabs {
+		label := fmt.Sprintf(" %s %d ", t.label, t.count)
+		if t.active {
+			parts = append(parts, styles.TabActive.Render(label))
+		} else {
+			parts = append(parts, styles.TabInactive.Render(label))
+		}
+	}
+	return " " + strings.Join(parts, " ")
+}
+
+func (m Model) renderSearchLine() string {
+	q := truncatePlain(m.searchQuery, m.width-6)
+	line := padRight(" / "+q+"█", m.width-2)
+	return " " + styles.SearchBar.Render(line)
+}
+
+func (m Model) renderActivePanel() string {
+	switch m.activeTab {
+	case TabTools:
+		return m.renderListPanel(tabToolsLabel, m.filteredToolRefs(), TabTools, m.renderToolRow)
+	case TabMCPs:
+		return m.renderListPanel(tabMCPsLabel, m.filteredMCPRefs(), TabMCPs, m.renderMCPRow)
+	default:
+		return m.renderListPanel(tabSkillsLabel, m.filteredSkillRefs(), TabSkills, m.renderSkillRow)
+	}
+}
+
+// renderListPanel draws the bordered panel: a title line with scroll
+// metadata, then the visible window of rows.
+func (m Model) renderListPanel(title string, refs []ref, tab Tab, rowAt func(ref, bool) string) string {
+	innerW := m.innerWidth()
+	total := len(refs)
+	visible := m.visibleItems()
+	start := m.scroll[tab]
+	end := start + visible
+	if end > total {
+		end = total
+	}
+
+	meta := "empty"
+	if total > 0 {
+		if visible >= total {
+			meta = fmt.Sprintf("%d total", total)
+		} else {
+			meta = fmt.Sprintf("%d-%d of %d", start+1, end, total)
+		}
+	}
+	titleLine := padTwoZone(
+		styles.PanelTitle.Render(title), title,
+		styles.PanelMeta.Render(meta), meta,
+		innerW,
+	)
+
+	rows := make([]string, 0, m.panelRows())
+	rows = append(rows, titleLine)
+
+	if total == 0 {
+		msg, hint := m.emptyStateText(tab)
+		rows = append(rows, "", m.centeredInWidth(styles.EmptyTitle.Render(msg), innerW))
+		if hint != "" {
+			rows = append(rows, m.centeredInWidth(styles.EmptyHint.Render(hint), innerW))
+		}
+	} else {
+		for pos := start; pos < end; pos++ {
+			rows = append(rows, rowAt(refs[pos], pos == m.sel[tab]))
+		}
+	}
+
+	for len(rows) < m.panelRows() {
+		rows = append(rows, "")
+	}
+	rows = rows[:m.panelRows()]
+
+	return styles.Panel.
+		Width(m.width-2).
+		Height(m.panelRows()).
+		Padding(0, 1).
+		Render(strings.Join(rows, "\n"))
+}
+
+func (m Model) centeredInWidth(s string, w int) string {
+	gap := (w - utf8.RuneCountInString(s)) / 2
+	if gap < 0 {
+		gap = 0
+	}
+	return strings.Repeat(" ", gap) + s
+}
+
+func (m Model) emptyStateText(tab Tab) (string, string) {
+	if m.searchQuery != "" {
+		return "No matches", "esc clears the search"
+	}
+	switch tab {
+	case TabTools:
+		return "No coding tools detected", "tool configs appear here automatically"
+	case TabMCPs:
+		return "No MCP servers configured", "add servers to a tool config, then press r"
+	default:
+		return "No skills installed", "skill folders with SKILL.md appear here"
+	}
+}
+
+// buildRow assembles a full-width row: left zone (pre-styled), gap,
+// right zone (plain detail, truncated to fit). Selected rows render as
+// one uniformly-highlighted line across the full width.
+func buildRow(styledLeft, plainLeft, right string, rightStyle lipgloss.Style, innerW int, selected bool) string {
+	lw := utf8.RuneCountInString(plainLeft)
+	rw := utf8.RuneCountInString(right)
+	avail := innerW - lw - 2
+	if avail < 0 {
+		plainLeft = truncatePlain(plainLeft, innerW)
+		styledLeft = styles.RowName.Render(plainLeft)
+		lw = utf8.RuneCountInString(plainLeft)
+		right = ""
+		rw = 0
+		avail = 0
+	} else if rw > avail {
+		right = truncatePlain(right, avail)
+		rw = utf8.RuneCountInString(right)
+	}
+	gap := innerW - lw - rw
+	if selected {
+		return styles.SelRow.Render(plainLeft + strings.Repeat(" ", gap) + right)
+	}
+	return styledLeft + strings.Repeat(" ", gap) + rightStyle.Render(right)
+}
+
+func nameColumn(names []string, minW, maxW int) int {
+	w := minW
+	for _, n := range names {
+		if l := utf8.RuneCountInString(n); l > w {
+			w = l
+		}
+	}
+	if w > maxW {
+		w = maxW
+	}
+	return w
+}
+
+func (m Model) renderToolRow(r ref, selected bool) string {
+	tool := m.sc.Tools()[r.idx]
+
+	dot, dotPlain := styles.DotOn.Render("●"), "●"
+	nameStyle := styles.RowName
+	if !tool.Installed {
+		dot, dotPlain = styles.DotOff.Render("·"), "·"
+		nameStyle = styles.RowNameDim
+	}
+
+	name := padOrTruncate(tool.DisplayName, m.toolNameCol())
+	plainLeft := dotPlain + " " + name
+	styledLeft := dot + " " + nameStyle.Render(name)
+
+	if tool.HasConfigDrift {
+		styledLeft += "  " + styles.BadgeDrift.Render("⚠ drift")
+		plainLeft += "  ⚠ drift"
+	}
+	if errCount := m.toolErrCount(tool.Name); errCount > 0 {
+		badge := fmt.Sprintf("✘ %d", errCount)
+		styledLeft += "  " + styles.BadgeError.Render(badge)
+		plainLeft += "  " + badge
+	}
+
+	rightStyle := styles.RowDetail
+	right := fmt.Sprintf("%d/%d mcp · %d skills · %s",
+		tool.EnabledMCPCount, len(tool.MCPServers), len(tool.Skills), tool.ConfigPath)
+	if !tool.Installed {
+		right = "not installed"
+		rightStyle = styles.RowDim
+	}
+
+	return buildRow(styledLeft, plainLeft, right, rightStyle, m.innerWidth(), selected)
+}
+
+func (m Model) renderMCPRow(r ref, selected bool) string {
+	server := m.sc.MCPServers()[r.idx]
+
+	dot := styles.DotOff.Render("○")
+	dotPlain := "○"
+	if server.Enabled {
+		dot = styles.DotOn.Render("●")
+		dotPlain = "●"
+	}
+
+	name := padOrTruncate(server.Name, m.mcpNameCol())
+	plainLeft := dotPlain + " " + name
+	styledLeft := dot + " " + styles.RowName.Render(name)
+
+	if server.Drift {
+		styledLeft += "  " + styles.BadgeDrift.Render("⚠ drift")
+		plainLeft += "  ⚠ drift"
+	}
+
+	detail := server.URL
+	if server.Command != "" {
+		detail = strings.Join(append([]string{server.Command}, server.Args...), " ")
+	}
+	right := server.Tool
+	if detail != "" {
+		right += " · " + detail
+	}
+
+	return buildRow(styledLeft, plainLeft, right, styles.RowDetail, m.innerWidth(), selected)
+}
+
+func (m Model) renderSkillRow(r ref, selected bool) string {
+	skill := m.sc.Skills()[r.idx]
+
+	dot := styles.DotOff.Render("○")
+	dotPlain := "○"
+	if skill.Enabled {
+		dot = styles.DotOn.Render("●")
+		dotPlain = "●"
+	}
+
+	name := padOrTruncate(skill.Name, m.skillNameCol())
+	plainLeft := dotPlain + " " + name
+	styledLeft := dot + " " + styles.RowName.Render(name)
+
+	right := skill.Tool
+	if skill.Description != "" {
+		right += " · " + skill.Description
+	} else {
+		right += " · no description"
+	}
+
+	return buildRow(styledLeft, plainLeft, right, styles.RowDetail, m.innerWidth(), selected)
+}
+
+func (m Model) toolNameCol() int {
+	var names []string
+	for _, r := range m.filteredToolRefs() {
+		names = append(names, m.sc.Tools()[r.idx].DisplayName)
+	}
+	return nameColumn(names, 12, 22)
+}
+
+func (m Model) mcpNameCol() int {
+	var names []string
+	for _, r := range m.filteredMCPRefs() {
+		names = append(names, m.sc.MCPServers()[r.idx].Name)
+	}
+	return nameColumn(names, 12, 28)
+}
+
+func (m Model) skillNameCol() int {
+	var names []string
+	for _, r := range m.filteredSkillRefs() {
+		names = append(names, m.sc.Skills()[r.idx].Name)
+	}
+	return nameColumn(names, 12, 28)
+}
+
+func (m Model) toolErrCount(toolName string) int {
+	n := 0
+	for _, e := range m.sc.Errors() {
+		if e.Tool == toolName {
+			n++
+		}
+	}
+	return n
 }
 
 func (m Model) renderStatusLine() string {
-	line := ""
+	const prefix = " "
 	switch {
 	case m.errorMsg != "":
-		line = styles.StatusErrorText.Render(" ✘ " + m.errorMsg)
+		msg := truncatePlain(m.errorMsg, m.width-4)
+		return prefix + styles.StatusErr.Render("✘ "+msg)
 	case m.statusMsg != "":
-		line = styles.StatusInfoText.Render(" ✔ " + m.statusMsg)
-	default:
-		hint := "Press ? for help"
-		if desc, ok := m.sc.HistoryTopDesc(); ok {
-			hint += " · u to undo: " + desc
-		}
-		line = styles.StatusBar.Render(styles.HelpText.Render(" " + hint))
+		msg := truncatePlain(m.statusMsg, m.width-4)
+		return prefix + styles.StatusOk.Render("✔ "+msg)
 	}
-	return line
+	if desc, ok := m.sc.HistoryTopDesc(); ok {
+		msg := truncatePlain("↶ "+desc+" · u to undo", m.width-4)
+		return prefix + styles.StatusHint.Render(msg)
+	}
+	return ""
 }
 
 func (m Model) renderFooter() string {
-	hints := []string{
-		styles.HelpKey.Render("↑↓") + styles.HelpText.Render("Navigate"),
-		styles.HelpKey.Render("Space") + styles.HelpText.Render("Toggle"),
-		styles.HelpKey.Render("/") + styles.HelpText.Render("Search"),
-		styles.HelpKey.Render("a") + styles.HelpText.Render("All"),
-		styles.HelpKey.Render("u") + styles.HelpText.Render("Undo"),
-		styles.HelpKey.Render("r") + styles.HelpText.Render("Refresh"),
-		styles.HelpKey.Render("?") + styles.HelpText.Render("Help"),
-		styles.HelpKey.Render("q") + styles.HelpText.Render("Quit"),
+	hints := []struct{ key, label string }{
+		{"↑↓", "move"},
+		{"space", "toggle"},
+		{"/", "find"},
+		{"a", "all"},
+		{"u", "undo"},
+		{"r", "reload"},
+		{"?", "help"},
+		{"q", "quit"},
 	}
-	return styles.FooterStyle.Render(lipgloss.JoinHorizontal(lipgloss.Top, hints...))
-}
-
-func (m Model) renderToolsView() string {
-	refs := m.filteredToolRefs()
-	rows := make([]string, 0, len(refs)+2)
-	rows = append(rows, styles.ListTitle.Render("AI Coding Tools"))
-	for pos, r := range refs {
-		rows = append(rows, m.renderToolRow(m.sc.Tools()[r.idx], pos == m.sel[TabTools]))
-	}
-	return m.renderListFrame(rows, refs, TabTools)
-}
-
-func (m Model) renderMCPsView() string {
-	refs := m.filteredMCPRefs()
-	rows := make([]string, 0, len(refs)+2)
-	rows = append(rows, styles.ListTitle.Render("MCP Servers"))
-	for pos, r := range refs {
-		rows = append(rows, m.renderMCPRow(m.sc.MCPServers()[r.idx], pos == m.sel[TabMCPs]))
-	}
-	return m.renderListFrame(rows, refs, TabMCPs)
-}
-
-func (m Model) renderSkillsView() string {
-	refs := m.filteredSkillRefs()
-	rows := make([]string, 0, len(refs)+2)
-	rows = append(rows, styles.ListTitle.Render("Skills"))
-	for pos, r := range refs {
-		rows = append(rows, m.renderSkillRow(m.sc.Skills()[r.idx], pos == m.sel[TabSkills]))
-	}
-	return m.renderListFrame(rows, refs, TabSkills)
-}
-
-func (m Model) renderListFrame(rows []string, refs []ref, tab Tab) string {
-	if len(refs) == 0 {
-		msg := map[Tab]string{
-			TabTools:  "No tools detected",
-			TabMCPs:   "No MCP servers configured",
-			TabSkills: "No skills installed",
-		}[tab]
-		rows = append(rows, styles.ListItem.Render(
-			lipgloss.NewStyle().Foreground(styles.TextMuted).Render(msg),
-		))
-		return styles.ListContainer.Render(strings.Join(rows, "\n"))
-	}
-
-	start := m.scroll[tab]
-	visible := m.visibleItems()
-	end := start + visible
-	if end > len(refs) {
-		end = len(refs)
-	}
-
-	windowRows := append([]string{rows[0]}, rows[start+1:end+1]...)
-	if end < len(refs) || start > 0 {
-		pos := fmt.Sprintf("%d-%d of %d", start+1, end, len(refs))
-		windowRows = append(windowRows, styles.StatusBar.Render(styles.HelpText.Render("  ⋮ "+pos)))
-	}
-	return styles.ListContainer.Render(strings.Join(windowRows, "\n"))
-}
-
-func (m Model) renderToolRow(tool config.Tool, selected bool) string {
-	style := styles.ListItem
-	if selected {
-		style = styles.ListItemActive
-	}
-
-	title := tool.DisplayName
-	if !tool.Installed {
-		title += " (not installed)"
-	}
-	if tool.HasConfigDrift {
-		title += "  " + styles.BadgeDrift.Render("⚠ drift")
-	}
-
-	errCount := 0
-	for _, e := range m.sc.Errors() {
-		if e.Tool == tool.Name {
-			errCount++
+	var b strings.Builder
+	b.WriteString(" ")
+	used := 1
+	for i, h := range hints {
+		plain := h.key + " " + h.label
+		sep := 0
+		if i > 0 {
+			sep = 3 // " · "
 		}
+		if used+sep+len([]rune(plain)) > m.width {
+			break
+		}
+		if i > 0 {
+			b.WriteString(styles.FooterLabel.Render(" · "))
+		}
+		b.WriteString(styles.FooterKey.Render(h.key))
+		b.WriteString(styles.FooterLabel.Render(" " + h.label))
+		used += sep + len([]rune(plain))
 	}
-
-	mcpStatus := fmt.Sprintf("MCP %d/%d", tool.EnabledMCPCount, len(tool.MCPServers))
-	skillStatus := fmt.Sprintf("Skills %d", len(tool.Skills))
-	status := lipgloss.JoinHorizontal(
-		lipgloss.Left,
-		styles.StatusDot.Foreground(styles.StatusIdle).Render("●"),
-		styles.StatusIndicator.Render(" "+mcpStatus),
-		"   ",
-		styles.StatusDot.Foreground(styles.StatusIdle).Render("●"),
-		styles.StatusIndicator.Render(" "+skillStatus),
-	)
-	if errCount > 0 {
-		status = lipgloss.JoinHorizontal(lipgloss.Left, status, "  ",
-			styles.BadgeError.Render(fmt.Sprintf("✘ %d config error(s)", errCount)))
-	}
-
-	return style.Render(lipgloss.JoinVertical(lipgloss.Top,
-		lipgloss.NewStyle().Bold(true).Render(title),
-		status,
-	))
-}
-
-func (m Model) renderMCPRow(server config.MCPServer, selected bool) string {
-	style := styles.ListItem
-	if selected {
-		style = styles.ListItemActive
-	}
-	color := styles.StatusDisabled
-	icon := "○"
-	if server.Enabled {
-		color = styles.StatusEnabled
-		icon = "●"
-	}
-	name := lipgloss.NewStyle().Bold(true).Render(server.Name)
-	toolTag := lipgloss.NewStyle().Foreground(styles.TextMuted).Render(" (" + server.Tool + ")")
-	row := lipgloss.JoinHorizontal(lipgloss.Left,
-		styles.StatusDot.Foreground(color).Render(icon), " ", name, toolTag)
-	if server.Drift {
-		row = lipgloss.JoinHorizontal(lipgloss.Left, row, "  ", styles.BadgeDrift.Render("⚠ drift"))
-	}
-	return style.Render(row)
-}
-
-func (m Model) renderSkillRow(skill config.Skill, selected bool) string {
-	style := styles.ListItem
-	if selected {
-		style = styles.ListItemActive
-	}
-	color := styles.StatusDisabled
-	icon := "○"
-	if skill.Enabled {
-		color = styles.StatusEnabled
-		icon = "●"
-	}
-	desc := skill.Description
-	if desc == "" {
-		desc = "No description"
-	}
-	maxDesc := m.width - 14
-	if maxDesc < 12 {
-		maxDesc = 12
-	}
-	if len([]rune(desc)) > maxDesc {
-		desc = string([]rune(desc)[:maxDesc])
-	}
-	return style.Render(lipgloss.JoinVertical(lipgloss.Top,
-		lipgloss.JoinHorizontal(lipgloss.Left,
-			styles.StatusDot.Foreground(color).Render(icon), " ",
-			lipgloss.NewStyle().Bold(true).Render(skill.Name),
-			lipgloss.NewStyle().Foreground(styles.TextMuted).Render(" ("+skill.Tool+")"),
-		),
-		lipgloss.NewStyle().Foreground(styles.TextSecondary).Render(desc),
-	))
+	return b.String()
 }
 
 func (m Model) loadingView() string {
-	return lipgloss.Place(40, 10, lipgloss.Center, lipgloss.Center,
-		styles.HeaderStyle.Render("Loading..."))
+	return lipgloss.JoinVertical(lipgloss.Center,
+		styles.AppTitle.Render("Scanning tools…"),
+		styles.EmptyHint.Render("reading configs across your AI coding tools"),
+	)
 }
 
 func (m Model) helpView() string {
-	items := []string{
-		"Keyboard Shortcuts",
-		"",
-		"Navigation",
-		"  ↑/↓ or j/k    Navigate list",
-		"  g/G           Jump to top/bottom",
-		"  t/m/s         Switch tabs (Tools/MCPs/Skills)",
-		"",
-		"Actions",
-		"  Space         Toggle selection (confirm with Y)",
-		"                  Tools tab: all MCPs of that tool",
-		"                  MCPs tab: single server",
-		"                  Skills tab: rename SKILL.md on/off",
-		"  a             Toggle ALL listed MCP servers",
-		"  u             Undo last change (restores backup)",
-		"  r             Refresh scan",
-		"",
-		"Search",
-		"  /             Start filtering",
-		"  type          Filter list live",
-		"  backspace     Delete a character",
-		"  esc           Clear and close search",
-		"",
-		"Safety",
-		"  Every write is backed up to ~/.toolkitbox/backups/",
-		"  Commented configs are never rewritten",
-		"  ⚠ drift marks servers defined differently across tools",
-		"",
-		"Other",
-		"  ? or esc      Close this help",
-		"  q / ctrl+c    Quit",
+	sections := []struct {
+		title string
+		rows  [][2]string
+	}{
+		{"Navigation", [][2]string{
+			{"↑/↓ j/k", "navigate list"},
+			{"g / G", "jump to top / bottom"},
+			{"t m s", "switch Tools / MCPs / Skills"},
+		}},
+		{"Actions", [][2]string{
+			{"space", "toggle (confirm with y)"},
+			{"a", "toggle all listed MCP servers"},
+			{"u", "undo last change (restores backup)"},
+			{"r", "rescan configs"},
+		}},
+		{"Search", [][2]string{
+			{"/", "start filtering"},
+			{"type", "filter live · backspace deletes · esc clears"},
+		}},
+		{"Safety", [][2]string{
+			{"", "every write is backed up to ~/.toolkitbox/backups/"},
+			{"⚠ drift", "server defined differently across tools"},
+		}},
+		{"Other", [][2]string{
+			{"? esc", "close help"},
+			{"q ctrl+c", "quit"},
+		}},
 	}
-	return styles.DialogBox.Width(64).Render(
-		lipgloss.JoinVertical(lipgloss.Center,
-			styles.DialogTitle.Render("Help"),
-			styles.DialogContent.Render(strings.Join(items, "\n")),
-		),
+
+	var sectionsText []string
+	for _, sec := range sections {
+		var b strings.Builder
+		b.WriteString(styles.PanelTitle.Render(sec.title) + "\n")
+		for _, row := range sec.rows {
+			if row[0] != "" {
+				b.WriteString(styles.FooterKey.Render(padRight(row[0], 10)))
+			} else {
+				b.WriteString(strings.Repeat(" ", 10))
+			}
+			b.WriteString(styles.DialogContent.Render(row[1]))
+			b.WriteString("\n")
+		}
+		sectionsText = append(sectionsText, strings.TrimRight(b.String(), "\n"))
+	}
+
+	return styles.DialogBox.Render(
+		styles.DialogTitle.Render("toolkitbox — help") + "\n\n" + strings.Join(sectionsText, "\n\n"),
 	)
 }
 
 func (m Model) confirmView() string {
 	buttons := lipgloss.JoinHorizontal(lipgloss.Center,
-		styles.ButtonActive.Render(" Y "),
-		styles.ButtonNormal.Render(" N "),
+		styles.ButtonActive.Render(" y "),
+		" ",
+		styles.ButtonNormal.Render(" n "),
 	)
-	note := ""
-	if m.pending.kind == confirmUndo {
-		note = styles.DialogContent.Render(
-			lipgloss.NewStyle().Foreground(styles.TextMuted).Width(60).
-				Render("Restores the most recent backup from ~/.toolkitbox/backups/"),
-		)
-	}
 	parts := []string{
 		styles.DialogTitle.Render("Confirm"),
+		"",
 		styles.DialogContent.Render(m.pending.label),
 	}
-	if note != "" {
-		parts = append(parts, note)
+	if m.pending.kind == confirmUndo {
+		parts = append(parts, "",
+			styles.StatusHint.Render("restores the most recent backup from ~/.toolkitbox/backups/"))
 	}
-	parts = append(parts, buttons)
-	return styles.DialogBox.Width(50).Render(lipgloss.JoinVertical(lipgloss.Center, parts...))
+	parts = append(parts, "", buttons)
+	return styles.DialogBox.Render(lipgloss.JoinVertical(lipgloss.Center, parts...))
 }

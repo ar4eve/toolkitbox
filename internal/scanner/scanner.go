@@ -71,6 +71,11 @@ func (s *Scanner) MCPServers() []config.MCPServer {
 	return s.snap.MCPServers
 }
 
+// EnabledMCPServers counts enabled servers across all tools.
+func (s *Scanner) EnabledMCPServers() int {
+	return lo.CountBy(s.snap.MCPServers, func(m config.MCPServer) bool { return m.Enabled })
+}
+
 func (s *Scanner) Skills() []config.Skill {
 	return s.snap.Skills
 }
@@ -88,27 +93,41 @@ func (s *Scanner) HistoryTopDesc() (string, bool) {
 
 func (s *Scanner) ScanAll() error {
 	snap := Snapshot{Tools: []config.Tool{}, MCPServers: []config.MCPServer{}, Skills: []config.Skill{}, Errors: []ScanError{}}
+	// Shared skill dirs (e.g. ~/.agents/skills) are read by many tools;
+	// the global skill list dedupes by path so one file appears once.
+	seenSkillPaths := map[string]bool{}
 
 	for _, def := range config.ToolDefinitions {
 		tool := config.Tool{
 			Name:        def.Name,
 			DisplayName: def.DisplayName,
-			ConfigPath:  def.GetConfigPath(s.home),
-			Installed:   def.ToolExists(s.home),
+			ConfigPath:  def.ResolveConfigPath(s.home),
+			Installed:   def.IsInstalled(s.home),
 		}
 
-		if tool.Installed {
-			tool.MCPServers = s.scanToolMCPs(def, &snap)
-			tool.Skills = s.scanToolSkills(def)
-		}
+		tool.MCPServers = s.scanToolMCPs(def, &snap)
+		tool.Skills = s.scanToolSkills(def)
 
 		tool.EnabledMCPCount = lo.CountBy(tool.MCPServers, func(m config.MCPServer) bool { return m.Enabled })
 		tool.EnabledSkillCount = lo.CountBy(tool.Skills, func(sk config.Skill) bool { return sk.Enabled })
 
 		snap.Tools = append(snap.Tools, tool)
 		snap.MCPServers = append(snap.MCPServers, tool.MCPServers...)
-		snap.Skills = append(snap.Skills, tool.Skills...)
+		for _, sk := range tool.Skills {
+			if seenSkillPaths[sk.Path] {
+				continue
+			}
+			seenSkillPaths[sk.Path] = true
+			snap.Skills = append(snap.Skills, sk)
+		}
 	}
+
+	sort.SliceStable(snap.Tools, func(i, j int) bool {
+		if snap.Tools[i].Installed != snap.Tools[j].Installed {
+			return snap.Tools[i].Installed
+		}
+		return snap.Tools[i].DisplayName < snap.Tools[j].DisplayName
+	})
 
 	sort.SliceStable(snap.MCPServers, func(i, j int) bool {
 		if snap.MCPServers[i].Tool != snap.MCPServers[j].Tool {
@@ -155,8 +174,42 @@ func (s *Scanner) scanToolMCPs(def config.ToolDefinition, snap *Snapshot) []conf
 	if root == "" {
 		return nil
 	}
-	entries, _ := asObject(data[root])
-	return parseServerEntries(entries, def.Name, def.DisabledKey)
+	servers := parseServerEntries(data[root], def.Name, def.DisabledKey)
+	if def.StateList != nil {
+		disabled := stateListNames(data, def.StateList)
+		if len(disabled) > 0 {
+			for i := range servers {
+				if disabled[servers[i].Name] {
+					servers[i].Enabled = false
+				}
+			}
+		}
+	}
+	return servers
+}
+
+// stateListNames resolves the disabled-name list for list-based tools
+// (Claude's disabledMcpServers, Gemini/Qwen's mcp.excluded).
+func stateListNames(data map[string]any, sl *config.StateList) map[string]bool {
+	parent := data
+	if sl.ParentKey != "" {
+		p, ok := asObject(data[sl.ParentKey])
+		if !ok {
+			return nil
+		}
+		parent = p
+	}
+	raw, ok := parent[sl.ListKey].([]any)
+	if !ok {
+		return nil
+	}
+	names := make(map[string]bool, len(raw))
+	for _, v := range raw {
+		if s, ok := v.(string); ok {
+			names[s] = true
+		}
+	}
+	return names
 }
 
 func (s *Scanner) scanToolSkills(def config.ToolDefinition) []config.Skill {
@@ -168,7 +221,16 @@ func (s *Scanner) scanToolSkills(def config.ToolDefinition) []config.Skill {
 			continue
 		}
 		for _, entry := range entries {
-			if !entry.IsDir() || seenDirs[entry.Name()] {
+			if seenDirs[entry.Name()] {
+				continue
+			}
+			isDir := entry.IsDir()
+			if !isDir && entry.Type()&os.ModeSymlink != 0 {
+				if info, serr := os.Stat(filepath.Join(dir, entry.Name())); serr == nil {
+					isDir = info.IsDir()
+				}
+			}
+			if !isDir {
 				continue
 			}
 			dirPath := filepath.Join(dir, entry.Name())
@@ -213,13 +275,14 @@ func canonicalServerDef(m config.MCPServer) string {
 		envParts = append(envParts, k+"="+m.Env[k])
 	}
 	payload := struct {
-		Command string   `json:"command"`
-		Args    []string `json:"args"`
-		Env     []string `json:"env"`
-	}{Command: m.Command, Args: m.Args, Env: envParts}
+		Command string   `json:"command,omitempty"`
+		Args    []string `json:"args,omitempty"`
+		Env     []string `json:"env,omitempty"`
+		URL     string   `json:"url,omitempty"`
+	}{Command: m.Command, Args: m.Args, Env: envParts, URL: m.URL}
 	b, err := json.Marshal(payload)
 	if err != nil {
-		return fmt.Sprintf("%s|%v", m.Command, m.Args)
+		return fmt.Sprintf("%s|%v|%s", m.Command, m.Args, m.URL)
 	}
 	return string(b)
 }
@@ -289,7 +352,7 @@ func (s *Scanner) ApplyMCPToggle(toolName, serverName string, enabled bool) erro
 		return fmt.Errorf("server %q not found for %s", serverName, toolName)
 	}
 
-	bk, err := ToggleMCPServerInFile(s.home, path, def.Format, serverName, enabled, def.DisabledKey)
+	bk, err := ToggleMCPServerInFile(s.home, path, def.Format, serverName, enabled, def.DisabledKey, def.StateList)
 	if err != nil {
 		return err
 	}
@@ -335,7 +398,7 @@ func (s *Scanner) ApplyToolWideToggle(toolName string, enable bool) (int, error)
 		if m.Tool != toolName || m.Enabled == enable {
 			continue
 		}
-		bk, err := ToggleMCPServerInFile(s.home, path, def.Format, m.Name, enable, def.DisabledKey)
+		bk, err := ToggleMCPServerInFile(s.home, path, def.Format, m.Name, enable, def.DisabledKey, def.StateList)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err

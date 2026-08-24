@@ -109,29 +109,16 @@ func (m *Model) clampSelections() {
 	m.clampScroll()
 }
 
-func (m Model) itemHeight() int {
-	switch m.activeTab {
-	case TabMCPs:
-		return 1
-	default:
-		return 2
-	}
-}
-
 func (m Model) visibleItems() int {
-	budget := m.contentBudget()
-	if budget < 1 {
-		budget = 1
+	// The panel's first line is the title; rows share the rest.
+	n := m.panelRows() - 1
+	if n < 1 {
+		n = 1
 	}
-	maxItems := budget / m.itemHeight()
-	if maxItems < 1 {
-		maxItems = 1
+	if total := m.listLen(); n > total {
+		n = total
 	}
-	n := m.listLen()
-	if maxItems > n {
-		maxItems = n
-	}
-	return maxItems
+	return n
 }
 
 func (m *Model) clampScroll() {

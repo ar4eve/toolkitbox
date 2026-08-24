@@ -54,22 +54,42 @@ internal/
 └── ui/styles/styles.go    # Teal/mint color theme
 ```
 
-## Supported Tools (12)
+## Layout
 
-| Tool | Config Path | Format |
-|------|-------------|--------|
-| Claude Code | `~/.claude.json` | JSON |
-| OpenCode | `~/.config/opencode/opencode.json` | JSON |
-| Cursor | `~/.cursor/mcp.json` | JSON (`disabled:`) |
-| Gemini CLI | `~/.gemini/settings.json` | JSON (`disabled:`) |
-| Codex | `~/.codex/config.toml` | TOML |
-| Cline | `~/.cline/data/settings/cline_mcp_settings.json` | JSON (`disabled:`) |
-| Windsurf | `~/.codeium/windsurf/mcp_config.json` | JSON (`disabled:`) |
-| Qwen Code | `~/.qwen/settings.json` | JSON (`disabled:`) |
-| Continue.dev | `~/.continue/config.yaml` | YAML |
-| Amazon Q | `~/.aws/amazonq/mcp.json` | JSON (`disabled:`) |
-| Goose | `~/.config/goose/config.yaml` | YAML |
-| Trae | `~/.trae/mcp.json` | JSON (`disabled:`) |
+Exact line accounting (no scroll drift): header (1) + tabs (1) + search line
+(only while searching) + bordered list panel (fills remaining height) + status
+line (1) + key-hint footer (1). All rows are single-line with a left zone
+(dot + name + badges) and right-aligned dim detail; the selected row is a
+full-width highlight. Tools are sorted installed-first.
+
+## Supported Tools (17)
+
+| Tool | Config Path | Format | Disable Convention |
+|------|-------------|--------|--------------------|
+| Claude Code | `~/.claude.json` | JSON | `disabledMcpServers` name list |
+| OpenCode | `~/.config/opencode/opencode.json` (fallback: `opencode.jsonc`) | JSON | `enabled:` per entry |
+| Cursor | `~/.cursor/mcp.json` | JSON | `disabled:` per entry (de-facto) |
+| Gemini CLI | `~/.gemini/settings.json` | JSON | `mcp.excluded` name list |
+| Codex | `~/.codex/config.toml` | TOML | `enabled = false` per server |
+| Cline | `~/.cline/data/settings/cline_mcp_settings.json` (fallback: `~/.cline/mcp.json`) | JSON | `disabled:` per entry |
+| Windsurf | `~/.codeium/windsurf/mcp_config.json` | JSON | `disabled:` per entry (de-facto) |
+| Qwen Code | `~/.qwen/settings.json` | JSON | `mcp.excluded` name list |
+| Continue.dev | `~/.continue/config.yaml` | YAML | `disabled:` per entry (best-effort; `mcpServers` is a list) |
+| Amazon Q | `~/.aws/amazonq/mcp.json` | JSON | `disabled:` per entry (official schema) |
+| Goose | `~/.config/goose/config.yaml` | YAML | `enabled:` per extension |
+| Trae | `~/.trae/mcp.json` | JSON | `disabled:` per entry (de-facto) |
+| Zed | `~/.config/zed/settings.json` | JSON | `enabled:` per `context_servers` entry |
+| Crush | `~/.config/crush/crush.json` | JSON | `disabled:` per `mcp` entry |
+| Kilo Code | `~/.config/kilo/kilo.json` (fallback: `kilo.jsonc`) | JSON | `enabled:` per `mcp` entry |
+| Roo Code | `~/.config/Code/User/globalStorage/rooveterinaryinc.roo-cline/settings/mcp_settings.json` | JSON | `disabled:` per entry |
+| Copilot CLI | `~/.copilot/mcp-config.json` | JSON | `disabled:` per entry (best-effort) |
+
+Notes:
+- Both stdio and remote MCP servers are detected. Field aliases handled per tool: `cmd`/`envs`/`uri` (Goose), `serverUrl` (Windsurf), `httpUrl` (Gemini/Qwen), array-style `command` + `environment` (OpenCode, Kilo)
+- Root keys probed in order: `mcpServers`, `mcp_servers`, `mcp`, `extensions` (Goose), `context_servers` (Zed), `servers`; map- and list-shaped sections both parse (Continue.dev uses lists with `name` fields)
+- A tool is "installed" when its config file exists OR one of its CLI binaries is on PATH (PATH is indexed once via directory listings for speed)
+- Skills are scanned even when a tool's config file is missing; the global Skills list dedupes by path since shared dirs (`~/.agents/skills/`) are read by many tools
+- Skill disable is toolkitbox's own reversible convention: rename `SKILL.md` ↔ `SKILL.md.disabled` (no mainstream tool has a file-based disable; official mechanisms are per-tool settings lists)
 
 ## Safety Model
 

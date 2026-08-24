@@ -159,8 +159,8 @@ func TestParseServerEntriesSafeAndCorrect(t *testing.T) {
 	if byName["enabled-flag"].Enabled {
 		t.Error("enabled:false must yield Enabled=false")
 	}
-	if byName["nested-bad"].Command != "" {
-		t.Errorf("non-string command should be empty, got %q", byName["nested-bad"].Command)
+	if byName["nested-bad"].Command != "not" || len(byName["nested-bad"].Args) != 1 || byName["nested-bad"].Args[0] != "string" {
+		t.Errorf("array-style command should split into command+args: %+v", byName["nested-bad"])
 	}
 }
 

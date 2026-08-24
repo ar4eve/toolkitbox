@@ -71,6 +71,8 @@ func New() Model {
 	m := Model{
 		sc:      scanner.New(),
 		loading: true,
+		width:   80,
+		height:  24,
 	}
 	return m
 }
