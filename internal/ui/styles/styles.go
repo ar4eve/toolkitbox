@@ -5,75 +5,64 @@ import (
 )
 
 var (
-	// Primary brand colors - elegant teal/mint palette
-	Primary   = lipgloss.Color("#00D9C0") // Bright teal
-	Secondary = lipgloss.Color("#2DD4BF") // Soft teal
-	Accent    = lipgloss.Color("#A78BFA") // Soft purple
+	Primary   = lipgloss.Color("#00D9C0")
+	Secondary = lipgloss.Color("#2DD4BF")
+	Accent    = lipgloss.Color("#A78BFA")
 
-	// Status colors - distinct from agent-deck
-	StatusRunning  = lipgloss.Color("#22C55E") // Green
-	StatusWaiting  = lipgloss.Color("#FBBF24") // Amber
-	StatusIdle     = lipgloss.Color("#6B7280") // Gray
-	StatusError    = lipgloss.Color("#EF4444") // Red
-	StatusEnabled  = lipgloss.Color("#22C55E") // Green
-	StatusDisabled = lipgloss.Color("#6B7280") // Gray
+	StatusRunning  = lipgloss.Color("#22C55E")
+	StatusWaiting  = lipgloss.Color("#FBBF24")
+	StatusIdle     = lipgloss.Color("#6B7280")
+	StatusError    = lipgloss.Color("#EF4444")
+	StatusEnabled  = lipgloss.Color("#22C55E")
+	StatusDisabled = lipgloss.Color("#6B7280")
 
-	// Background colors - deep dark theme
-	BgPrimary   = lipgloss.Color("#0F172A") // Slate 900
-	BgSecondary = lipgloss.Color("#1E293B") // Slate 800
-	BgTertiary  = lipgloss.Color("#334155") // Slate 700
-	BgHighlight = lipgloss.Color("#475569") // Slate 600
+	BgPrimary   = lipgloss.Color("#0F172A")
+	BgSecondary = lipgloss.Color("#1E293B")
+	BgTertiary  = lipgloss.Color("#334155")
+	BgHighlight = lipgloss.Color("#475569")
 
-	// Text colors
-	TextPrimary      = lipgloss.Color("#F8FAFC") // Slate 50
-	TextSecondary    = lipgloss.Color("#94A3B8") // Slate 400
-	TextMuted        = lipgloss.Color("#64748B") // Slate 500
-	TextMutedVal     = lipgloss.Color("#64748B") // Slate 500
-	TextSecondaryVal = lipgloss.Color("#94A3B8") // Slate 400
+	TextPrimary   = lipgloss.Color("#F8FAFC")
+	TextSecondary = lipgloss.Color("#94A3B8")
+	TextMuted     = lipgloss.Color("#64748B")
 
-	// Border colors
-	BorderDefault = lipgloss.Color("#334155") // Slate 700
-	BorderActive  = lipgloss.Color("#00D9C0") // Primary teal
+	BorderDefault = lipgloss.Color("#334155")
+	BorderActive  = lipgloss.Color("#00D9C0")
 )
 
 var (
-	// Main app styles
 	AppStyle    lipgloss.Style
 	HeaderStyle lipgloss.Style
 	FooterStyle lipgloss.Style
 
-	// Tab styles
 	TabNormal    lipgloss.Style
 	TabActive    lipgloss.Style
 	TabContainer lipgloss.Style
 
-	// List styles
 	ListTitle      lipgloss.Style
 	ListItem       lipgloss.Style
 	ListItemActive lipgloss.Style
 	ListContainer  lipgloss.Style
 
-	// Status indicator styles
 	StatusDot       lipgloss.Style
 	StatusIndicator lipgloss.Style
 
-	// Help text styles
-	HelpKey     lipgloss.Style
-	HelpText    lipgloss.Style
-	HelpDivider lipgloss.Style
+	HelpKey  lipgloss.Style
+	HelpText lipgloss.Style
 
-	// Button styles
 	ButtonNormal lipgloss.Style
 	ButtonActive lipgloss.Style
 
-	// Dialog styles
 	DialogTitle   lipgloss.Style
 	DialogContent lipgloss.Style
 	DialogBox     lipgloss.Style
 
-	// Search styles
-	SearchField       lipgloss.Style
-	SearchPlaceholder lipgloss.Style
+	SearchBar       lipgloss.Style
+	SearchPrompt    lipgloss.Style
+	StatusBar       lipgloss.Style
+	StatusInfoText  lipgloss.Style
+	StatusErrorText lipgloss.Style
+	BadgeDrift      lipgloss.Style
+	BadgeError      lipgloss.Style
 )
 
 func Init() {
@@ -91,7 +80,6 @@ func Init() {
 		Background(BgSecondary).
 		Padding(0, 1)
 
-	// Tab styles - unique geometric design
 	TabNormal = lipgloss.NewStyle().
 		Foreground(TextSecondary).
 		Padding(0, 2, 1, 2)
@@ -107,7 +95,6 @@ func Init() {
 		Background(BgSecondary).
 		Padding(0, 0, 1, 0)
 
-	// List styles - cleaner look
 	ListTitle = lipgloss.NewStyle().
 		Foreground(Primary).
 		Bold(true).
@@ -125,17 +112,14 @@ func Init() {
 
 	ListContainer = lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(BorderDefault).
-		Padding(0)
+		BorderForeground(BorderDefault)
 
-	// Status indicators - unique shapes
 	StatusDot = lipgloss.NewStyle().
 		Foreground(StatusIdle)
 
 	StatusIndicator = lipgloss.NewStyle().
 		Foreground(TextSecondary)
 
-	// Help text styles
 	HelpKey = lipgloss.NewStyle().
 		Foreground(Accent).
 		Bold(true).
@@ -144,11 +128,6 @@ func Init() {
 	HelpText = lipgloss.NewStyle().
 		Foreground(TextMuted)
 
-	HelpDivider = lipgloss.NewStyle().
-		Foreground(BorderDefault).
-		Margin(0, 1)
-
-	// Button styles
 	ButtonNormal = lipgloss.NewStyle().
 		Foreground(TextSecondary).
 		Border(lipgloss.RoundedBorder()).
@@ -163,7 +142,6 @@ func Init() {
 		BorderForeground(Primary).
 		Padding(0, 2)
 
-	// Dialog styles
 	DialogTitle = lipgloss.NewStyle().
 		Foreground(Primary).
 		Bold(true).
@@ -182,53 +160,29 @@ func Init() {
 		BorderForeground(Primary).
 		Background(BgPrimary)
 
-	// Search styles
-	SearchField = lipgloss.NewStyle().
+	SearchBar = lipgloss.NewStyle().
 		Foreground(TextPrimary).
 		Background(BgTertiary).
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(BorderDefault).
-		Padding(0, 1).
-		Width(30)
+		Padding(0, 1)
 
-	SearchPlaceholder = lipgloss.NewStyle().
-		Foreground(TextMuted).
-		Background(BgTertiary).
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(BorderDefault).
-		Padding(0, 1).
-		Width(30)
-}
+	SearchPrompt = lipgloss.NewStyle().
+		Foreground(Primary).
+		Bold(true)
 
-// StatusDot returns styled status indicator (unique diamond shape)
-func StatusDotString(status string) string {
-	switch status {
-	case "running":
-		return "◆"
-	case "waiting":
-		return "◇"
-	case "idle":
-		return "○"
-	case "error":
-		return "✕"
-	case "enabled":
-		return "●"
-	case "disabled":
-		return "○"
-	default:
-		return "○"
-	}
-}
+	StatusBar = lipgloss.NewStyle().
+		Padding(0, 2)
 
-func StatusColor(status string) lipgloss.Color {
-	switch status {
-	case "running", "enabled":
-		return StatusRunning
-	case "waiting":
-		return StatusWaiting
-	case "error":
-		return StatusError
-	default:
-		return StatusIdle
-	}
+	StatusInfoText = lipgloss.NewStyle().
+		Foreground(StatusEnabled)
+
+	StatusErrorText = lipgloss.NewStyle().
+		Foreground(StatusError).
+		Bold(true)
+
+	BadgeDrift = lipgloss.NewStyle().
+		Foreground(StatusWaiting).
+		Bold(true)
+
+	BadgeError = lipgloss.NewStyle().
+		Foreground(StatusError)
 }
