@@ -10,7 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var mcpRootKeys = []string{"mcpServers", "mcp_servers", "mcp", "servers"}
+var mcpRootKeys = []string{"mcpServers", "mcp_servers", "mcp", "extensions", "context_servers", "servers"}
 
 func findRootKey(data map[string]any) string {
 	for _, key := range mcpRootKeys {
@@ -108,15 +108,13 @@ func decodeTOML(content []byte) (map[string]any, error) {
 
 func decodeConfig(content []byte, format config.Format) (data map[string]any, hadComments bool, err error) {
 	switch format {
-	case config.FormatJSON:
-		data, hadComments, err = decodeJSON(content, false)
-	case config.FormatJSONC:
-		data, hadComments, err = decodeJSON(content, true)
 	case config.FormatYAML:
 		data, err = decodeYAML(content)
 	case config.FormatTOML:
 		data, err = decodeTOML(content)
 	default:
+		// JSON and JSONC: strip comments for scanning. hadComments is
+		// tracked so writes can refuse to destroy them.
 		data, hadComments, err = decodeJSON(content, true)
 	}
 	return data, hadComments, err
@@ -151,40 +149,123 @@ func coerceStringMap(v any) map[string]string {
 	return out
 }
 
-func parseServerEntries(entries map[string]any, toolName string, disabledKey bool) []config.MCPServer {
-	servers := make([]config.MCPServer, 0, len(entries))
-	for name, raw := range entries {
-		fields, ok := asObject(raw)
-		if !ok {
-			continue
+// parseServerEntries accepts both map-shaped configs (name -> entry,
+// the common shape) and list-shaped configs (entries with a "name"
+// field, e.g. Continue.dev).
+func parseServerEntries(raw any, toolName string, disabledKey bool) []config.MCPServer {
+	switch entries := raw.(type) {
+	case map[string]any:
+		servers := make([]config.MCPServer, 0, len(entries))
+		for name, entry := range entries {
+			fields, ok := asObject(entry)
+			if !ok {
+				continue
+			}
+			if server, ok := parseServerEntry(fields, name, toolName, disabledKey); ok {
+				servers = append(servers, server)
+			}
 		}
-		server := config.MCPServer{
-			Name:    name,
-			Tool:    toolName,
-			Enabled: true,
+		return servers
+	case []any:
+		servers := make([]config.MCPServer, 0, len(entries))
+		for _, entry := range entries {
+			fields, ok := asObject(entry)
+			if !ok {
+				continue
+			}
+			name, _ := fields["name"].(string)
+			if name == "" {
+				continue
+			}
+			if server, ok := parseServerEntry(fields, name, toolName, disabledKey); ok {
+				servers = append(servers, server)
+			}
 		}
-		if cmd, ok := fields["command"].(string); ok {
-			server.Command = cmd
-		} else if cmd, ok := fields["cmd"].(string); ok {
-			server.Command = cmd
-		}
-		server.Args = coerceStringSlice(fields["args"])
-		server.Env = coerceStringMap(fields["env"])
+		return servers
+	default:
+		return nil
+	}
+}
 
-		if disabledKey {
-			if disabled, ok := fields["disabled"].(bool); ok {
-				server.Enabled = !disabled
+// parseServerEntry decodes one server definition, tolerating field
+// aliases across tools (cmd, envs, environment, serverUrl, uri,
+// httpUrl, array-style command). Entries with no addressable payload
+// (no command/url/state key) are skipped — e.g. Zed extension stubs.
+func parseServerEntry(fields map[string]any, name, toolName string, disabledKey bool) (config.MCPServer, bool) {
+	server := config.MCPServer{
+		Name:    name,
+		Tool:    toolName,
+		Enabled: true,
+	}
+
+	switch cmd := fields["command"].(type) {
+	case string:
+		if cmd == "" {
+			if c, ok := fields["cmd"].(string); ok {
+				server.Command = c
 			}
 		} else {
-			if enabled, ok := fields["enabled"].(bool); ok {
-				server.Enabled = enabled
-			} else if disabled, ok := fields["disabled"].(bool); ok {
-				server.Enabled = !disabled
-			}
+			server.Command = cmd
 		}
-		servers = append(servers, server)
+	case []any:
+		// OpenCode/Kilo style: command is an array, no separate args.
+		parts := coerceStringSlice(cmd)
+		if len(parts) > 0 {
+			server.Command = parts[0]
+			server.Args = parts[1:]
+		}
+	default:
+		if cmd, ok := fields["cmd"].(string); ok {
+			server.Command = cmd
+		}
 	}
-	return servers
+	if server.Command == "" && server.Args == nil {
+		server.Args = coerceStringSlice(fields["args"])
+	} else if arrgs := coerceStringSlice(fields["args"]); arrgs != nil {
+		server.Args = append(server.Args, arrgs...)
+	}
+
+	server.Env = firstStringMap(fields, "env", "envs", "environment")
+	server.URL = firstString(fields, "url", "serverUrl", "uri", "httpUrl")
+
+	hasStateKey := false
+	if disabledKey {
+		if disabled, ok := fields["disabled"].(bool); ok {
+			server.Enabled = !disabled
+			hasStateKey = true
+		}
+	} else {
+		if enabled, ok := fields["enabled"].(bool); ok {
+			server.Enabled = enabled
+			hasStateKey = true
+		} else if disabled, ok := fields["disabled"].(bool); ok {
+			server.Enabled = !disabled
+			hasStateKey = true
+		}
+	}
+
+	if server.Command == "" && server.URL == "" && !hasStateKey {
+		return config.MCPServer{}, false
+	}
+	return server, true
+}
+
+func firstString(fields map[string]any, keys ...string) string {
+	for _, k := range keys {
+		if s, ok := fields[k].(string); ok && s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func firstStringMap(fields map[string]any, keys ...string) map[string]string {
+	for _, k := range keys {
+		if m := coerceStringMap(fields[k]); m != nil {
+			return m
+		}
+	}
+	return nil
 }
 
 func truncateRunes(s string, max int) string {

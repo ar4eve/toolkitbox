@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 type Format string
@@ -32,6 +33,7 @@ type MCPServer struct {
 	Command string            `json:"command" yaml:"command"`
 	Args    []string          `json:"args" yaml:"args"`
 	Env     map[string]string `json:"env" yaml:"env"`
+	URL     string            `json:"url" yaml:"url"`
 	Enabled bool              `json:"enabled" yaml:"enabled"`
 	Tool    string            `json:"tool" yaml:"tool"`
 	Drift   bool              `json:"drift" yaml:"drift"`
@@ -45,116 +47,181 @@ type Skill struct {
 	Description string `json:"description" yaml:"description"`
 }
 
+// StateList describes tools that track server enable-state in a name
+// list (e.g. Claude's disabledMcpServers, Gemini's mcp.excluded)
+// instead of a per-entry key.
+type StateList struct {
+	ParentKey string // "" = document root, otherwise nested object key
+	ListKey   string // array of server names that are disabled
+}
+
 type ToolDefinition struct {
 	Name          string
 	DisplayName   string
 	DefaultPath   string
 	FallbackPaths []string
 	Format        Format
-	MCPPath       string
 	SkillsPaths   []string
-	DisabledKey   bool
+	DisabledKey   bool       // per-entry "disabled" key (else "enabled")
+	StateList     *StateList // list-based state overrides per-entry keys
+	BinaryNames   []string   // CLI commands that indicate installation
 }
 
 var ToolDefinitions = []ToolDefinition{
 	{
+		// Claude stores MCP servers in its state file; disabling is done
+		// via name lists (disabledMcpServers), not per-entry keys.
 		Name:          "claude",
 		DisplayName:   "Claude Code",
 		DefaultPath:   "~/.claude.json",
 		FallbackPaths: []string{"~/.claude/settings.json"},
 		Format:        FormatJSON,
-		MCPPath:       "~/.claude.json",
 		SkillsPaths:   []string{"~/.claude/skills/"},
+		StateList:     &StateList{ListKey: "disabledMcpServers"},
+		BinaryNames:   []string{"claude"},
 	},
 	{
 		Name:          "opencode",
 		DisplayName:   "OpenCode",
 		DefaultPath:   "~/.config/opencode/opencode.json",
-		FallbackPaths: []string{"~/.config/opencode/config.json"},
+		FallbackPaths: []string{"~/.config/opencode/opencode.jsonc", "~/.config/opencode/config.json"},
 		Format:        FormatJSON,
-		MCPPath:       "~/.config/opencode/opencode.json",
-		SkillsPaths:   []string{"~/.config/opencode/skills/", "~/.opencode/skills/"},
+		SkillsPaths:   []string{"~/.config/opencode/skills/", "~/.agents/skills/", "~/.opencode/skills/"},
+		BinaryNames:   []string{"opencode"},
 	},
 	{
 		Name:        "cursor",
 		DisplayName: "Cursor",
 		DefaultPath: "~/.cursor/mcp.json",
 		Format:      FormatJSON,
-		MCPPath:     "~/.cursor/mcp.json",
+		SkillsPaths: []string{"~/.cursor/skills/", "~/.agents/skills/"},
 		DisabledKey: true,
+		BinaryNames: []string{"cursor-agent", "cursor"},
 	},
 	{
+		// Official disable mechanism is the mcp.excluded name list.
 		Name:        "gemini",
 		DisplayName: "Gemini CLI",
 		DefaultPath: "~/.gemini/settings.json",
 		Format:      FormatJSON,
-		MCPPath:     "~/.gemini/settings.json",
-		SkillsPaths: []string{"~/.gemini/skills/"},
-		DisabledKey: true,
+		SkillsPaths: []string{"~/.gemini/skills/", "~/.agents/skills/"},
+		StateList:   &StateList{ParentKey: "mcp", ListKey: "excluded"},
+		BinaryNames: []string{"gemini"},
 	},
 	{
+		// Skills live in the shared ~/.agents/skills dir, not ~/.codex/skills.
 		Name:        "codex",
 		DisplayName: "Codex",
 		DefaultPath: "~/.codex/config.toml",
 		Format:      FormatTOML,
-		MCPPath:     "~/.codex/config.toml",
-		SkillsPaths: []string{"~/.codex/skills/"},
+		SkillsPaths: []string{"~/.agents/skills/"},
+		BinaryNames: []string{"codex"},
 	},
 	{
-		Name:        "cline",
-		DisplayName: "Cline",
-		DefaultPath: "~/.cline/data/settings/cline_mcp_settings.json",
-		Format:      FormatJSON,
-		MCPPath:     "~/.cline/data/settings/cline_mcp_settings.json",
-		DisabledKey: true,
+		Name:          "cline",
+		DisplayName:   "Cline",
+		DefaultPath:   "~/.cline/data/settings/cline_mcp_settings.json",
+		FallbackPaths: []string{"~/.cline/mcp.json"},
+		Format:        FormatJSON,
+		SkillsPaths:   []string{"~/.cline/skills/"},
+		DisabledKey:   true,
+		BinaryNames:   []string{"cline"},
 	},
 	{
 		Name:        "windsurf",
 		DisplayName: "Windsurf",
 		DefaultPath: "~/.codeium/windsurf/mcp_config.json",
 		Format:      FormatJSON,
-		MCPPath:     "~/.codeium/windsurf/mcp_config.json",
+		SkillsPaths: []string{"~/.codeium/windsurf/skills/", "~/.agents/skills/"},
 		DisabledKey: true,
+		BinaryNames: []string{"windsurf", "devin-desktop"},
 	},
 	{
 		Name:        "qwen",
 		DisplayName: "Qwen Code",
 		DefaultPath: "~/.qwen/settings.json",
 		Format:      FormatJSON,
-		MCPPath:     "~/.qwen/settings.json",
-		DisabledKey: true,
+		SkillsPaths: []string{"~/.qwen/skills/"},
+		StateList:   &StateList{ParentKey: "mcp", ListKey: "excluded"},
+		BinaryNames: []string{"qwen"},
 	},
 	{
+		// mcpServers is a LIST of entries with a "name" field.
 		Name:          "continue",
 		DisplayName:   "Continue.dev",
 		DefaultPath:   "~/.continue/config.yaml",
 		FallbackPaths: []string{"~/.continue/config.yml"},
 		Format:        FormatYAML,
-		MCPPath:       "~/.continue/config.yaml",
+		DisabledKey:   true, // best-effort; no official disable key in the YAML spec
+		BinaryNames:   []string{"cn", "continue"},
 	},
 	{
 		Name:        "amazonq",
 		DisplayName: "Amazon Q",
 		DefaultPath: "~/.aws/amazonq/mcp.json",
 		Format:      FormatJSON,
-		MCPPath:     "~/.aws/amazonq/mcp.json",
 		DisabledKey: true,
+		BinaryNames: []string{"q", "qchat"},
 	},
 	{
+		// Goose calls servers "extensions"; fields are cmd/envs/uri.
 		Name:          "goose",
 		DisplayName:   "Goose",
 		DefaultPath:   "~/.config/goose/config.yaml",
 		FallbackPaths: []string{"~/.goose/config.yaml"},
 		Format:        FormatYAML,
-		MCPPath:       "~/.config/goose/config.yaml",
+		BinaryNames:   []string{"goose"},
 	},
 	{
 		Name:        "trae",
 		DisplayName: "Trae",
 		DefaultPath: "~/.trae/mcp.json",
 		Format:      FormatJSON,
-		MCPPath:     "~/.trae/mcp.json",
+		SkillsPaths: []string{"~/.trae/skills/", "~/.agents/skills/"},
 		DisabledKey: true,
+	},
+	{
+		Name:        "zed",
+		DisplayName: "Zed",
+		DefaultPath: "~/.config/zed/settings.json",
+		Format:      FormatJSON,
+		SkillsPaths: []string{"~/.agents/skills/"},
+		BinaryNames: []string{"zed"},
+	},
+	{
+		Name:        "crush",
+		DisplayName: "Crush",
+		DefaultPath: "~/.config/crush/crush.json",
+		Format:      FormatJSON,
+		SkillsPaths: []string{"~/.config/crush/skills/", "~/.config/agents/skills/", "~/.agents/skills/"},
+		DisabledKey: true,
+		BinaryNames: []string{"crush"},
+	},
+	{
+		Name:          "kilo",
+		DisplayName:   "Kilo Code",
+		DefaultPath:   "~/.config/kilo/kilo.json",
+		FallbackPaths: []string{"~/.config/kilo/kilo.jsonc"},
+		Format:        FormatJSON,
+		SkillsPaths:   []string{"~/.kilo/skills/", "~/.agents/skills/"},
+		BinaryNames:   []string{"kilo"},
+	},
+	{
+		Name:          "roo",
+		DisplayName:   "Roo Code",
+		DefaultPath:   "~/.config/Code/User/globalStorage/rooveterinaryinc.roo-cline/settings/mcp_settings.json",
+		FallbackPaths: []string{"~/.config/Code/User/globalStorage/rooveterinaryinc.roo-cline/settings/cline_mcp_settings.json"},
+		Format:        FormatJSON,
+		SkillsPaths:   []string{"~/.roo/skills/", "~/.agents/skills/"},
+		DisabledKey:   true,
+	},
+	{
+		Name:        "copilot",
+		DisplayName: "Copilot CLI",
+		DefaultPath: "~/.copilot/mcp-config.json",
+		Format:      FormatJSON,
+		DisabledKey: true, // best-effort; no official disable key
+		BinaryNames: []string{"copilot"},
 	},
 }
 
@@ -183,8 +250,25 @@ func (t ToolDefinition) GetConfigPath(home string) string {
 	return ExpandPath(home, t.DefaultPath)
 }
 
+// ResolveConfigPath returns the first config path (default, then fallbacks)
+// that exists on disk. Falls back to the default path when none exist.
+func (t ToolDefinition) ResolveConfigPath(home string) string {
+	if fileExists(t.GetConfigPath(home)) {
+		return t.GetConfigPath(home)
+	}
+	for _, fallback := range t.FallbackPaths {
+		p := ExpandPath(home, fallback)
+		if fileExists(p) {
+			return p
+		}
+	}
+	return t.GetConfigPath(home)
+}
+
+// GetMCPServersPath resolves the config file that actually holds MCP
+// servers (default path first, then fallbacks).
 func (t ToolDefinition) GetMCPServersPath(home string) string {
-	return ExpandPath(home, t.MCPPath)
+	return t.ResolveConfigPath(home)
 }
 
 func (t ToolDefinition) GetSkillsPaths(home string) []string {
@@ -195,21 +279,65 @@ func (t ToolDefinition) GetSkillsPaths(home string) []string {
 	return paths
 }
 
-func (t ToolDefinition) PrimaryConfigExists(home string) bool {
-	_, err := os.Stat(t.GetConfigPath(home))
-	return err == nil
+func (t ToolDefinition) ToolExists(home string) bool {
+	return fileExists(t.ResolveConfigPath(home))
 }
 
-func (t ToolDefinition) ToolExists(home string) bool {
-	if t.PrimaryConfigExists(home) {
-		return true
-	}
-	for _, fallback := range t.FallbackPaths {
-		if _, err := os.Stat(ExpandPath(home, fallback)); err == nil {
+// pathIndex caches every basename found across PATH directories. It is
+// built once per process with directory listings (a single ReadDir per
+// PATH entry), which is dramatically faster than per-binary LookPath
+// stat storms on slow filesystems.
+var (
+	pathIndexOnce sync.Once
+	pathIndex     map[string]bool
+)
+
+func buildPathIndex() map[string]bool {
+	pathIndexOnce.Do(func() {
+		pathIndex = make(map[string]bool)
+		for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+			if dir == "" {
+				continue
+			}
+			entries, err := os.ReadDir(dir)
+			if err != nil {
+				continue
+			}
+			for _, e := range entries {
+				pathIndex[e.Name()] = true
+			}
+		}
+	})
+	return pathIndex
+}
+
+// ResetPathIndex clears the cached PATH index (test hook).
+func ResetPathIndex() {
+	pathIndexOnce = sync.Once{}
+	pathIndex = nil
+}
+
+// BinaryOnPath reports whether any of the tool's CLI commands is
+// resolvable on the current PATH.
+func (t ToolDefinition) BinaryOnPath() bool {
+	index := buildPathIndex()
+	for _, name := range t.BinaryNames {
+		if name != "" && index[name] {
 			return true
 		}
 	}
 	return false
+}
+
+// IsInstalled reports whether the tool is usable: a config file or a
+// CLI binary is present.
+func (t ToolDefinition) IsInstalled(home string) bool {
+	return t.ToolExists(home) || t.BinaryOnPath()
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func FindToolByName(name string) *ToolDefinition {

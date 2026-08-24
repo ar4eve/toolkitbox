@@ -94,11 +94,22 @@ func TestClampSelectionsBounds(t *testing.T) {
 
 func TestVisibleItemsAndScroll(t *testing.T) {
 	m := newScannedModel(t, nil)
-	m.height = 20
 
-	if m.visibleItems() > 10 {
-		t.Errorf("virtual scrolling ignored height budget: visible=%d", m.visibleItems())
+	// height 20: chrome(4) + panel borders(2) -> 14 panel rows,
+	// minus the title line -> 13 visible single-line rows.
+	m.height = 20
+	if got := m.visibleItems(); got != 13 {
+		t.Errorf("height budget mismatch: want 13, got %d", got)
 	}
+
+	// height 10: 4 panel rows -> 3 visible after the title line.
+	m.height = 10
+	if got := m.visibleItems(); got != 3 {
+		t.Errorf("small height budget mismatch: want 3, got %d", got)
+	}
+
+	m.height = 20
+	m.activeTab = TabMCPs
 
 	m.setSelection(1)
 	m.move(1)

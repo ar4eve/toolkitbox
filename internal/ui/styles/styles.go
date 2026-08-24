@@ -1,188 +1,192 @@
 package styles
 
-import (
-	"github.com/charmbracelet/lipgloss"
+import "github.com/charmbracelet/lipgloss"
+
+// Palette: deep slate base, teal accent, semantic status colors.
+var (
+	Accent = lipgloss.Color("#2DD4BF")
+
+	BgBase    = lipgloss.Color("#0B1220")
+	BgSurface = lipgloss.Color("#151F31")
+	BgOverlay = lipgloss.Color("#1E293B")
+
+	Text       = lipgloss.Color("#E2E8F0")
+	TextSubtle = lipgloss.Color("#94A3B8")
+	TextMuted  = lipgloss.Color("#5B6B84")
+
+	Border      = lipgloss.Color("#243149")
+	BorderFocus = lipgloss.Color("#2DD4BF")
+
+	Good = lipgloss.Color("#4ADE80")
+	Warn = lipgloss.Color("#FBBF24")
+	Bad  = lipgloss.Color("#F87171")
 )
 
 var (
-	Primary   = lipgloss.Color("#00D9C0")
-	Secondary = lipgloss.Color("#2DD4BF")
-	Accent    = lipgloss.Color("#A78BFA")
+	AppStyle     lipgloss.Style
+	AppTitle     lipgloss.Style
+	HeaderTotals lipgloss.Style
 
-	StatusRunning  = lipgloss.Color("#22C55E")
-	StatusWaiting  = lipgloss.Color("#FBBF24")
-	StatusIdle     = lipgloss.Color("#6B7280")
-	StatusError    = lipgloss.Color("#EF4444")
-	StatusEnabled  = lipgloss.Color("#22C55E")
-	StatusDisabled = lipgloss.Color("#6B7280")
+	TabActive   lipgloss.Style
+	TabInactive lipgloss.Style
 
-	BgPrimary   = lipgloss.Color("#0F172A")
-	BgSecondary = lipgloss.Color("#1E293B")
-	BgTertiary  = lipgloss.Color("#334155")
-	BgHighlight = lipgloss.Color("#475569")
+	Panel      lipgloss.Style
+	PanelTitle lipgloss.Style
+	PanelMeta  lipgloss.Style
 
-	TextPrimary   = lipgloss.Color("#F8FAFC")
-	TextSecondary = lipgloss.Color("#94A3B8")
-	TextMuted     = lipgloss.Color("#64748B")
+	RowName    lipgloss.Style
+	RowNameDim lipgloss.Style
+	RowDetail  lipgloss.Style
+	RowDim     lipgloss.Style
+	SelRow     lipgloss.Style
 
-	BorderDefault = lipgloss.Color("#334155")
-	BorderActive  = lipgloss.Color("#00D9C0")
-)
+	DotOn     lipgloss.Style
+	DotOff    lipgloss.Style
+	CountGood lipgloss.Style
+	CountPart lipgloss.Style
 
-var (
-	AppStyle    lipgloss.Style
-	HeaderStyle lipgloss.Style
-	FooterStyle lipgloss.Style
+	BadgeDrift lipgloss.Style
+	BadgeError lipgloss.Style
+	TagOff     lipgloss.Style
 
-	TabNormal    lipgloss.Style
-	TabActive    lipgloss.Style
-	TabContainer lipgloss.Style
+	SearchBar    lipgloss.Style
+	SearchPrompt lipgloss.Style
 
-	ListTitle      lipgloss.Style
-	ListItem       lipgloss.Style
-	ListItemActive lipgloss.Style
-	ListContainer  lipgloss.Style
+	StatusOk   lipgloss.Style
+	StatusErr  lipgloss.Style
+	StatusHint lipgloss.Style
 
-	StatusDot       lipgloss.Style
-	StatusIndicator lipgloss.Style
+	FooterKey   lipgloss.Style
+	FooterLabel lipgloss.Style
 
-	HelpKey  lipgloss.Style
-	HelpText lipgloss.Style
-
-	ButtonNormal lipgloss.Style
-	ButtonActive lipgloss.Style
+	EmptyTitle lipgloss.Style
+	EmptyHint  lipgloss.Style
 
 	DialogTitle   lipgloss.Style
 	DialogContent lipgloss.Style
 	DialogBox     lipgloss.Style
-
-	SearchBar       lipgloss.Style
-	SearchPrompt    lipgloss.Style
-	StatusBar       lipgloss.Style
-	StatusInfoText  lipgloss.Style
-	StatusErrorText lipgloss.Style
-	BadgeDrift      lipgloss.Style
-	BadgeError      lipgloss.Style
+	ButtonActive  lipgloss.Style
+	ButtonNormal  lipgloss.Style
 )
 
 func Init() {
 	AppStyle = lipgloss.NewStyle().
-		Background(BgPrimary).
-		Foreground(TextPrimary)
+		Background(BgBase).
+		Foreground(Text)
 
-	HeaderStyle = lipgloss.NewStyle().
-		Foreground(Primary).
-		Bold(true).
-		Padding(0, 1)
-
-	FooterStyle = lipgloss.NewStyle().
-		Foreground(TextMuted).
-		Background(BgSecondary).
-		Padding(0, 1)
-
-	TabNormal = lipgloss.NewStyle().
-		Foreground(TextSecondary).
-		Padding(0, 2, 1, 2)
-
-	TabActive = lipgloss.NewStyle().
-		Foreground(BgPrimary).
-		Background(Primary).
-		Bold(true).
-		Padding(0, 2, 1, 2).
-		Margin(0, 1)
-
-	TabContainer = lipgloss.NewStyle().
-		Background(BgSecondary).
-		Padding(0, 0, 1, 0)
-
-	ListTitle = lipgloss.NewStyle().
-		Foreground(Primary).
-		Bold(true).
-		Padding(0, 2, 1, 0)
-
-	ListItem = lipgloss.NewStyle().
-		Foreground(TextPrimary).
-		Padding(0, 2)
-
-	ListItemActive = lipgloss.NewStyle().
-		Foreground(BgPrimary).
-		Background(Primary).
-		Bold(true).
-		Padding(0, 2)
-
-	ListContainer = lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(BorderDefault)
-
-	StatusDot = lipgloss.NewStyle().
-		Foreground(StatusIdle)
-
-	StatusIndicator = lipgloss.NewStyle().
-		Foreground(TextSecondary)
-
-	HelpKey = lipgloss.NewStyle().
+	AppTitle = lipgloss.NewStyle().
 		Foreground(Accent).
-		Bold(true).
-		MarginRight(1)
+		Bold(true)
 
-	HelpText = lipgloss.NewStyle().
+	HeaderTotals = lipgloss.NewStyle().
 		Foreground(TextMuted)
 
-	ButtonNormal = lipgloss.NewStyle().
-		Foreground(TextSecondary).
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(BorderDefault).
-		Padding(0, 2)
-
-	ButtonActive = lipgloss.NewStyle().
-		Foreground(BgPrimary).
-		Background(Primary).
-		Bold(true).
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(Primary).
-		Padding(0, 2)
-
-	DialogTitle = lipgloss.NewStyle().
-		Foreground(Primary).
-		Bold(true).
-		Padding(1, 2).
-		Width(60).
-		Align(lipgloss.Center).
-		Background(BgSecondary)
-
-	DialogContent = lipgloss.NewStyle().
-		Foreground(TextPrimary).
-		Padding(1, 2).
-		Width(60)
-
-	DialogBox = lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(Primary).
-		Background(BgPrimary)
-
-	SearchBar = lipgloss.NewStyle().
-		Foreground(TextPrimary).
-		Background(BgTertiary).
-		Padding(0, 1)
-
-	SearchPrompt = lipgloss.NewStyle().
-		Foreground(Primary).
+	TabActive = lipgloss.NewStyle().
+		Foreground(BgBase).
+		Background(Accent).
 		Bold(true)
 
-	StatusBar = lipgloss.NewStyle().
-		Padding(0, 2)
+	TabInactive = lipgloss.NewStyle().
+		Foreground(TextSubtle)
 
-	StatusInfoText = lipgloss.NewStyle().
-		Foreground(StatusEnabled)
+	Panel = lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(Border)
 
-	StatusErrorText = lipgloss.NewStyle().
-		Foreground(StatusError).
+	PanelTitle = lipgloss.NewStyle().
+		Foreground(Accent).
 		Bold(true)
+
+	PanelMeta = lipgloss.NewStyle().
+		Foreground(TextMuted)
+
+	RowName = lipgloss.NewStyle().
+		Foreground(Text).
+		Bold(true)
+
+	RowNameDim = lipgloss.NewStyle().
+		Foreground(TextMuted)
+
+	RowDetail = lipgloss.NewStyle().
+		Foreground(TextSubtle)
+
+	RowDim = lipgloss.NewStyle().
+		Foreground(TextMuted)
+
+	SelRow = lipgloss.NewStyle().
+		Foreground(BgBase).
+		Background(Accent).
+		Bold(true)
+
+	DotOn = lipgloss.NewStyle().
+		Foreground(Good)
+
+	DotOff = lipgloss.NewStyle().
+		Foreground(TextMuted)
+
+	CountGood = lipgloss.NewStyle().
+		Foreground(Good)
+
+	CountPart = lipgloss.NewStyle().
+		Foreground(TextSubtle)
 
 	BadgeDrift = lipgloss.NewStyle().
-		Foreground(StatusWaiting).
+		Foreground(Warn).
 		Bold(true)
 
 	BadgeError = lipgloss.NewStyle().
-		Foreground(StatusError)
+		Foreground(Bad)
+
+	TagOff = lipgloss.NewStyle().
+		Foreground(TextMuted)
+
+	SearchBar = lipgloss.NewStyle().
+		Background(BgOverlay)
+
+	SearchPrompt = lipgloss.NewStyle().
+		Foreground(Accent).
+		Bold(true)
+
+	StatusOk = lipgloss.NewStyle().
+		Foreground(Good)
+
+	StatusErr = lipgloss.NewStyle().
+		Foreground(Bad).
+		Bold(true)
+
+	StatusHint = lipgloss.NewStyle().
+		Foreground(TextMuted)
+
+	FooterKey = lipgloss.NewStyle().
+		Foreground(Accent).
+		Bold(true)
+
+	FooterLabel = lipgloss.NewStyle().
+		Foreground(TextMuted)
+
+	EmptyTitle = lipgloss.NewStyle().
+		Foreground(TextSubtle)
+
+	EmptyHint = lipgloss.NewStyle().
+		Foreground(TextMuted)
+
+	DialogTitle = lipgloss.NewStyle().
+		Foreground(Accent).
+		Bold(true)
+
+	DialogContent = lipgloss.NewStyle().
+		Foreground(Text)
+
+	DialogBox = lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(BorderFocus).
+		Background(BgSurface)
+
+	ButtonActive = lipgloss.NewStyle().
+		Foreground(BgBase).
+		Background(Accent).
+		Bold(true)
+
+	ButtonNormal = lipgloss.NewStyle().
+		Foreground(TextSubtle)
 }

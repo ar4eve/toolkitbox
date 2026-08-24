@@ -35,22 +35,98 @@ func setServerEnabled(data map[string]any, serverName string, enabled, disabledK
 	if root == "" {
 		return ErrServerNotFound
 	}
-	section, ok := asObject(data[root])
-	if !ok {
+	switch section := data[root].(type) {
+	case map[string]any:
+		entry, ok := asObject(section[serverName])
+		if !ok {
+			return ErrServerNotFound
+		}
+		onKey, offKey := enabledKeyName, disabledKeyName
+		value := enabled
+		if disabledKey {
+			onKey, offKey = disabledKeyName, enabledKeyName
+			value = !enabled
+		}
+		delete(entry, offKey)
+		entry[onKey] = value
+		return nil
+	case []any:
+		// List-shaped configs (Continue.dev): entries carry a "name".
+		for _, raw := range section {
+			entry, ok := asObject(raw)
+			if !ok {
+				continue
+			}
+			if name, _ := entry["name"].(string); name == serverName {
+				onKey, offKey := enabledKeyName, disabledKeyName
+				value := enabled
+				if disabledKey {
+					onKey, offKey = disabledKeyName, enabledKeyName
+					value = !enabled
+				}
+				delete(entry, offKey)
+				entry[onKey] = value
+				return nil
+			}
+		}
+		return ErrServerNotFound
+	default:
 		return ErrServerNotFound
 	}
-	entry, ok := asObject(section[serverName])
-	if !ok {
-		return ErrServerNotFound
+}
+
+// applyStateList toggles membership in a name-based disable list
+// (Claude disabledMcpServers, Gemini/Qwen mcp.excluded).
+func applyStateList(data map[string]any, sl *config.StateList, serverName string, enable bool) error {
+	parent := data
+	if sl.ParentKey != "" {
+		p, ok := asObject(data[sl.ParentKey])
+		if !ok {
+			p = map[string]any{}
+			data[sl.ParentKey] = p
+		}
+		parent = p
 	}
-	onKey, offKey := enabledKeyName, disabledKeyName
-	value := enabled
-	if disabledKey {
-		onKey, offKey = disabledKeyName, enabledKeyName
-		value = !enabled
+	raw, _ := parent[sl.ListKey].([]any)
+	names := make([]string, 0, len(raw))
+	for _, v := range raw {
+		if s, ok := v.(string); ok {
+			names = append(names, s)
+		}
 	}
-	delete(entry, offKey)
-	entry[onKey] = value
+	idx := -1
+	for i, n := range names {
+		if n == serverName {
+			idx = i
+			break
+		}
+	}
+	switch {
+	case enable && idx >= 0:
+		names = append(names[:idx], names[idx+1:]...)
+	case !enable && idx < 0:
+		names = append(names, serverName)
+	default:
+		return nil
+	}
+	out := make([]any, len(names))
+	for i, n := range names {
+		out[i] = n
+	}
+	parent[sl.ListKey] = out
+	return nil
+}
+
+// yamlChild returns the direct child mapping/scalar node for key.
+func yamlChild(parent *yaml.Node, key string) *yaml.Node {
+	if parent.Kind != yaml.MappingNode {
+		return nil
+	}
+	for i := 0; i+1 < len(parent.Content); i += 2 {
+		if parent.Content[i].Value == key {
+			return parent.Content[i+1]
+		}
+	}
 	return nil
 }
 
@@ -112,8 +188,7 @@ func toggleYAML(raw []byte, serverName string, enabled, disabledKey bool) ([]byt
 	root := doc.Content[0]
 	var section *yaml.Node
 	for _, candidate := range mcpRootKeys {
-		node, err := yamlFindChildMap(root, candidate)
-		if err == nil {
+		if node := yamlChild(root, candidate); node != nil {
 			section = node
 			break
 		}
@@ -121,20 +196,58 @@ func toggleYAML(raw []byte, serverName string, enabled, disabledKey bool) ([]byt
 	if section == nil {
 		return nil, ErrServerNotFound
 	}
+
+	if section.Kind == yaml.SequenceNode {
+		// List-shaped configs (Continue.dev): match entries by "name".
+		for _, item := range section.Content {
+			if item.Kind != yaml.MappingNode {
+				continue
+			}
+			nameNode := childValue(item, "name")
+			if nameNode == nil || nameNode.Value != serverName {
+				continue
+			}
+			stateKey, value := stateKeyFor(disabledKey, enabled)
+			yamlSetBool(item, stateKey, value)
+			yamlRemoveOtherStateKey(item, stateKey)
+			return encodeYAMLDoc(&doc)
+		}
+		return nil, ErrServerNotFound
+	}
+
 	entry, err := yamlFindChildMap(section, serverName)
 	if err != nil {
 		return nil, err
 	}
-	stateKey := enabledKeyName
-	if disabledKey {
-		stateKey = disabledKeyName
-	}
-	yamlSetBool(entry, stateKey, enabled)
+	stateKey, value := stateKeyFor(disabledKey, enabled)
+	yamlSetBool(entry, stateKey, value)
 	yamlRemoveOtherStateKey(entry, stateKey)
+	return encodeYAMLDoc(&doc)
+}
+
+// stateKeyFor picks the entry key and its value for a toggle. Tools
+// using the "disabled" convention store the inverse of enabled.
+func stateKeyFor(disabledKey, enabled bool) (string, bool) {
+	if disabledKey {
+		return disabledKeyName, !enabled
+	}
+	return enabledKeyName, enabled
+}
+
+func childValue(mapping *yaml.Node, key string) *yaml.Node {
+	for i := 0; i+1 < len(mapping.Content); i += 2 {
+		if mapping.Content[i].Value == key {
+			return mapping.Content[i+1]
+		}
+	}
+	return nil
+}
+
+func encodeYAMLDoc(doc *yaml.Node) ([]byte, error) {
 	var out bytes.Buffer
 	enc := yaml.NewEncoder(&out)
 	enc.SetIndent(2)
-	if err := enc.Encode(&doc); err != nil {
+	if err := enc.Encode(doc); err != nil {
 		return nil, err
 	}
 	if err := enc.Close(); err != nil {
@@ -210,7 +323,7 @@ func currentMode(path string) os.FileMode {
 	return info.Mode().Perm()
 }
 
-func ToggleMCPServerInFile(home, path string, format config.Format, serverName string, enabled, disabledKey bool) (string, error) {
+func ToggleMCPServerInFile(home, path string, format config.Format, serverName string, enabled, disabledKey bool, stateList *config.StateList) (string, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
@@ -224,7 +337,9 @@ func ToggleMCPServerInFile(home, path string, format config.Format, serverName s
 	case config.FormatTOML:
 		var data map[string]any
 		if err = toml.Unmarshal(raw, &data); err == nil {
-			if err = setServerEnabled(data, serverName, enabled, disabledKey); err == nil {
+			if stateList != nil {
+				err = fmt.Errorf("list-based toggling is not supported for TOML configs")
+			} else if err = setServerEnabled(data, serverName, enabled, disabledKey); err == nil {
 				out, err = toml.Marshal(data)
 			}
 		}
@@ -235,7 +350,12 @@ func ToggleMCPServerInFile(home, path string, format config.Format, serverName s
 		}
 		var data map[string]any
 		if err = json.Unmarshal([]byte(clean), &data); err == nil {
-			if err = setServerEnabled(data, serverName, enabled, disabledKey); err == nil {
+			if stateList != nil {
+				err = applyStateList(data, stateList, serverName, enabled)
+			} else {
+				err = setServerEnabled(data, serverName, enabled, disabledKey)
+			}
+			if err == nil {
 				var buf bytes.Buffer
 				enc := json.NewEncoder(&buf)
 				enc.SetEscapeHTML(false)
