@@ -2,418 +2,439 @@ package scanner
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
+	"sort"
 
 	"github.com/samber/lo"
 	"github.com/toolkitbox/toolkitbox/internal/config"
-	"gopkg.in/yaml.v3"
 )
 
-// Scanner handles detection of AI tools and their MCP/skill configurations
+type ScanError struct {
+	Tool string
+	Path string
+	Err  error
+}
+
+type Snapshot struct {
+	Tools      []config.Tool
+	MCPServers []config.MCPServer
+	Skills     []config.Skill
+	Errors     []ScanError
+}
+
+type opKind int
+
+const (
+	opConfigWrite opKind = iota
+	opSkillRename
+)
+
+type undoOp struct {
+	kind    opKind
+	desc    string
+	path    string
+	backup  string
+	prevArg string
+	curArg  string
+}
+
 type Scanner struct {
-	Tools        []config.Tool
-	MCPServers   []config.MCPServer
-	Skills       []config.Skill
-	configHashes map[string]string
+	home    string
+	snap    Snapshot
+	history []undoOp
 }
 
-// New creates a new Scanner instance
 func New() *Scanner {
-	return &Scanner{
-		Tools:        []config.Tool{},
-		MCPServers:   []config.MCPServer{},
-		Skills:       []config.Skill{},
-		configHashes: make(map[string]string),
-	}
+	return NewWithHome(config.UserHome())
 }
 
-// ScanAll detects all tools and their configurations
+func NewWithHome(home string) *Scanner {
+	return &Scanner{home: home}
+}
+
+func (s *Scanner) Home() string {
+	return s.home
+}
+
+func (s *Scanner) Snapshot() Snapshot {
+	return s.snap
+}
+
+func (s *Scanner) Tools() []config.Tool {
+	return s.snap.Tools
+}
+
+func (s *Scanner) MCPServers() []config.MCPServer {
+	return s.snap.MCPServers
+}
+
+func (s *Scanner) Skills() []config.Skill {
+	return s.snap.Skills
+}
+
+func (s *Scanner) Errors() []ScanError {
+	return s.snap.Errors
+}
+
+func (s *Scanner) HistoryTopDesc() (string, bool) {
+	if len(s.history) == 0 {
+		return "", false
+	}
+	return s.history[len(s.history)-1].desc, true
+}
+
 func (s *Scanner) ScanAll() error {
+	snap := Snapshot{Tools: []config.Tool{}, MCPServers: []config.MCPServer{}, Skills: []config.Skill{}, Errors: []ScanError{}}
+
 	for _, def := range config.ToolDefinitions {
 		tool := config.Tool{
 			Name:        def.Name,
 			DisplayName: def.DisplayName,
+			ConfigPath:  def.GetConfigPath(s.home),
+			Installed:   def.ToolExists(s.home),
 		}
 
-		if def.ToolExists() {
-			// Scan MCP servers
-			if mcpPath := def.GetMCPServersPath(); mcpPath != "" {
-				if mcpServers, err := s.scanMCPConfig(mcpPath, def.ConfigFormat, def.Name); err == nil {
-					tool.MCPServers = mcpServers
-					tool.EnabledMCPCount = lo.CountBy(mcpServers, func(m config.MCPServer) bool {
-						return m.Enabled
-					})
-				}
-			}
-
-			// Scan skills
-			for _, skillsPath := range def.GetSkillsPaths() {
-				if skills, err := s.scanSkillDirectory(skillsPath, def.Name); err == nil {
-					tool.Skills = append(tool.Skills, skills...)
-				}
-			}
-			tool.EnabledSkillCount = lo.CountBy(tool.Skills, func(sk config.Skill) bool {
-				return sk.Enabled
-			})
+		if tool.Installed {
+			tool.MCPServers = s.scanToolMCPs(def, &snap)
+			tool.Skills = s.scanToolSkills(def)
 		}
 
-		s.Tools = append(s.Tools, tool)
-		s.MCPServers = append(s.MCPServers, tool.MCPServers...)
-		s.Skills = append(s.Skills, tool.Skills...)
+		tool.EnabledMCPCount = lo.CountBy(tool.MCPServers, func(m config.MCPServer) bool { return m.Enabled })
+		tool.EnabledSkillCount = lo.CountBy(tool.Skills, func(sk config.Skill) bool { return sk.Enabled })
+
+		snap.Tools = append(snap.Tools, tool)
+		snap.MCPServers = append(snap.MCPServers, tool.MCPServers...)
+		snap.Skills = append(snap.Skills, tool.Skills...)
 	}
 
+	sort.SliceStable(snap.MCPServers, func(i, j int) bool {
+		if snap.MCPServers[i].Tool != snap.MCPServers[j].Tool {
+			return snap.MCPServers[i].Tool < snap.MCPServers[j].Tool
+		}
+		return snap.MCPServers[i].Name < snap.MCPServers[j].Name
+	})
+	for i := range snap.Tools {
+		tool := &snap.Tools[i]
+		sort.SliceStable(tool.MCPServers, func(a, b int) bool {
+			return tool.MCPServers[a].Name < tool.MCPServers[b].Name
+		})
+		sort.SliceStable(tool.Skills, func(a, b int) bool {
+			return tool.Skills[a].Name < tool.Skills[b].Name
+		})
+	}
+	sort.SliceStable(snap.Skills, func(i, j int) bool {
+		if snap.Skills[i].Tool != snap.Skills[j].Tool {
+			return snap.Skills[i].Tool < snap.Skills[j].Tool
+		}
+		return snap.Skills[i].Name < snap.Skills[j].Name
+	})
+
+	computeDrift(&snap)
+	s.snap = snap
 	return nil
 }
 
-// scanMCPConfig parses MCP server configuration from a file
-func (s *Scanner) scanMCPConfig(path string, format string, toolName string) ([]config.MCPServer, error) {
-	content, err := os.ReadFile(path)
+func (s *Scanner) scanToolMCPs(def config.ToolDefinition, snap *Snapshot) []config.MCPServer {
+	path := def.GetMCPServersPath(s.home)
+	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		if !errors.Is(err, os.ErrNotExist) {
+			snap.Errors = append(snap.Errors, ScanError{Tool: def.Name, Path: path, Err: err})
+		}
+		return nil
 	}
-
-	// Hash the content for drift detection
-	hash := hashConfig(content)
-	s.configHashes[path] = hash
-
-	// Parse based on format
-	var data map[string]interface{}
-	switch format {
-	case "json":
-		if err := json.Unmarshal(content, &data); err != nil {
-			return nil, err
-		}
-	case "yaml":
-		if err := yaml.Unmarshal(content, &data); err != nil {
-			return nil, err
-		}
-	case "toml":
-		// TOML parsing would require additional library
-		// For now, try as JSON first
-		if err := json.Unmarshal(content, &data); err != nil {
-			return nil, err
-		}
-	default:
-		if err := json.Unmarshal(content, &data); err != nil {
-			return nil, err
-		}
+	data, _, err := decodeConfig(raw, def.Format)
+	if err != nil {
+		snap.Errors = append(snap.Errors, ScanError{Tool: def.Name, Path: path, Err: err})
+		return nil
 	}
-
-	// Try different key names for MCP servers
-	var servers []config.MCPServer
-	if mcpServers, ok := data["mcpServers"].(map[string]interface{}); ok {
-		servers = parseMcpServers(mcpServers, toolName)
-	} else if serversMap, ok := data["servers"].(map[string]interface{}); ok {
-		servers = parseMcpServers(serversMap, toolName)
-	} else if mcp, ok := data["mcp"].(map[string]interface{}); ok {
-		servers = parseMcpServers(mcp, toolName)
-	} else if mcpServers, ok := data["mcp_servers"].(map[string]interface{}); ok {
-		servers = parseMcpServers(mcpServers, toolName)
+	root := findRootKey(data)
+	if root == "" {
+		return nil
 	}
-
-	return servers, nil
+	entries, _ := asObject(data[root])
+	return parseServerEntries(entries, def.Name, def.DisabledKey)
 }
 
-func parseMcpServers(servers map[string]interface{}, toolName string) []config.MCPServer {
-	result := make([]config.MCPServer, 0, len(servers))
-	for name, cfg := range servers {
-		m := cfg.(map[string]interface{})
-		server := config.MCPServer{
-			Name:    name,
-			Tool:    toolName,
-			Enabled: true,
+func (s *Scanner) scanToolSkills(def config.ToolDefinition) []config.Skill {
+	var skills []config.Skill
+	seenDirs := map[string]bool{}
+	for _, dir := range def.GetSkillsPaths(s.home) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
 		}
+		for _, entry := range entries {
+			if !entry.IsDir() || seenDirs[entry.Name()] {
+				continue
+			}
+			dirPath := filepath.Join(dir, entry.Name())
+			onPath := filepath.Join(dirPath, skillFileOn)
+			offPath := filepath.Join(dirPath, skillFileOff)
 
-		if cmd, ok := m["command"].(string); ok {
-			server.Command = cmd
-		} else if cmd, ok := m["cmd"].(string); ok {
-			server.Command = cmd
-		}
+			var skillPath string
+			enabled := true
+			switch {
+			case fileExists(onPath):
+				skillPath = onPath
+			case fileExists(offPath):
+				skillPath = offPath
+				enabled = false
+			default:
+				continue
+			}
+			seenDirs[entry.Name()] = true
 
-		if args, ok := m["args"].([]interface{}); ok {
-			server.Args = lo.Map(args, func(arg any, _ int) string {
-				return fmt.Sprintf("%v", arg)
+			var description string
+			if content, rerr := os.ReadFile(skillPath); rerr == nil {
+				description = extractSkillDescription(content)
+			}
+			skills = append(skills, config.Skill{
+				Name:        entry.Name(),
+				Path:        skillPath,
+				Tool:        def.Name,
+				Enabled:     enabled,
+				Description: description,
 			})
 		}
-
-		if env, ok := m["env"].(map[string]interface{}); ok {
-			server.Env = make(map[string]string)
-			for k, v := range env {
-				server.Env[k] = fmt.Sprintf("%v", v)
-			}
-		}
-
-		// Check enabled status
-		if enabled, ok := m["enabled"].(bool); ok {
-			server.Enabled = enabled
-		} else if disabled, ok := m["disabled"].(bool); ok {
-			server.Enabled = !disabled
-		}
-
-		result = append(result, server)
 	}
-	return result
+	sort.Slice(skills, func(i, j int) bool { return skills[i].Name < skills[j].Name })
+	return skills
 }
 
-// scanSkillDirectory scans a directory for skills
-func (s *Scanner) scanSkillDirectory(dirPath string, toolName string) ([]config.Skill, error) {
-	entries, err := os.ReadDir(dirPath)
+func canonicalServerDef(m config.MCPServer) string {
+	envKeys := lo.Keys(m.Env)
+	sort.Strings(envKeys)
+	envParts := make([]string, 0, len(envKeys))
+	for _, k := range envKeys {
+		envParts = append(envParts, k+"="+m.Env[k])
+	}
+	payload := struct {
+		Command string   `json:"command"`
+		Args    []string `json:"args"`
+		Env     []string `json:"env"`
+	}{Command: m.Command, Args: m.Args, Env: envParts}
+	b, err := json.Marshal(payload)
 	if err != nil {
-		return nil, err
+		return fmt.Sprintf("%s|%v", m.Command, m.Args)
 	}
+	return string(b)
+}
 
-	var skills []config.Skill
-	for _, entry := range entries {
-		if !entry.IsDir() {
+func computeDrift(snap *Snapshot) {
+	byName := map[string][]string{}
+	variants := map[string]map[string]bool{}
+	for _, m := range snap.MCPServers {
+		def := canonicalServerDef(m)
+		byName[m.Name] = append(byName[m.Name], def)
+		if variants[m.Name] == nil {
+			variants[m.Name] = map[string]bool{}
+		}
+		variants[m.Name][def] = true
+	}
+	driftedTools := map[string]bool{}
+	for i := range snap.MCPServers {
+		m := &snap.MCPServers[i]
+		if len(variants[m.Name]) > 1 && len(byName[m.Name]) > 1 {
+			m.Drift = true
+			driftedTools[m.Tool] = true
+		}
+	}
+	for i := range snap.Tools {
+		if driftedTools[snap.Tools[i].Name] {
+			snap.Tools[i].HasConfigDrift = true
+		}
+	}
+}
+
+func (s *Scanner) findMCPServer(toolName, serverName string) (int, bool) {
+	for i := range s.snap.MCPServers {
+		m := &s.snap.MCPServers[i]
+		if m.Tool == toolName && m.Name == serverName {
+			return i, true
+		}
+	}
+	return -1, false
+}
+
+func (s *Scanner) recountTool(toolName string) {
+	for ti := range s.snap.Tools {
+		t := &s.snap.Tools[ti]
+		if t.Name != toolName {
 			continue
 		}
-
-		skillPath := filepath.Join(dirPath, entry.Name(), "SKILL.md")
-		if _, err := os.Stat(skillPath); err != nil {
-			continue
-		}
-
-		skill := config.Skill{
-			Name:    entry.Name(),
-			Path:    skillPath,
-			Tool:    toolName,
-			Enabled: true,
-		}
-
-		// Try to read description from SKILL.md
-		if content, err := os.ReadFile(skillPath); err == nil {
-			lines := strings.Split(string(content), "\n")
-			for _, line := range lines {
-				line = strings.TrimSpace(line)
-				if strings.HasPrefix(line, "# ") {
-					desc := strings.TrimPrefix(line, "# ")
-					if len(desc) > 100 {
-						desc = desc[:100] + "..."
-					}
-					skill.Description = desc
-					break
-				}
-			}
-		}
-
-		skills = append(skills, skill)
+		t.MCPServers = lo.Filter(s.snap.MCPServers, func(m config.MCPServer, _ int) bool {
+			return m.Tool == toolName
+		})
+		t.EnabledMCPCount = lo.CountBy(t.MCPServers, func(m config.MCPServer) bool { return m.Enabled })
+		t.EnabledSkillCount = lo.CountBy(t.Skills, func(sk config.Skill) bool { return sk.Enabled })
 	}
-
-	return skills, nil
 }
 
-// hashConfig creates a simple hash for config content
-func hashConfig(content []byte) string {
-	hash := 0
-	for _, b := range content {
-		hash = ((hash << 5) - hash) + int(b)
-	}
-	if hash < 0 {
-		hash = -hash
-	}
-	return fmt.Sprintf("%08x", hash)
-}
-
-// GetMCPServers returns MCP servers for a specific tool
-func (s *Scanner) GetMCPServers(toolName string) []config.MCPServer {
-	return lo.Filter(s.MCPServers, func(m config.MCPServer, _ int) bool {
-		return m.Tool == toolName
-	})
-}
-
-// GetSkills returns skills for a specific tool
-func (s *Scanner) GetSkills(toolName string) []config.Skill {
-	return lo.Filter(s.Skills, func(sk config.Skill, _ int) bool {
-		return sk.Tool == toolName
-	})
-}
-
-// GetTools returns all detected tools
-func (s *Scanner) GetTools() []config.Tool {
-	return s.Tools
-}
-
-// ToggleMCPServer enables/disables an MCP server in the config
-func (s *Scanner) ToggleMCPServer(toolName string, serverName string, enabled bool) error {
+func (s *Scanner) ApplyMCPToggle(toolName, serverName string, enabled bool) error {
 	def := config.FindToolByName(toolName)
 	if def == nil {
-		return fmt.Errorf("tool not found: %s", toolName)
+		return fmt.Errorf("unknown tool: %s", toolName)
+	}
+	path := def.GetMCPServersPath(s.home)
+	if !fileExists(path) {
+		return fmt.Errorf("config not found: %s", path)
 	}
 
-	path := def.GetMCPServersPath()
-	content, err := os.ReadFile(path)
+	idx, ok := s.findMCPServer(toolName, serverName)
+	if !ok {
+		return fmt.Errorf("server %q not found for %s", serverName, toolName)
+	}
+
+	bk, err := ToggleMCPServerInFile(s.home, path, def.Format, serverName, enabled, def.DisabledKey)
 	if err != nil {
 		return err
 	}
 
-	var data map[string]interface{}
-	if err := json.Unmarshal(content, &data); err != nil {
-		return err
-	}
+	s.history = append(s.history, undoOp{
+		kind:   opConfigWrite,
+		desc:   fmt.Sprintf("%s %s (%s)", toggleVerb(enabled), serverName, def.DisplayName),
+		path:   path,
+		backup: bk,
+	})
 
-	// Update the MCP server enabled status
-	if mcpServers, ok := data["mcpServers"].(map[string]interface{}); ok {
-		if server, ok := mcpServers[serverName].(map[string]interface{}); ok {
-			server["enabled"] = enabled
-			mcpServers[serverName] = server
+	s.snap.MCPServers[idx].Enabled = enabled
+	for ti := range s.snap.Tools {
+		t := &s.snap.Tools[ti]
+		if t.Name != toolName {
+			continue
+		}
+		for mi := range t.MCPServers {
+			if t.MCPServers[mi].Name == serverName {
+				t.MCPServers[mi].Enabled = enabled
+			}
 		}
 	}
-
-	// Write back
-	output, err := json.MarshalIndent(data, "", "  ")
-	if err != nil {
-		return err
-	}
-
-	return os.WriteFile(path, output, 0644)
+	s.recountTool(toolName)
+	computeDrift(&s.snap)
+	return nil
 }
 
-// GetConfigDrift returns tools with config changes
-func (s *Scanner) GetConfigDrift() map[string]bool {
-	drift := make(map[string]bool)
-	for _, tool := range s.Tools {
-		if tool.HasConfigDrift {
-			drift[tool.Name] = true
+func (s *Scanner) ApplyToolWideToggle(toolName string, enable bool) (int, error) {
+	def := config.FindToolByName(toolName)
+	if def == nil {
+		return 0, fmt.Errorf("unknown tool: %s", toolName)
+	}
+	path := def.GetMCPServersPath(s.home)
+	if !fileExists(path) {
+		return 0, fmt.Errorf("config not found: %s", path)
+	}
+
+	changed := 0
+	var firstErr error
+	for i := range s.snap.MCPServers {
+		m := &s.snap.MCPServers[i]
+		if m.Tool != toolName || m.Enabled == enable {
+			continue
 		}
-	}
-	return drift
-}
-
-// HasMCPServer checks if a tool has an MCP server with given name
-func (s *Scanner) HasMCPServer(toolName string, serverName string) bool {
-	return lo.ContainsBy(s.MCPServers, func(m config.MCPServer) bool {
-		return m.Tool == toolName && m.Name == serverName
-	})
-}
-
-// HasSkill checks if a tool has a skill with given name
-func (s *Scanner) HasSkill(toolName string, skillName string) bool {
-	return lo.ContainsBy(s.Skills, func(sk config.Skill) bool {
-		return sk.Tool == toolName && sk.Name == skillName
-	})
-}
-
-// GetEnabledTools returns tools that are installed and have MCP or skills
-func (s *Scanner) GetEnabledTools() []config.Tool {
-	return lo.Filter(s.Tools, func(t config.Tool, _ int) bool {
-		return len(t.MCPServers) > 0 || len(t.Skills) > 0
-	})
-}
-
-// Refresh rescans all configurations
-func (s *Scanner) Refresh() error {
-	s.Tools = []config.Tool{}
-	s.MCPServers = []config.MCPServer{}
-	s.Skills = []config.Skill{}
-	return s.ScanAll()
-}
-
-// ReadFileContent reads a file and returns its content
-func ReadFileContent(path string) ([]byte, error) {
-	return os.ReadFile(path)
-}
-
-// ReadYAMLFile reads and parses a YAML file
-
-// stripJsonComments removes // and /* */ comments from JSON
-func stripJsonComments(content string) string {
-	var result strings.Builder
-	inString := false
-	inSingleLineComment := false
-	inMultiLineComment := false
-
-	for i := 0; i < len(content); i++ {
-		char := string(content[i])
-
-		if inSingleLineComment {
-			if char == "\n" {
-				inSingleLineComment = false
-				result.WriteString(char)
+		bk, err := ToggleMCPServerInFile(s.home, path, def.Format, m.Name, enable, def.DisabledKey)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
 			}
 			continue
 		}
+		s.history = append(s.history, undoOp{
+			kind:   opConfigWrite,
+			desc:   fmt.Sprintf("%s %s (%s)", toggleVerb(enable), m.Name, def.DisplayName),
+			path:   path,
+			backup: bk,
+		})
+		m.Enabled = enable
+		changed++
+	}
+	s.recountTool(toolName)
+	computeDrift(&s.snap)
+	return changed, firstErr
+}
 
-		if inMultiLineComment {
-			if i+1 < len(content) && char == "*" && string(content[i+1]) == "/" {
-				inMultiLineComment = false
-				i++
-			}
-			continue
+func (s *Scanner) findSkill(toolName, skillName, skillPath string) (int, bool) {
+	for i := range s.snap.Skills {
+		sk := &s.snap.Skills[i]
+		if sk.Tool == toolName && sk.Name == skillName && sk.Path == skillPath {
+			return i, true
 		}
+	}
+	return -1, false
+}
 
-		if char == `"` && (i == 0 || string(content[i-1]) != `\`) {
-			inString = !inString
+func (s *Scanner) ApplySkillToggle(skill config.Skill, enable bool) error {
+	idx, ok := s.findSkill(skill.Tool, skill.Name, skill.Path)
+	if !ok {
+		return fmt.Errorf("skill %q not found for %s", skill.Name, skill.Tool)
+	}
+	base := filepath.Base(skill.Path)
+	dir := filepath.Dir(skill.Path)
+
+	var from, to string
+	if enable {
+		from, to = base, skillFileOn
+	} else {
+		from, to = base, skillFileOff
+	}
+	if base != from {
+		return fmt.Errorf("unexpected skill file name: %s", base)
+	}
+	target := filepath.Join(dir, to)
+	if _, err := os.Stat(target); err == nil {
+		return fmt.Errorf("target already exists: %s", target)
+	}
+	if err := os.Rename(skill.Path, target); err != nil {
+		return err
+	}
+
+	s.history = append(s.history, undoOp{
+		kind:    opSkillRename,
+		desc:    fmt.Sprintf("%s skill %s (%s)", toggleVerb(enable), skill.Name, skill.Tool),
+		path:    dir,
+		prevArg: from,
+		curArg:  to,
+	})
+
+	s.snap.Skills[idx].Path = target
+	s.snap.Skills[idx].Enabled = enable
+	s.recountTool(skill.Tool)
+	return nil
+}
+
+func (s *Scanner) UndoLast() (string, error) {
+	if len(s.history) == 0 {
+		return "", errors.New("nothing to undo")
+	}
+	op := s.history[len(s.history)-1]
+	s.history = s.history[:len(s.history)-1]
+
+	switch op.kind {
+	case opConfigWrite:
+		if err := RestoreBackup(op.path, op.backup); err != nil {
+			return op.desc, err
 		}
-
-		if !inString {
-			if i+1 < len(content) && char == "/" && string(content[i+1]) == "/" {
-				inSingleLineComment = true
-				i++
-				continue
-			}
-			if i+1 < len(content) && char == "/" && string(content[i+1]) == "*" {
-				inMultiLineComment = true
-				i++
-				continue
-			}
+	case opSkillRename:
+		from := filepath.Join(op.path, op.curArg)
+		to := filepath.Join(op.path, op.prevArg)
+		if err := os.Rename(from, to); err != nil {
+			return op.desc, err
 		}
-
-		result.WriteString(char)
 	}
-
-	return result.String()
+	return op.desc, nil
 }
 
-// ReadJSONFile reads and parses a JSON file
-func ReadJSONFile(path string) (map[string]interface{}, error) {
-	content, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
+func toggleVerb(enabled bool) string {
+	if enabled {
+		return "Enable"
 	}
-
-	// Handle JSONC (JSON with comments)
-	cleanContent := stripJsonComments(string(content))
-
-	var data map[string]interface{}
-	if err := json.Unmarshal([]byte(cleanContent), &data); err != nil {
-		return nil, err
-	}
-
-	return data, nil
+	return "Disable"
 }
 
-// ReadYAMLFile reads and parses a YAML file
-func ReadYAMLFile(path string) (map[string]interface{}, error) {
-	content, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-
-	var data map[string]interface{}
-	if err := yaml.Unmarshal(content, &data); err != nil {
-		return nil, err
-	}
-
-	return data, nil
-}
-
-// GetMCPServerPath returns the MCP config path for a tool
-func GetMCPServerPath(toolName string) string {
-	def := config.FindToolByName(toolName)
-	if def == nil {
-		return ""
-	}
-	return def.GetMCPServersPath()
-}
-
-// GetSkillPaths returns skill paths for a tool
-func GetSkillPaths(toolName string) []string {
-	def := config.FindToolByName(toolName)
-	if def == nil {
-		return []string{}
-	}
-	return def.GetSkillsPaths()
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
