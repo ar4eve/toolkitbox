@@ -1,6 +1,10 @@
 package styles
 
-import "github.com/charmbracelet/lipgloss"
+import (
+	"os"
+
+	"github.com/charmbracelet/lipgloss"
+)
 
 // Palette: deep slate base, teal accent, semantic status colors.
 var (
@@ -70,6 +74,33 @@ var (
 )
 
 func Init() {
+	// NO_COLOR / TERM=dumb: disable palette, render monochrome (WCAG + piped)
+	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+		BgBase = lipgloss.Color("")
+		BgSurface = lipgloss.Color("")
+		BgOverlay = lipgloss.Color("")
+		Border = lipgloss.Color("")
+		BorderFocus = lipgloss.Color("")
+		Accent = lipgloss.Color("")
+		Text = lipgloss.Color("")
+		TextSubtle = lipgloss.Color("")
+		TextMuted = lipgloss.Color("")
+		Good = lipgloss.Color("")
+		Warn = lipgloss.Color("")
+		Bad = lipgloss.Color("")
+	}
+	// Light-background adapt: HasDarkBackground false → swap to light tokens
+	if os.Getenv("NO_COLOR") == "" && !lipgloss.HasDarkBackground() {
+		BgBase = lipgloss.Color("#F8FAFC")
+		BgSurface = lipgloss.Color("#FFFFFF")
+		BgOverlay = lipgloss.Color("#E2E8F0")
+		Text = lipgloss.Color("#0F172A")
+		TextSubtle = lipgloss.Color("#334155")
+		TextMuted = lipgloss.Color("#64748B")
+		Border = lipgloss.Color("#CBD5E1")
+		BorderFocus = lipgloss.Color("#0F766E")
+		Accent = lipgloss.Color("#0F766E")
+	}
 	AppStyle = lipgloss.NewStyle().
 		Background(BgBase).
 		Foreground(Text)

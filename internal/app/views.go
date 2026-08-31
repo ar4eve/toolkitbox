@@ -13,6 +13,7 @@ const (
 	tabToolsLabel  = "AI Coding Tools"
 	tabMCPsLabel   = "MCP Servers"
 	tabSkillsLabel = "Skills"
+	tabErrorsLabel = "Errors"
 )
 
 // chromeHeight: header + tabs + status + footer, plus the search line
@@ -151,6 +152,7 @@ func (m Model) renderTabs() string {
 		{"Tools", len(m.sc.Tools()), m.activeTab == TabTools},
 		{"MCPs", len(m.sc.MCPServers()), m.activeTab == TabMCPs},
 		{"Skills", len(m.sc.Skills()), m.activeTab == TabSkills},
+		{"Errors", len(m.sc.Errors()), m.activeTab == TabErrors},
 	}
 	parts := make([]string, 0, len(tabs))
 	for _, t := range tabs {
@@ -176,6 +178,10 @@ func (m Model) renderActivePanel() string {
 		return m.renderListPanel(tabToolsLabel, m.filteredToolRefs(), TabTools, m.renderToolRow)
 	case TabMCPs:
 		return m.renderListPanel(tabMCPsLabel, m.filteredMCPRefs(), TabMCPs, m.renderMCPRow)
+	case TabSkills:
+		return m.renderListPanel(tabSkillsLabel, m.filteredSkillRefs(), TabSkills, m.renderSkillRow)
+	case TabErrors:
+		return m.renderListPanel(tabErrorsLabel, m.filteredErrorRefs(), TabErrors, m.renderErrorRow)
 	default:
 		return m.renderListPanel(tabSkillsLabel, m.filteredSkillRefs(), TabSkills, m.renderSkillRow)
 	}
@@ -244,13 +250,17 @@ func (m Model) centeredInWidth(s string, w int) string {
 
 func (m Model) emptyStateText(tab Tab) (string, string) {
 	if m.searchQuery != "" {
-		return "No matches", "esc clears the search"
+		return "No matches", "esc clears the search · try tool:, drift, enabled filters"
 	}
 	switch tab {
 	case TabTools:
 		return "No coding tools detected", "tool configs appear here automatically"
 	case TabMCPs:
 		return "No MCP servers configured", "add servers to a tool config, then press r"
+	case TabSkills:
+		return "No skills installed", "skill folders with SKILL.md appear here"
+	case TabErrors:
+		return "No scan errors 🎉", "all configs parsed cleanly — press E to open Errors"
 	default:
 		return "No skills installed", "skill folders with SKILL.md appear here"
 	}
@@ -347,12 +357,22 @@ func (m Model) renderMCPRow(r ref, selected bool) string {
 		styledLeft += "  " + styles.BadgeDrift.Render("⚠ drift")
 		plainLeft += "  ⚠ drift"
 	}
+	if server.Health == "ok" {
+		styledLeft += "  " + styles.StatusOk.Render("✓ live")
+		plainLeft += "  ✓ live"
+	} else if server.Health == "fail" {
+		styledLeft += "  " + styles.BadgeError.Render("✘ fail")
+		plainLeft += "  ✘ fail"
+	}
 
 	detail := server.URL
 	if server.Command != "" {
 		detail = strings.Join(append([]string{server.Command}, server.Args...), " ")
 	}
 	right := server.Tool
+	if server.Scope == "project" {
+		right += " · project"
+	}
 	if detail != "" {
 		right += " · " + detail
 	}
@@ -408,6 +428,18 @@ func (m Model) skillNameCol() int {
 	return nameColumn(names, 12, 28)
 }
 
+func (m Model) renderErrorRow(r ref, selected bool) string {
+	se := m.sc.Errors()[r.idx]
+	plainLeft := "✘ " + padOrTruncate(se.Tool, 12)
+	styledLeft := styles.BadgeError.Render(plainLeft)
+	errStr := se.Err.Error()
+	if errStr == "" {
+		errStr = "unknown error"
+	}
+	right := se.Path + " · " + errStr
+	return buildRow(styledLeft, plainLeft, right, styles.RowDetail, m.innerWidth(), selected)
+}
+
 func (m Model) toolErrCount(toolName string) int {
 	n := 0
 	for _, e := range m.sc.Errors() {
@@ -436,15 +468,10 @@ func (m Model) renderStatusLine() string {
 }
 
 func (m Model) renderFooter() string {
-	hints := []struct{ key, label string }{
-		{"↑↓", "move"},
-		{"space", "toggle"},
-		{"/", "find"},
-		{"a", "all"},
-		{"u", "undo"},
-		{"r", "reload"},
-		{"?", "help"},
-		{"q", "quit"},
+	raw := keyHintsFor(m.activeTab)
+	hints := make([]struct{ key, label string }, 0, len(raw))
+	for _, kd := range raw {
+		hints = append(hints, struct{ key, label string }{kd.Keys, kd.Desc})
 	}
 	var b strings.Builder
 	b.WriteString(" ")
@@ -476,33 +503,23 @@ func (m Model) loadingView() string {
 }
 
 func (m Model) helpView() string {
-	sections := []struct {
+	// single-source: group registry by Section, preserve order
+	sectionOrder := []string{"Navigation", "Actions", "Search", "Safety", "Other"}
+	grouped := map[string][][2]string{}
+	for _, kd := range keyRegistry {
+		grouped[kd.Section] = append(grouped[kd.Section], [2]string{kd.Keys, kd.Desc})
+	}
+	sections := make([]struct {
 		title string
 		rows  [][2]string
-	}{
-		{"Navigation", [][2]string{
-			{"↑/↓ j/k", "navigate list"},
-			{"g / G", "jump to top / bottom"},
-			{"t m s", "switch Tools / MCPs / Skills"},
-		}},
-		{"Actions", [][2]string{
-			{"space", "toggle (confirm with y)"},
-			{"a", "toggle all listed MCP servers"},
-			{"u", "undo last change (restores backup)"},
-			{"r", "rescan configs"},
-		}},
-		{"Search", [][2]string{
-			{"/", "start filtering"},
-			{"type", "filter live · backspace deletes · esc clears"},
-		}},
-		{"Safety", [][2]string{
-			{"", "every write is backed up to ~/.toolkitbox/backups/"},
-			{"⚠ drift", "server defined differently across tools"},
-		}},
-		{"Other", [][2]string{
-			{"? esc", "close help"},
-			{"q ctrl+c", "quit"},
-		}},
+	}, 0, len(sectionOrder))
+	for _, sec := range sectionOrder {
+		if rows, ok := grouped[sec]; ok {
+			sections = append(sections, struct {
+				title string
+				rows  [][2]string
+			}{sec, rows})
+		}
 	}
 
 	var sectionsText []string

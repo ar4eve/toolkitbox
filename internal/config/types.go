@@ -26,17 +26,22 @@ type Tool struct {
 	EnabledSkillCount int         `json:"enabled_skill_count" yaml:"enabled_skill_count"`
 	HasConfigDrift    bool        `json:"has_config_drift" yaml:"has_config_drift"`
 	Installed         bool        `json:"installed" yaml:"installed"`
+	Scope             string      `json:"scope" yaml:"scope"` // "global" | "project" (empty = global)
 }
 
 type MCPServer struct {
-	Name    string            `json:"name" yaml:"name"`
-	Command string            `json:"command" yaml:"command"`
-	Args    []string          `json:"args" yaml:"args"`
-	Env     map[string]string `json:"env" yaml:"env"`
-	URL     string            `json:"url" yaml:"url"`
-	Enabled bool              `json:"enabled" yaml:"enabled"`
-	Tool    string            `json:"tool" yaml:"tool"`
-	Drift   bool              `json:"drift" yaml:"drift"`
+	Name       string            `json:"name" yaml:"name"`
+	Command    string            `json:"command" yaml:"command"`
+	Args       []string          `json:"args" yaml:"args"`
+	Env        map[string]string `json:"env" yaml:"env"`
+	URL        string            `json:"url" yaml:"url"`
+	Enabled    bool              `json:"enabled" yaml:"enabled"`
+	Tool       string            `json:"tool" yaml:"tool"`
+	Drift      bool              `json:"drift" yaml:"drift"`
+	SourcePath string            `json:"source_path" yaml:"source_path"` // file that defined this server
+	Scope      string            `json:"scope" yaml:"scope"`             // "global" | "project"
+	Health     string            `json:"health,omitempty" yaml:"health,omitempty"` // "" unknown, "ok", "fail"
+	HealthMsg  string            `json:"health_msg,omitempty" yaml:"health_msg,omitempty"`
 }
 
 type Skill struct {
@@ -179,6 +184,7 @@ var ToolDefinitions = []ToolDefinition{
 		Format:      FormatJSON,
 		SkillsPaths: []string{"~/.trae/skills/", "~/.agents/skills/"},
 		DisabledKey: true,
+		BinaryNames: []string{"trae"},
 	},
 	{
 		Name:        "zed",
@@ -214,6 +220,7 @@ var ToolDefinitions = []ToolDefinition{
 		Format:        FormatJSON,
 		SkillsPaths:   []string{"~/.roo/skills/", "~/.agents/skills/"},
 		DisabledKey:   true,
+		BinaryNames:   []string{"roo"},
 	},
 	{
 		Name:        "copilot",
@@ -304,6 +311,9 @@ func buildPathIndex() map[string]bool {
 				continue
 			}
 			for _, e := range entries {
+				if e.IsDir() {
+					continue
+				}
 				pathIndex[e.Name()] = true
 			}
 		}

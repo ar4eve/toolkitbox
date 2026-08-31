@@ -103,9 +103,19 @@ func (s *Scanner) ScanAll() error {
 			DisplayName: def.DisplayName,
 			ConfigPath:  def.ResolveConfigPath(s.home),
 			Installed:   def.IsInstalled(s.home),
+			Scope:       "global",
 		}
 
 		tool.MCPServers = s.scanToolMCPs(def, &snap)
+		// tag global scope + source path
+		for i := range tool.MCPServers {
+			if tool.MCPServers[i].SourcePath == "" {
+				tool.MCPServers[i].SourcePath = def.GetMCPServersPath(s.home)
+			}
+			if tool.MCPServers[i].Scope == "" {
+				tool.MCPServers[i].Scope = "global"
+			}
+		}
 		tool.Skills = s.scanToolSkills(def)
 
 		tool.EnabledMCPCount = lo.CountBy(tool.MCPServers, func(m config.MCPServer) bool { return m.Enabled })
@@ -119,6 +129,37 @@ func (s *Scanner) ScanAll() error {
 			}
 			seenSkillPaths[sk.Path] = true
 			snap.Skills = append(snap.Skills, sk)
+		}
+	}
+	// Project-scope configs: walk from cwd or git root, merge into same
+	// tools (Scope=project) plus into global MCP list. Visible as extra
+	// servers whose right-detail shows "· project" and toggle edits the
+	// project file (SourcePath) transactionally per file.
+	if projectRoot := config.FindProjectRoot(""); projectRoot != "" {
+		if projectMap := config.ResolveProjectPaths(projectRoot); len(projectMap) > 0 {
+			for _, def := range config.ToolDefinitions {
+				pPath, ok := projectMap[def.Name]
+				if !ok {
+					continue
+				}
+				projServers := s.scanToolMCPsAtPath(def, pPath, &snap)
+				if len(projServers) == 0 {
+					continue
+				}
+				for i := range projServers {
+					projServers[i].Scope = "project"
+					projServers[i].SourcePath = pPath
+				}
+				snap.MCPServers = append(snap.MCPServers, projServers...)
+				// attach to the existing tool entry (so Tools tab stays single-row per tool)
+				for ti := range snap.Tools {
+					if snap.Tools[ti].Name == def.Name {
+						snap.Tools[ti].MCPServers = append(snap.Tools[ti].MCPServers, projServers...)
+						snap.Tools[ti].EnabledMCPCount = lo.CountBy(snap.Tools[ti].MCPServers, func(m config.MCPServer) bool { return m.Enabled })
+						break
+					}
+				}
+			}
 		}
 	}
 
@@ -158,6 +199,10 @@ func (s *Scanner) ScanAll() error {
 
 func (s *Scanner) scanToolMCPs(def config.ToolDefinition, snap *Snapshot) []config.MCPServer {
 	path := def.GetMCPServersPath(s.home)
+	return s.scanToolMCPsAtPath(def, path, snap)
+}
+
+func (s *Scanner) scanToolMCPsAtPath(def config.ToolDefinition, path string, snap *Snapshot) []config.MCPServer {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
@@ -184,6 +229,9 @@ func (s *Scanner) scanToolMCPs(def config.ToolDefinition, snap *Snapshot) []conf
 				}
 			}
 		}
+	}
+	for i := range servers {
+		servers[i].SourcePath = path
 	}
 	return servers
 }
@@ -342,14 +390,17 @@ func (s *Scanner) ApplyMCPToggle(toolName, serverName string, enabled bool) erro
 	if def == nil {
 		return fmt.Errorf("unknown tool: %s", toolName)
 	}
-	path := def.GetMCPServersPath(s.home)
-	if !fileExists(path) {
-		return fmt.Errorf("config not found: %s", path)
-	}
-
 	idx, ok := s.findMCPServer(toolName, serverName)
 	if !ok {
 		return fmt.Errorf("server %q not found for %s", serverName, toolName)
+	}
+	srv := s.snap.MCPServers[idx]
+	path := srv.SourcePath
+	if path == "" {
+		path = def.GetMCPServersPath(s.home)
+	}
+	if !fileExists(path) {
+		return fmt.Errorf("config not found: %s", path)
 	}
 
 	bk, err := ToggleMCPServerInFile(s.home, path, def.Format, serverName, enabled, def.DisabledKey, def.StateList)
@@ -386,19 +437,36 @@ func (s *Scanner) ApplyToolWideToggle(toolName string, enable bool) (int, error)
 	if def == nil {
 		return 0, fmt.Errorf("unknown tool: %s", toolName)
 	}
-	path := def.GetMCPServersPath(s.home)
-	if !fileExists(path) {
-		return 0, fmt.Errorf("config not found: %s", path)
-	}
 
-	changed := 0
-	var firstErr error
+	// group targets by actual source file (global vs project)
+	byPath := map[string]map[string]bool{}
 	for i := range s.snap.MCPServers {
 		m := &s.snap.MCPServers[i]
 		if m.Tool != toolName || m.Enabled == enable {
 			continue
 		}
-		bk, err := ToggleMCPServerInFile(s.home, path, def.Format, m.Name, enable, def.DisabledKey, def.StateList)
+		p := m.SourcePath
+		if p == "" {
+			p = def.GetMCPServersPath(s.home)
+		}
+		if byPath[p] == nil {
+			byPath[p] = map[string]bool{}
+		}
+		byPath[p][m.Name] = enable
+	}
+	if len(byPath) == 0 {
+		return 0, nil
+	}
+	total := 0
+	var firstErr error
+	for path, targets := range byPath {
+		if !fileExists(path) {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("config not found: %s", path)
+			}
+			continue
+		}
+		bk, err := ToggleMCPsInFile(s.home, path, def.Format, targets, def.DisabledKey, def.StateList)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -407,14 +475,165 @@ func (s *Scanner) ApplyToolWideToggle(toolName string, enable bool) (int, error)
 		}
 		s.history = append(s.history, undoOp{
 			kind:   opConfigWrite,
-			desc:   fmt.Sprintf("%s %s (%s)", toggleVerb(enable), m.Name, def.DisplayName),
+			desc:   fmt.Sprintf("%s %d %s (%s) %s", toggleVerb(enable), len(targets), pluralMCP(len(targets)), def.DisplayName, filepath.Base(path)),
 			path:   path,
 			backup: bk,
 		})
-		m.Enabled = enable
-		changed++
+		total += len(targets)
+		for i := range s.snap.MCPServers {
+			m := &s.snap.MCPServers[i]
+			if m.Tool != toolName {
+				continue
+			}
+			mp := m.SourcePath
+			if mp == "" {
+				mp = def.GetMCPServersPath(s.home)
+			}
+			if mp != path {
+				continue
+			}
+			if _, ok := targets[m.Name]; ok {
+				m.Enabled = enable
+			}
+		}
+		for ti := range s.snap.Tools {
+			t := &s.snap.Tools[ti]
+			if t.Name != toolName {
+				continue
+			}
+			for mi := range t.MCPServers {
+				mp := t.MCPServers[mi].SourcePath
+				if mp == "" {
+					mp = def.GetMCPServersPath(s.home)
+				}
+				if mp != path {
+					continue
+				}
+				if _, ok := targets[t.MCPServers[mi].Name]; ok {
+					t.MCPServers[mi].Enabled = enable
+				}
+			}
+		}
 	}
 	s.recountTool(toolName)
+	computeDrift(&s.snap)
+	if total == 0 && firstErr != nil {
+		return 0, firstErr
+	}
+	return total, firstErr
+}
+
+func sortedKeysFromMap(m map[string]bool) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+func pluralMCP(n int) string {
+	if n == 1 {
+		return "server"
+	}
+	return "servers"
+}
+
+// ApplyBulkToggle flips an arbitrary slice of servers (e.g. filtered list
+// across tools). It groups by actual source file (global vs project) and
+// performs one transaction per file, pushing one undo entry per file.
+func (s *Scanner) ApplyBulkToggle(servers []config.MCPServer, enable bool) (int, error) {
+	if len(servers) == 0 {
+		return 0, nil
+	}
+	type bucket struct {
+		def     *config.ToolDefinition
+		targets map[string]bool
+		tool    string
+	}
+	byPath := map[string]*bucket{}
+	for _, srv := range servers {
+		if srv.Enabled == enable {
+			continue
+		}
+		def := config.FindToolByName(srv.Tool)
+		if def == nil {
+			continue
+		}
+		path := srv.SourcePath
+		if path == "" {
+			path = def.GetMCPServersPath(s.home)
+		}
+		b, ok := byPath[path]
+		if !ok {
+			b = &bucket{def: def, targets: map[string]bool{}, tool: srv.Tool}
+			byPath[path] = b
+		}
+		b.targets[srv.Name] = enable
+	}
+	changed := 0
+	var firstErr error
+	dirtyTools := map[string]bool{}
+	for path, b := range byPath {
+		if !fileExists(path) {
+			if firstErr == nil {
+				firstErr = fmt.Errorf("config not found: %s", path)
+			}
+			continue
+		}
+		bk, err := ToggleMCPsInFile(s.home, path, b.def.Format, b.targets, b.def.DisabledKey, b.def.StateList)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		s.history = append(s.history, undoOp{
+			kind:   opConfigWrite,
+			desc:   fmt.Sprintf("%s %d %s (%s) %s", toggleVerb(enable), len(b.targets), pluralMCP(len(b.targets)), b.def.DisplayName, filepath.Base(path)),
+			path:   path,
+			backup: bk,
+		})
+		for i := range s.snap.MCPServers {
+			m := &s.snap.MCPServers[i]
+			if m.Tool != b.tool {
+				continue
+			}
+			mp := m.SourcePath
+			if mp == "" {
+				mp = b.def.GetMCPServersPath(s.home)
+			}
+			if mp != path {
+				continue
+			}
+			if _, ok := b.targets[m.Name]; ok {
+				m.Enabled = enable
+				changed++
+			}
+		}
+		for ti := range s.snap.Tools {
+			t := &s.snap.Tools[ti]
+			if t.Name != b.tool {
+				continue
+			}
+			for mi := range t.MCPServers {
+				mp := t.MCPServers[mi].SourcePath
+				if mp == "" {
+					mp = b.def.GetMCPServersPath(s.home)
+				}
+				if mp != path {
+					continue
+				}
+				if _, ok := b.targets[t.MCPServers[mi].Name]; ok {
+					t.MCPServers[mi].Enabled = enable
+				}
+			}
+		}
+		dirtyTools[b.tool] = true
+	}
+	for tool := range dirtyTools {
+		s.recountTool(tool)
+	}
 	computeDrift(&s.snap)
 	return changed, firstErr
 }

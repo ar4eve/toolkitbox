@@ -19,7 +19,7 @@
 ## 2. Target Audience
 
 - **Primary:** Solo developers managing multiple AI coding assistants
-- **Tools Used:** Claude Code, OpenCode, Cursor, Gemini CLI, Codex
+- **Tools Used:** Claude Code, OpenCode, Cursor, Gemini CLI, Codex, Cline, Windsurf, Qwen Code, Continue.dev, Amazon Q, Goose, Trae, Zed, Crush, Kilo Code, Roo Code, Copilot CLI (17 tools)
 
 ---
 
@@ -53,15 +53,29 @@
 
 ---
 
-## 4. Supported Tools
+## 4. Supported Tools (17)
 
 | Priority | Tool | Config Location | Format |
 |----------|------|-----------------|--------|
-| 1 | Claude Code | `~/.claude/settings.json` | JSON |
-| 1 | OpenCode | `~/.opencode/skills/` | SKILL.md |
+| 1 | Claude Code | `~/.claude.json` (fallback `~/.claude/settings.json`) | JSON |
+| 1 | OpenCode | `~/.config/opencode/opencode.json` (fallback `opencode.jsonc`) | JSON |
 | 1 | Cursor | `~/.cursor/mcp.json` | JSON |
-| 2 | Gemini CLI | skill files | SKILL.md |
-| 2 | Codex | `~/.codex/` | SKILL.md |
+| 1 | Gemini CLI | `~/.gemini/settings.json` | JSON |
+| 1 | Codex | `~/.codex/config.toml` | TOML |
+| 2 | Cline | `~/.cline/data/settings/cline_mcp_settings.json` | JSON |
+| 2 | Windsurf | `~/.codeium/windsurf/mcp_config.json` | JSON |
+| 2 | Qwen Code | `~/.qwen/settings.json` | JSON |
+| 2 | Continue.dev | `~/.continue/config.yaml` | YAML |
+| 2 | Amazon Q | `~/.aws/amazonq/mcp.json` | JSON |
+| 2 | Goose | `~/.config/goose/config.yaml` | YAML |
+| 2 | Trae | `~/.trae/mcp.json` | JSON |
+| 2 | Zed | `~/.config/zed/settings.json` | JSON |
+| 2 | Crush | `~/.config/crush/crush.json` | JSON |
+| 2 | Kilo Code | `~/.config/kilo/kilo.json` | JSON |
+| 2 | Roo Code | `~/.config/Code/.../mcp_settings.json` | JSON |
+| 2 | Copilot CLI | `~/.copilot/mcp-config.json` | JSON |
+
+> Historical note (2026-04-15): original spec listed 5 tools on Bun/TypeScript/@opentui/react (see §5). Migrated to Go/Bubble Tea in `4e2815c`; expanded to 17 by `c37794f`.
 
 ---
 
@@ -69,34 +83,36 @@
 
 | Component | Technology |
 |-----------|------------|
-| Runtime | Bun |
-| TUI Framework | @opentui/react |
-| Language | TypeScript |
-| Build | Single binary |
+| Runtime | Go 1.24 |
+| TUI Framework | Bubble Tea v1 + Lip Gloss v1 |
+| Language | Go |
+| Build | Single binary (`go build`) |
+| Config Formats | JSON/JSONC + YAML (gopkg.in/yaml.v3, node editing) + TOML (pelletier/go-toml/v2) |
 
 ---
 
-## 6. UI Layout
+## 6. UI Layout (current, Go/Bubble Tea)
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│ Toolkitbox ─────────────────────────────── [?]Help    │
+│ ◆ toolkitbox                         3/17 tools · 5 mcp │
 ├─────────────────────────────────────────────────────────┤
-│ [All] [Installed] [Updates]                             │
+│  Tools 12   MCPs 9   Skills 87                          │
 ├─────────────────────────────────────────────────────────┤
-│ ○ mcp-server-github    │ Claude ✓ │ Cursor ○ │          │
-│ ✓ mcp-filesystem      │ Claude ✓ │ OpenCode ✓│          │
-├─────────────────────────────────────────────────────────┤
-│ / Search ──── [Space]Toggle [A]All [Enter]Details       │
+│ ┌─ AI Coding Tools ──────────────── 2-9 of 17 ─────────┐│
+│ │ ● Claude Code              2/2 mcp · 1 skills · …    ││
+│ │ ○ Amazon Q                 not installed              ││
+│ └───────────────────────────────────────────────────────┘│
+│ ✔ Enabled mcp-server-github (claude)                    │
+│  ↑↓ move · space toggle · / find · a all · u undo · …  │
 └─────────────────────────────────────────────────────────┘
 ```
+Exact line accounting: header(1)+tabs(1)+search?(1)+panel(fill)+status(1)+footer(1); `views.go:29` `panelRows()=height-chrome-2`; selected row full-width `SelRow`.
 
-### Keybindings
-- `j`/`k` - Move up/down
-- `Space` - Toggle enable/disable
-- `/` - Search
-- `r` - Refresh
-- `q` - Quit
+### Keybindings (current)
+- `j/k` or `↑/↓` — Navigate; `g/G` top/bottom; `t/m/s` Tabs
+- `Space` — Toggle (Y confirm); `a` — Toggle ALL listed MCPs (MCPs tab); `u` — Undo
+- `/` — Search (live, backspace/esc); `r` — Refresh; `?` — Help; `q` — Quit
 
 ---
 

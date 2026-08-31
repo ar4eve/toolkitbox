@@ -42,7 +42,7 @@ make fmt      # go fmt
 ```
 main.go                    # Entry point (alt-screen program)
 internal/
-├── config/types.go        # Tool definitions (12 AI tools), formats, path helpers
+├── config/types.go        # Tool definitions (17 AI tools), formats, path helpers
 ├── scanner/
 │   ├── scanner.go         # Snapshot scanning, drift detection, toggles, undo stack
 │   ├── parse.go           # JSON/JSONC/YAML/TOML decoding, safe coercion
