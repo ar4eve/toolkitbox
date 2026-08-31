@@ -2,7 +2,7 @@
 
 TUI for managing AI skills and MCPs across multiple coding agents. Built with Go + Bubble Tea.
 
-## Supported Tools
+## Supported Tools (17)
 
 - Claude Code
 - OpenCode
@@ -16,6 +16,11 @@ TUI for managing AI skills and MCPs across multiple coding agents. Built with Go
 - Amazon Q
 - Goose
 - Trae
+- Zed
+- Crush
+- Kilo Code
+- Roo Code
+- Copilot CLI
 
 ## Installation
 

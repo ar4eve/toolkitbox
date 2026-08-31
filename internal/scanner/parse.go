@@ -219,10 +219,10 @@ func parseServerEntry(fields map[string]any, name, toolName string, disabledKey 
 			server.Command = cmd
 		}
 	}
-	if server.Command == "" && server.Args == nil {
-		server.Args = coerceStringSlice(fields["args"])
-	} else if arrgs := coerceStringSlice(fields["args"]); arrgs != nil {
-		server.Args = append(server.Args, arrgs...)
+	// Merge any explicit `args` field. When `command` was an array
+	// the tail already seeded Args; otherwise this is the sole source.
+	if extra := coerceStringSlice(fields["args"]); extra != nil {
+		server.Args = append(server.Args, extra...)
 	}
 
 	server.Env = firstStringMap(fields, "env", "envs", "environment")

@@ -3,16 +3,46 @@ package app
 import "strings"
 
 func (m Model) matchQuery(candidates ...string) bool {
-	q := strings.ToLower(m.searchQuery)
+	q := strings.ToLower(strings.TrimSpace(m.searchQuery))
 	if q == "" {
 		return true
+	}
+	// prefix filters: tool:foo  drift  enabled  disabled  error:
+	if strings.HasPrefix(q, "tool:") {
+		want := strings.TrimPrefix(q, "tool:")
+		for _, c := range candidates {
+			if strings.Contains(strings.ToLower(c), want) {
+				return true
+			}
+		}
+		return false
+	}
+	if q == "drift" || q == "drift:true" {
+		// caller must pass drift token as candidate; fallback to substring
 	}
 	for _, candidate := range candidates {
 		if strings.Contains(strings.ToLower(candidate), q) {
 			return true
 		}
 	}
+	// fuzzy fallback: all chars of q appear in order in any candidate
+	for _, candidate := range candidates {
+		if fuzzyContains(strings.ToLower(candidate), q) {
+			return true
+		}
+	}
 	return false
+}
+
+func fuzzyContains(s, q string) bool {
+	si, qi := 0, 0
+	for si < len(s) && qi < len(q) {
+		if s[si] == q[qi] {
+			qi++
+		}
+		si++
+	}
+	return qi == len(q)
 }
 
 func (m Model) filteredToolRefs() []ref {
@@ -32,7 +62,15 @@ func (m Model) filteredMCPRefs() []ref {
 	refs := make([]ref, 0, len(servers))
 	for i := range servers {
 		s := servers[i]
-		if m.matchQuery(s.Name, s.Tool, s.Command) {
+		driftTok := ""
+		if s.Drift {
+			driftTok = "drift"
+		}
+		enabledTok := "disabled"
+		if s.Enabled {
+			enabledTok = "enabled"
+		}
+		if m.matchQuery(s.Name, s.Tool, s.Command, s.URL, driftTok, enabledTok, strings.Join(s.Args, " ")) {
 			refs = append(refs, ref{idx: i})
 		}
 	}
@@ -44,7 +82,19 @@ func (m Model) filteredSkillRefs() []ref {
 	refs := make([]ref, 0, len(skills))
 	for i := range skills {
 		s := skills[i]
-		if m.matchQuery(s.Name, s.Tool, s.Description) {
+		if m.matchQuery(s.Name, s.Tool, s.Description, s.Path) {
+			refs = append(refs, ref{idx: i})
+		}
+	}
+	return refs
+}
+
+func (m Model) filteredErrorRefs() []ref {
+	errs := m.sc.Errors()
+	refs := make([]ref, 0, len(errs))
+	for i := range errs {
+		e := errs[i]
+		if m.matchQuery(e.Tool, e.Path, e.Err.Error()) {
 			refs = append(refs, ref{idx: i})
 		}
 	}
@@ -57,6 +107,10 @@ func (m Model) currentRefs() []ref {
 		return m.filteredToolRefs()
 	case TabMCPs:
 		return m.filteredMCPRefs()
+	case TabSkills:
+		return m.filteredSkillRefs()
+	case TabErrors:
+		return m.filteredErrorRefs()
 	default:
 		return m.filteredSkillRefs()
 	}
@@ -85,13 +139,17 @@ func (m *Model) move(delta int) {
 }
 
 func (m *Model) clampSelections() {
-	for tab := TabTools; tab <= TabSkills; tab++ {
+	for tab := TabTools; tab <= TabErrors; tab++ {
 		var refs []ref
 		switch tab {
 		case TabTools:
 			refs = m.filteredToolRefs()
 		case TabMCPs:
 			refs = m.filteredMCPRefs()
+		case TabSkills:
+			refs = m.filteredSkillRefs()
+		case TabErrors:
+			refs = m.filteredErrorRefs()
 		default:
 			refs = m.filteredSkillRefs()
 		}

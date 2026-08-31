@@ -324,6 +324,17 @@ func currentMode(path string) os.FileMode {
 }
 
 func ToggleMCPServerInFile(home, path string, format config.Format, serverName string, enabled, disabledKey bool, stateList *config.StateList) (string, error) {
+	return ToggleMCPsInFile(home, path, format, map[string]bool{serverName: enabled}, disabledKey, stateList)
+}
+
+// ToggleMCPsInFile toggles multiple servers in a single read-modify-write
+// cycle (one backup, one atomic write). This is the transactional path for
+// bulk operations (tool-wide, filtered all). Single-server callers delegate
+// here with a one-entry map.
+func ToggleMCPsInFile(home, path string, format config.Format, targets map[string]bool, disabledKey bool, stateList *config.StateList) (string, error) {
+	if len(targets) == 0 {
+		return "", nil
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
@@ -333,27 +344,49 @@ func ToggleMCPServerInFile(home, path string, format config.Format, serverName s
 	var out []byte
 	switch format {
 	case config.FormatYAML:
-		out, err = toggleYAML(raw, serverName, enabled, disabledKey)
+		out, err = toggleYAMLMany(raw, targets, disabledKey)
 	case config.FormatTOML:
 		var data map[string]any
 		if err = toml.Unmarshal(raw, &data); err == nil {
 			if stateList != nil {
 				err = fmt.Errorf("list-based toggling is not supported for TOML configs")
-			} else if err = setServerEnabled(data, serverName, enabled, disabledKey); err == nil {
-				out, err = toml.Marshal(data)
+			} else {
+				for name, en := range targets {
+					if e := setServerEnabled(data, name, en, disabledKey); e != nil {
+						err = e
+						break
+					}
+				}
+				if err == nil {
+					out, err = toml.Marshal(data)
+				}
 			}
 		}
 	default:
 		clean, hadComments := stripJSONComments(string(raw))
 		if hadComments {
-			return "", ErrCommentedConfig
+			if os.Getenv("TOOLKITBOX_ALLOW_COMMENT_STRIP") == "1" {
+				// unsafe strip is explicitly opted-in — fall through
+			} else {
+				return "", ErrCommentedConfig
+			}
 		}
 		var data map[string]any
 		if err = json.Unmarshal([]byte(clean), &data); err == nil {
 			if stateList != nil {
-				err = applyStateList(data, stateList, serverName, enabled)
+				for name, en := range targets {
+					if e := applyStateList(data, stateList, name, en); e != nil {
+						err = e
+						break
+					}
+				}
 			} else {
-				err = setServerEnabled(data, serverName, enabled, disabledKey)
+				for name, en := range targets {
+					if e := setServerEnabled(data, name, en, disabledKey); e != nil {
+						err = e
+						break
+					}
+				}
 			}
 			if err == nil {
 				var buf bytes.Buffer
@@ -374,6 +407,66 @@ func ToggleMCPServerInFile(home, path string, format config.Format, serverName s
 		return "", err
 	}
 	return bk, atomicWrite(path, out, mode)
+}
+
+func toggleYAMLMany(raw []byte, targets map[string]bool, disabledKey bool) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, ErrInvalidLayout
+	}
+	root := doc.Content[0]
+	var section *yaml.Node
+	for _, candidate := range mcpRootKeys {
+		if node := yamlChild(root, candidate); node != nil {
+			section = node
+			break
+		}
+	}
+	if section == nil {
+		return nil, ErrServerNotFound
+	}
+	if section.Kind == yaml.SequenceNode {
+		for _, item := range section.Content {
+			if item.Kind != yaml.MappingNode {
+				continue
+			}
+			nameNode := childValue(item, "name")
+			if nameNode == nil {
+				continue
+			}
+			en, ok := targets[nameNode.Value]
+			if !ok {
+				continue
+			}
+			stateKey, value := stateKeyFor(disabledKey, en)
+			yamlSetBool(item, stateKey, value)
+			yamlRemoveOtherStateKey(item, stateKey)
+		}
+		return encodeYAMLDoc(&doc)
+	}
+	for _, name := range sortedKeys(targets) {
+		en := targets[name]
+		entry, err := yamlFindChildMap(section, name)
+		if err != nil {
+			return nil, err
+		}
+		stateKey, value := stateKeyFor(disabledKey, en)
+		yamlSetBool(entry, stateKey, value)
+		yamlRemoveOtherStateKey(entry, stateKey)
+	}
+	return encodeYAMLDoc(&doc)
+}
+
+func sortedKeys(m map[string]bool) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func RestoreBackup(path, backupPath string) error {
