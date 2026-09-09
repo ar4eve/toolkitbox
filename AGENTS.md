@@ -25,13 +25,18 @@ make fmt      # go fmt
 |-----|--------|
 | `j/k` or `↑/↓` | Navigate list |
 | `g` / `G` | Jump to top/bottom |
-| `t/m/s` | Switch tabs (Tools/MCPs/Skills) |
+| `t/m/s/A/E` | Switch tabs (Tools/MCPs/Skills/Agents/Errors) |
 | `/` | Search — type to filter live, backspace deletes, esc closes |
 | `Space` | Toggle (requires Y confirmation) |
 | | Tools tab: all MCPs of that tool |
 | | MCPs tab: single server |
 | | Skills tab: rename SKILL.md ↔ SKILL.md.disabled |
+| `i` | Inspect selected row (full command/env/URL/path; any key closes) |
 | `a` | Toggle ALL listed MCPs (MCPs tab) |
+| `H` | Health check selected server (MCPs tab, Y confirms; runs its command) |
+| `S` / `ctrl+s` | Canonical sync dry-run / apply (`~/.toolkitbox/canonical.json` → tools) |
+| `B` | Search skills.sh marketplace (Enter runs query) |
+| `e` | Open error path in `$EDITOR` (Errors tab) |
 | `u` | Undo last change (restores backup from `~/.toolkitbox/backups/`) |
 | `r` | Refresh |
 | `?` | Help |
@@ -60,7 +65,13 @@ Exact line accounting (no scroll drift): header (1) + tabs (1) + search line
 (only while searching) + bordered list panel (fills remaining height) + status
 line (1) + key-hint footer (1). All rows are single-line with a left zone
 (dot + name + badges) and right-aligned dim detail; the selected row is a
-full-width highlight. Tools are sorted installed-first.
+full-width highlight. Tools are sorted installed-first. Below 100 columns
+rows go compact (name + badges only; `i` inspect shows full details).
+At ≥130×34 a live Details pane docks right of the list (selection follows;
+`i` overlay remains for small screens; mouse clicks in the pane are ignored).
+The status line is a dynamic bar: transient messages take priority, then
+spinner states, then undo hint, otherwise persistent per-tab context left
+(`12/15 on · 1 drift`) + undo depth right (`u undo (2)` / `↶ clean`).
 
 ## Supported Tools (17)
 
@@ -81,15 +92,20 @@ full-width highlight. Tools are sorted installed-first.
 | Zed | `~/.config/zed/settings.json` | JSON | `enabled:` per `context_servers` entry |
 | Crush | `~/.config/crush/crush.json` | JSON | `disabled:` per `mcp` entry |
 | Kilo Code | `~/.config/kilo/kilo.json` (fallback: `kilo.jsonc`) | JSON | `enabled:` per `mcp` entry |
-| Roo Code | `~/.config/Code/User/globalStorage/rooveterinaryinc.roo-cline/settings/mcp_settings.json` | JSON | `disabled:` per entry |
-| Copilot CLI | `~/.copilot/mcp-config.json` | JSON | `disabled:` per entry (best-effort) |
+| Roo Code | `~/.config/Code/User/globalStorage/rooveterinaryinc.roo-cline/settings/mcp_settings.json` | JSON | `disabled:` per entry (archived upstream 2026-05-15; kept for existing configs) |
+| Copilot CLI | `~/.copilot/mcp-config.json` | JSON | `tools:[]` gate (upstream IGNORES `disabled:` — open bug) |
 
 Notes:
 - Both stdio and remote MCP servers are detected. Field aliases handled per tool: `cmd`/`envs`/`uri` (Goose), `serverUrl` (Windsurf), `httpUrl` (Gemini/Qwen), array-style `command` + `environment` (OpenCode, Kilo)
+- Remote `headers` (Bearer/API keys) are parsed; drift compares key presence only (rotated tokens don't count); values render masked (`••••`) in inspect
+- OpenCode accepts both shapes: `mcp.<name>` (V1) and `mcp.servers.<name>` (V2)
 - Root keys probed in order: `mcpServers`, `mcp_servers`, `mcp`, `extensions` (Goose), `context_servers` (Zed), `servers`; map- and list-shaped sections both parse (Continue.dev uses lists with `name` fields)
 - A tool is "installed" when its config file exists OR one of its CLI binaries is on PATH (PATH is indexed once via directory listings for speed)
 - Skills are scanned even when a tool's config file is missing; the global Skills list dedupes by path since shared dirs (`~/.agents/skills/`) are read by many tools
+- Compat skill dirs never steal attribution: on path conflicts the native owner's entry wins in the global list (e.g. `~/.codex/skills/` → Codex, not Cursor)
 - Skill disable is toolkitbox's own reversible convention: rename `SKILL.md` ↔ `SKILL.md.disabled` (no mainstream tool has a file-based disable; official mechanisms are per-tool settings lists)
+- Official skill switches honored where they exist: Codex `[[skills.config]] enabled=false`, Crush `disabled_skills`
+- Agents tab: custom agents/subagents (`*.md`, `*.agent.md`) for Claude (`~/.claude/agents/`), OpenCode, Gemini, Copilot, Kilo + project dirs; toggle = rename `*.md` ↔ `*.md.disabled`
 
 ## Safety Model
 

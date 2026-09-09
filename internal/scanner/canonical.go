@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 
 	toml "github.com/pelletier/go-toml/v2"
 	"github.com/toolkitbox/toolkitbox/internal/config"
@@ -83,8 +84,108 @@ func ExportSnapshotToCanonical(home string, snap Snapshot, force bool) (string, 
 	return path, nil
 }
 
+// defaultRootForTool picks the seed root key for a tool when its config
+// is missing or has no recognized section. Parser accepts any of
+// mcpRootKeys, so this only matters for brand-new files.
+func defaultRootForTool(def config.ToolDefinition) string {
+	switch def.Name {
+	case "goose":
+		return "extensions"
+	case "zed":
+		return "context_servers"
+	case "codex":
+		return "mcp_servers"
+	default:
+		return "mcpServers"
+	}
+}
+
+// canonicalEntry builds a fresh entry map for a canonical server.
+func canonicalEntry(srv config.MCPServer) map[string]any {
+	entry := map[string]any{}
+	if srv.Command != "" {
+		entry["command"] = srv.Command
+		if len(srv.Args) > 0 {
+			args := make([]any, len(srv.Args))
+			for i, a := range srv.Args {
+				args[i] = a
+			}
+			entry["args"] = args
+		}
+	}
+	if srv.URL != "" {
+		entry["url"] = srv.URL
+	}
+	if len(srv.Env) > 0 {
+		env := make(map[string]any, len(srv.Env))
+		for k, v := range srv.Env {
+			env[k] = v
+		}
+		entry["env"] = env
+	}
+	if len(srv.Headers) > 0 {
+		headers := make(map[string]any, len(srv.Headers))
+		for k, v := range srv.Headers {
+			headers[k] = v
+		}
+		entry["headers"] = headers
+	}
+	return entry
+}
+
+// entryMatchesCanonical reports whether an existing entry map already
+// equals the canonical definition (command/args/env/url). Enabled state
+// is compared separately so definition drift and enable-state both count.
+func entryMatchesCanonical(fields map[string]any, srv config.MCPServer, toolName string, disabledKey bool) bool {
+	got, ok := parseServerEntry(fields, srv.Name, toolName, disabledKey)
+	if !ok {
+		return false
+	}
+	return canonicalServerDef(got) == canonicalServerDef(srv)
+}
+
+// entryEnabled reports the effective enabled state of an entry map,
+// mirroring parseServerEntry plus the StateList override.
+func entryEnabled(data map[string]any, def config.ToolDefinition, name string, fields map[string]any) bool {
+	enabled := true
+	if def.Name == "copilot" {
+		if tools, ok := fields["tools"].([]any); ok {
+			enabled = len(tools) > 0
+		}
+	} else if def.DisabledKey {
+		if d, ok := fields["disabled"].(bool); ok {
+			enabled = !d
+		}
+	} else {
+		if e, ok := fields["enabled"].(bool); ok {
+			enabled = e
+		} else if d, ok := fields["disabled"].(bool); ok {
+			enabled = !d
+		}
+	}
+	if def.StateList != nil {
+		if disabled := stateListNames(data, def.StateList); disabled[name] {
+			enabled = false
+		}
+	}
+	return enabled
+}
+
+// ensureEnabledState marks name enabled in data (StateList removal or
+// per-entry key). For map sections the entry must already exist.
+func ensureEnabledState(data map[string]any, def config.ToolDefinition, name string) {
+	if def.StateList != nil {
+		_ = applyStateList(data, def.StateList, name, true)
+		return
+	}
+	_ = setServerEnabled(data, def.Name, name, true, def.DisabledKey)
+}
+
 // SyncCanonical pushes canonical servers into selected tools' config files.
-// dryRun = true only reports what would change. Returns per-tool change count.
+// dryRun = true only reports what would change (missing entries plus
+// definition/enable-state drift). Returns per-tool change count.
+// Tools with commented JSON or undecodable configs are skipped (reported
+// with 0 changes) so a push never destroys comments.
 func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]int, error) {
 	cf, err := LoadCanonical(s.home)
 	if err != nil {
@@ -102,6 +203,12 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 			wantByTool[def.Name] = true
 		}
 	}
+	names := make([]string, 0, len(cf.Servers))
+	for n := range cf.Servers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+
 	result := map[string]int{}
 	for _, def := range config.ToolDefinitions {
 		if !wantByTool[def.Name] {
@@ -109,75 +216,124 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 		}
 		path := def.GetMCPServersPath(s.home)
 		raw, rerr := os.ReadFile(path)
-		if rerr != nil && os.IsNotExist(rerr) {
+		if rerr != nil {
+			if !os.IsNotExist(rerr) {
+				result[def.Name] = 0
+				continue
+			}
 			if dryRun {
 				result[def.Name] = len(cf.Servers)
 				continue
 			}
-			_ = os.MkdirAll(filepath.Dir(path), 0o755)
-			raw = []byte(`{"mcpServers":{}}`)
-			_ = os.WriteFile(path, raw, 0o644)
-			raw, _ = os.ReadFile(path)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				result[def.Name] = 0
+				continue
+			}
+			// Start from an empty in-memory doc; the file is only
+			// written below after a successful encode + backup.
+			raw = nil
 		}
-		if rerr != nil && !os.IsNotExist(rerr) {
-			continue
-		}
-		data, hadComments, derr := decodeConfig(raw, def.Format)
-		if derr != nil {
-			continue
-		}
-		if hadComments && (def.Format == config.FormatJSON || def.Format == config.FormatJSONC) {
-			continue
+		var data map[string]any
+		if len(raw) == 0 {
+			data = map[string]any{}
+		} else {
+			var hadComments bool
+			var derr error
+			data, hadComments, derr = decodeConfig(raw, def.Format)
+			if derr != nil {
+				result[def.Name] = 0
+				continue
+			}
+			if hadComments && (def.Format == config.FormatJSON || def.Format == config.FormatJSONC) {
+				result[def.Name] = 0
+				continue
+			}
 		}
 		root := findRootKey(data)
 		if root == "" {
-			data["mcpServers"] = map[string]any{}
-			root = "mcpServers"
+			root = defaultRootForTool(def)
+			data[root] = map[string]any{}
 		}
-		section, ok := data[root].(map[string]any)
-		if !ok {
-			continue
-		}
+
 		changed := 0
-		for name, srv := range cf.Servers {
-			if _, exists := section[name]; exists {
-				changed++ // counted as would-sync; real diff could be finer
-				if dryRun {
+		mutated := false
+		if section, ok := data[root].(map[string]any); ok {
+			for _, name := range names {
+				srv := cf.Servers[name]
+				fields, exists := asObject(section[name])
+				if !exists {
+					changed++
+					if !dryRun {
+						section[name] = canonicalEntry(srv)
+						ensureEnabledState(data, def, name)
+						mutated = true
+					}
 					continue
 				}
-			} else if dryRun {
-				changed++
-				continue
-			}
-			if !dryRun {
-				entry := map[string]any{}
-				if srv.Command != "" {
-					entry["command"] = srv.Command
-					if len(srv.Args) > 0 {
-						entry["args"] = srv.Args
+				if !entryMatchesCanonical(fields, srv, def.Name, def.DisabledKey) ||
+					!entryEnabled(data, def, name, fields) {
+					changed++
+					if !dryRun {
+						// Preserve unknown per-tool keys (e.g. type/provider)
+						// by merging canonical fields into the entry.
+						fresh := canonicalEntry(srv)
+						for k, v := range fresh {
+							fields[k] = v
+						}
+						ensureEnabledState(data, def, name)
+						mutated = true
 					}
 				}
-				if srv.URL != "" {
-					entry["url"] = srv.URL
-				}
-				if len(srv.Env) > 0 {
-					entry["env"] = srv.Env
-				}
-				section[name] = entry
-				if _, ok := section[name]; ok {
-					changed++
+			}
+		} else if list, ok := data[root].([]any); ok {
+			// List-shaped configs (Continue.dev): match by "name".
+			byName := map[string]map[string]any{}
+			for _, item := range list {
+				if fields, ok := asObject(item); ok {
+					if n, _ := fields["name"].(string); n != "" {
+						byName[n] = fields
+					}
 				}
 			}
-		}
-		// for dryRun we already counted; for real we need accurate changed= new entries added
-		// the above dryRun path over-counts existing; fix: dryRun should also just count missing
-		// but keep simple: report len filtered
-		if dryRun {
-			result[def.Name] = changed
+			for _, name := range names {
+				srv := cf.Servers[name]
+				fields, exists := byName[name]
+				if !exists {
+					changed++
+					if !dryRun {
+						entry := canonicalEntry(srv)
+						entry["name"] = name
+						stateKey, value := stateKeyFor(def.DisabledKey, true)
+						entry[stateKey] = value
+						list = append(list, entry)
+						mutated = true
+					}
+					continue
+				}
+				if !entryMatchesCanonical(fields, srv, def.Name, def.DisabledKey) ||
+					!entryEnabled(data, def, name, fields) {
+					changed++
+					if !dryRun {
+						fresh := canonicalEntry(srv)
+						for k, v := range fresh {
+							fields[k] = v
+						}
+						stateKey, value := stateKeyFor(def.DisabledKey, true)
+						fields[stateKey] = value
+						mutated = true
+					}
+				}
+			}
+			if mutated {
+				data[root] = list
+			}
+		} else {
+			result[def.Name] = 0
 			continue
 		}
-		if changed == 0 {
-			result[def.Name] = 0
+
+		result[def.Name] = changed
+		if dryRun || !mutated {
 			continue
 		}
 		var out []byte
@@ -187,7 +343,9 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 		case config.FormatTOML:
 			out, err = toml.Marshal(data)
 		default:
-			raw2, e2 := json.MarshalIndent(data, "", "  ")
+			var raw2 []byte
+			var e2 error
+			raw2, e2 = json.MarshalIndent(data, "", "  ")
 			if e2 == nil {
 				raw2 = append(raw2, '\n')
 			}
@@ -196,9 +354,18 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 		if err != nil {
 			continue
 		}
-		bk, err := backupFile(s.home, path)
-		if err != nil {
-			continue
+		// File may not have existed: backup only when possible.
+		var bk string
+		if _, serr := os.Stat(path); serr == nil {
+			var berr error
+			bk, berr = backupFile(s.home, path)
+			if berr != nil {
+				continue
+			}
+		} else {
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				continue
+			}
 		}
 		if err := atomicWrite(path, out, currentMode(path)); err != nil {
 			_ = bk
@@ -210,7 +377,6 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 			path:   path,
 			backup: bk,
 		})
-		result[def.Name] = changed
 	}
 	return result, nil
 }

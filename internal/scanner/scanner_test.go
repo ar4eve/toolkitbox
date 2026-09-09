@@ -235,7 +235,7 @@ func TestToggleRefusesCommentedJSON(t *testing.T) {
 	content := "{\n // precious comment\n \"mcpServers\": {\"a\": {\"command\": \"x\"}}\n}"
 	writeTestFile(t, path, content)
 
-	_, err := ToggleMCPServerInFile(home, path, opencode.Format, "a", false, false, nil)
+	_, err := ToggleMCPServerInFile(home, path, opencode.Format, opencode.Name, "a", false, false, nil)
 	if err == nil {
 		t.Fatal("expected refusal for commented config")
 	}
