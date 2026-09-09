@@ -58,6 +58,11 @@ func dumpJSON() int {
 	if err := sc.ScanAll(); err != nil {
 		fmt.Fprintf(os.Stderr, "scan error: %v\n", err)
 	}
+	// ScanAll collects per-file problems into the snapshot instead of
+	// failing: surface them on stderr so piped users don't miss them.
+	for _, se := range sc.Snapshot().Errors {
+		fmt.Fprintf(os.Stderr, "scan warning [%s] %s: %v\n", se.Tool, se.Path, se.Err)
+	}
 	snap := sc.Snapshot()
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetEscapeHTML(false)

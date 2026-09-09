@@ -55,6 +55,7 @@ var (
 
 	SearchBar    lipgloss.Style
 	SearchPrompt lipgloss.Style
+	SearchCount  lipgloss.Style
 
 	StatusOk   lipgloss.Style
 	StatusErr  lipgloss.Style
@@ -73,7 +74,30 @@ var (
 	ButtonNormal  lipgloss.Style
 )
 
+func stdoutIsTTY() bool {
+	fi, err := os.Stdout.Stat()
+	if err != nil {
+		return false
+	}
+	return fi.Mode()&os.ModeCharDevice != 0
+}
+
 func Init() {
+	// Reset to the dark defaults first so Init is idempotent: New() may
+	// run more than once per process (tests, rescan) and env-gated
+	// branches below must not compound across calls.
+	Accent = lipgloss.Color("#2DD4BF")
+	BgBase = lipgloss.Color("#0B1220")
+	BgSurface = lipgloss.Color("#151F31")
+	BgOverlay = lipgloss.Color("#1E293B")
+	Text = lipgloss.Color("#E2E8F0")
+	TextSubtle = lipgloss.Color("#94A3B8")
+	TextMuted = lipgloss.Color("#5B6B84")
+	Border = lipgloss.Color("#243149")
+	BorderFocus = lipgloss.Color("#2DD4BF")
+	Good = lipgloss.Color("#4ADE80")
+	Warn = lipgloss.Color("#FBBF24")
+	Bad = lipgloss.Color("#F87171")
 	// NO_COLOR / TERM=dumb: disable palette, render monochrome (WCAG + piped)
 	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
 		BgBase = lipgloss.Color("")
@@ -89,8 +113,10 @@ func Init() {
 		Warn = lipgloss.Color("")
 		Bad = lipgloss.Color("")
 	}
-	// Light-background adapt: HasDarkBackground false → swap to light tokens
-	if os.Getenv("NO_COLOR") == "" && !lipgloss.HasDarkBackground() {
+	// Light-background adapt: HasDarkBackground false → swap to light tokens.
+	// Guarded to real terminals: in CI/pipes the query is meaningless and
+	// would flip the palette unexpectedly (e.g. under go test).
+	if os.Getenv("NO_COLOR") == "" && stdoutIsTTY() && !lipgloss.HasDarkBackground() {
 		BgBase = lipgloss.Color("#F8FAFC")
 		BgSurface = lipgloss.Color("#FFFFFF")
 		BgOverlay = lipgloss.Color("#E2E8F0")
@@ -110,7 +136,7 @@ func Init() {
 		Bold(true)
 
 	HeaderTotals = lipgloss.NewStyle().
-		Foreground(TextMuted)
+		Foreground(TextSubtle)
 
 	TabActive = lipgloss.NewStyle().
 		Foreground(BgBase).
@@ -172,6 +198,10 @@ func Init() {
 		Foreground(TextMuted)
 
 	SearchBar = lipgloss.NewStyle().
+		Background(BgOverlay)
+
+	SearchCount = lipgloss.NewStyle().
+		Foreground(TextMuted).
 		Background(BgOverlay)
 
 	SearchPrompt = lipgloss.NewStyle().

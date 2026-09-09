@@ -1,13 +1,16 @@
 package scanner
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
+	toml "github.com/pelletier/go-toml/v2"
 	"github.com/samber/lo"
 	"github.com/toolkitbox/toolkitbox/internal/config"
 )
@@ -22,6 +25,7 @@ type Snapshot struct {
 	Tools      []config.Tool
 	MCPServers []config.MCPServer
 	Skills     []config.Skill
+	Agents     []config.Agent
 	Errors     []ScanError
 }
 
@@ -80,6 +84,10 @@ func (s *Scanner) Skills() []config.Skill {
 	return s.snap.Skills
 }
 
+func (s *Scanner) Agents() []config.Agent {
+	return s.snap.Agents
+}
+
 func (s *Scanner) Errors() []ScanError {
 	return s.snap.Errors
 }
@@ -91,11 +99,21 @@ func (s *Scanner) HistoryTopDesc() (string, bool) {
 	return s.history[len(s.history)-1].desc, true
 }
 
+// HistoryLen is the undo depth (number of restorable changes).
+func (s *Scanner) HistoryLen() int {
+	return len(s.history)
+}
+
 func (s *Scanner) ScanAll() error {
-	snap := Snapshot{Tools: []config.Tool{}, MCPServers: []config.MCPServer{}, Skills: []config.Skill{}, Errors: []ScanError{}}
+	// By design ScanAll never fails on per-file problems: they are
+	// collected into snap.Errors (surfaced in the Errors tab and on
+	// stderr in --json mode) while healthy tools still scan. A non-nil
+	// return is reserved for catastrophic failures (currently none).
+	snap := Snapshot{Tools: []config.Tool{}, MCPServers: []config.MCPServer{}, Skills: []config.Skill{}, Agents: []config.Agent{}, Errors: []ScanError{}}
 	// Shared skill dirs (e.g. ~/.agents/skills) are read by many tools;
 	// the global skill list dedupes by path so one file appears once.
-	seenSkillPaths := map[string]bool{}
+	seenSkillPaths := map[string]int{}
+	seenAgentPaths := map[string]bool{}
 
 	for _, def := range config.ToolDefinitions {
 		tool := config.Tool{
@@ -117,18 +135,23 @@ func (s *Scanner) ScanAll() error {
 			}
 		}
 		tool.Skills = s.scanToolSkills(def)
+		tool.Agents = s.scanToolAgents(def)
 
 		tool.EnabledMCPCount = lo.CountBy(tool.MCPServers, func(m config.MCPServer) bool { return m.Enabled })
 		tool.EnabledSkillCount = lo.CountBy(tool.Skills, func(sk config.Skill) bool { return sk.Enabled })
+		tool.EnabledAgentCount = lo.CountBy(tool.Agents, func(a config.Agent) bool { return a.Enabled })
 
 		snap.Tools = append(snap.Tools, tool)
 		snap.MCPServers = append(snap.MCPServers, tool.MCPServers...)
 		for _, sk := range tool.Skills {
-			if seenSkillPaths[sk.Path] {
+			insertSkill(&snap, seenSkillPaths, sk)
+		}
+		for _, ag := range tool.Agents {
+			if seenAgentPaths[ag.Path] {
 				continue
 			}
-			seenSkillPaths[sk.Path] = true
-			snap.Skills = append(snap.Skills, sk)
+			seenAgentPaths[ag.Path] = true
+			snap.Agents = append(snap.Agents, ag)
 		}
 	}
 	// Project-scope configs: walk from cwd or git root, merge into same
@@ -161,6 +184,37 @@ func (s *Scanner) ScanAll() error {
 				}
 			}
 		}
+		// Project-scope skills and agents: repo-relative dirs resolved
+		// under the project root, attributed to their tool.
+		for _, def := range config.ToolDefinitions {
+			if len(def.ProjectSkillsDirs) == 0 && len(def.ProjectAgentDirs) == 0 {
+				continue
+			}
+			projSkills := scanProjectSkills(def, projectRoot)
+			projAgents := scanProjectAgents(def, projectRoot)
+			if len(projSkills) == 0 && len(projAgents) == 0 {
+				continue
+			}
+			for _, sk := range projSkills {
+				insertSkill(&snap, seenSkillPaths, sk)
+			}
+			for _, ag := range projAgents {
+				if seenAgentPaths[ag.Path] {
+					continue
+				}
+				seenAgentPaths[ag.Path] = true
+				snap.Agents = append(snap.Agents, ag)
+			}
+			for ti := range snap.Tools {
+				if snap.Tools[ti].Name == def.Name {
+					snap.Tools[ti].Skills = append(snap.Tools[ti].Skills, projSkills...)
+					snap.Tools[ti].Agents = append(snap.Tools[ti].Agents, projAgents...)
+					snap.Tools[ti].EnabledSkillCount = lo.CountBy(snap.Tools[ti].Skills, func(sk config.Skill) bool { return sk.Enabled })
+					snap.Tools[ti].EnabledAgentCount = lo.CountBy(snap.Tools[ti].Agents, func(a config.Agent) bool { return a.Enabled })
+					break
+				}
+			}
+		}
 	}
 
 	sort.SliceStable(snap.Tools, func(i, j int) bool {
@@ -184,12 +238,21 @@ func (s *Scanner) ScanAll() error {
 		sort.SliceStable(tool.Skills, func(a, b int) bool {
 			return tool.Skills[a].Name < tool.Skills[b].Name
 		})
+		sort.SliceStable(tool.Agents, func(a, b int) bool {
+			return tool.Agents[a].Name < tool.Agents[b].Name
+		})
 	}
 	sort.SliceStable(snap.Skills, func(i, j int) bool {
 		if snap.Skills[i].Tool != snap.Skills[j].Tool {
 			return snap.Skills[i].Tool < snap.Skills[j].Tool
 		}
 		return snap.Skills[i].Name < snap.Skills[j].Name
+	})
+	sort.SliceStable(snap.Agents, func(i, j int) bool {
+		if snap.Agents[i].Tool != snap.Agents[j].Tool {
+			return snap.Agents[i].Tool < snap.Agents[j].Tool
+		}
+		return snap.Agents[i].Name < snap.Agents[j].Name
 	})
 
 	computeDrift(&snap)
@@ -220,6 +283,23 @@ func (s *Scanner) scanToolMCPsAtPath(def config.ToolDefinition, path string, sna
 		return nil
 	}
 	servers := parseServerEntries(data[root], def.Name, def.DisabledKey)
+	if root == "mcp" {
+		// OpenCode V2 nests servers under mcp.servers.<name> while V1
+		// keeps them directly under mcp.<name>; accept both shapes.
+		if obj, ok := asObject(data[root]); ok {
+			if nested, ok := asObject(obj["servers"]); ok {
+				seen := map[string]bool{}
+				for _, srv := range servers {
+					seen[srv.Name] = true
+				}
+				for _, srv := range parseServerEntries(nested, def.Name, def.DisabledKey) {
+					if !seen[srv.Name] {
+						servers = append(servers, srv)
+					}
+				}
+			}
+		}
+	}
 	if def.StateList != nil {
 		disabled := stateListNames(data, def.StateList)
 		if len(disabled) > 0 {
@@ -312,7 +392,201 @@ func (s *Scanner) scanToolSkills(def config.ToolDefinition) []config.Skill {
 		}
 	}
 	sort.Slice(skills, func(i, j int) bool { return skills[i].Name < skills[j].Name })
+	s.applySkillConfigState(def, skills)
 	return skills
+}
+
+// nativeSkillOwner maps well-known skill dirs to their owning tool.
+// Compat readers (e.g. Cursor reading ~/.codex/skills) must not steal
+// attribution from the native owner in the global list.
+func nativeSkillOwner(path string) string {
+	for _, o := range []struct{ sub, tool string }{
+		{"/.codex/skills", "codex"},
+		{"/.claude/skills", "claude"},
+		{"/.cursor/skills", "cursor"},
+		{"/opencode/skills", "opencode"},
+		{"/.gemini/skills", "gemini"},
+		{"/.cline/skills", "cline"},
+		{"/windsurf/skills", "windsurf"},
+		{"/.config/goose/skills", "goose"},
+		{"/.trae/skills", "trae"},
+		{"/.config/crush/skills", "crush"},
+		{"/.config/agents/skills", "crush"},
+		{"/.kilo/skills", "kilo"},
+		{"/.roo/skills", "roo"},
+		{"/.copilot/skills", "copilot"},
+	} {
+		if strings.Contains(path, o.sub) {
+			return o.tool
+		}
+	}
+	return ""
+}
+
+// insertSkill adds a skill to the global list, deduplicating by path.
+// On conflict the native owner's entry wins over compat readers'.
+func insertSkill(snap *Snapshot, byPath map[string]int, sk config.Skill) {
+	if i, ok := byPath[sk.Path]; ok {
+		if nativeSkillOwner(sk.Path) == sk.Tool && snap.Skills[i].Tool != sk.Tool {
+			snap.Skills[i] = sk
+		}
+		return
+	}
+	byPath[sk.Path] = len(snap.Skills)
+	snap.Skills = append(snap.Skills, sk)
+}
+
+// scanToolAgents finds custom agent/subagent definition files for a tool:
+// flat markdown files (*.md, *.agent.md) under the tool's agent dirs.
+// Presence = active; *.md.disabled = toolkitbox-disabled (reversible).
+func (s *Scanner) scanToolAgents(def config.ToolDefinition) []config.Agent {
+	var agents []config.Agent
+	seen := map[string]bool{}
+	for _, dir := range def.GetAgentDirs(s.home) {
+		for _, ag := range scanAgentDir(dir, def.Name) {
+			if seen[ag.Path] {
+				continue
+			}
+			seen[ag.Path] = true
+			agents = append(agents, ag)
+		}
+	}
+	sort.Slice(agents, func(i, j int) bool { return agents[i].Name < agents[j].Name })
+	return agents
+}
+
+// scanProjectAgents scans repo-relative agent dirs under projectRoot.
+func scanProjectAgents(def config.ToolDefinition, projectRoot string) []config.Agent {
+	var agents []config.Agent
+	seen := map[string]bool{}
+	for _, rel := range def.ProjectAgentDirs {
+		dir := filepath.Join(projectRoot, rel)
+		for _, ag := range scanAgentDir(dir, def.Name) {
+			if seen[ag.Path] {
+				continue
+			}
+			seen[ag.Path] = true
+			agents = append(agents, ag)
+		}
+	}
+	sort.Slice(agents, func(i, j int) bool { return agents[i].Name < agents[j].Name })
+	return agents
+}
+
+// scanProjectSkills scans repo-relative skill dirs under projectRoot.
+func scanProjectSkills(def config.ToolDefinition, projectRoot string) []config.Skill {
+	// Reuse the global shape by temporarily pointing at project dirs.
+	var skills []config.Skill
+	seenDirs := map[string]bool{}
+	for _, rel := range def.ProjectSkillsDirs {
+		dir := filepath.Join(projectRoot, rel)
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			if seenDirs[entry.Name()] {
+				continue
+			}
+			isDir := entry.IsDir()
+			if !isDir && entry.Type()&os.ModeSymlink != 0 {
+				if info, serr := os.Stat(filepath.Join(dir, entry.Name())); serr == nil {
+					isDir = info.IsDir()
+				}
+			}
+			if !isDir {
+				continue
+			}
+			dirPath := filepath.Join(dir, entry.Name())
+			onPath := filepath.Join(dirPath, skillFileOn)
+			offPath := filepath.Join(dirPath, skillFileOff)
+			var skillPath string
+			enabled := true
+			switch {
+			case fileExists(onPath):
+				skillPath = onPath
+			case fileExists(offPath):
+				skillPath = offPath
+				enabled = false
+			default:
+				continue
+			}
+			seenDirs[entry.Name()] = true
+			var description string
+			if content, rerr := os.ReadFile(skillPath); rerr == nil {
+				description = extractSkillDescription(content)
+			}
+			skills = append(skills, config.Skill{
+				Name:        entry.Name(),
+				Path:        skillPath,
+				Tool:        def.Name,
+				Enabled:     enabled,
+				Description: description,
+			})
+		}
+	}
+	sort.Slice(skills, func(i, j int) bool { return skills[i].Name < skills[j].Name })
+	return skills
+}
+
+// scanAgentDir reads one agent directory. Agent dirs are flat by
+// convention; WalkDir also covers Claude-style subfolders.
+func scanAgentDir(dir, toolName string) []config.Agent {
+	var agents []config.Agent
+	_ = filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		base := filepath.Base(path)
+		stem, enabled := agentStem(base)
+		if stem == "" {
+			return nil
+		}
+		name := stem
+		description := ""
+		body, rerr := os.ReadFile(path)
+		if rerr != nil {
+			return nil
+		}
+		if fn := extractFrontmatterField(body, "name"); fn != "" {
+			name = fn
+		}
+		description = extractSkillDescription(body)
+		if extractFrontmatterField(body, "disabled") == "true" {
+			enabled = false
+		}
+		agents = append(agents, config.Agent{
+			Name:        name,
+			Path:        path,
+			Tool:        toolName,
+			Enabled:     enabled,
+			Description: description,
+		})
+		return nil
+	})
+	return agents
+}
+
+// agentStem maps an agent filename to (agent name, enabled).
+// foo.md / foo.agent.md -> (foo, true); foo.md.disabled -> (foo, false).
+func agentStem(base string) (string, bool) {
+	enabled := true
+	if strings.HasSuffix(base, ".disabled") {
+		enabled = false
+		base = strings.TrimSuffix(base, ".disabled")
+	}
+	switch {
+	case strings.HasSuffix(base, ".agent.md"):
+		return strings.TrimSuffix(base, ".agent.md"), enabled
+	case strings.HasSuffix(base, ".md"):
+		stem := strings.TrimSuffix(base, ".md")
+		if stem == "" || strings.HasPrefix(stem, ".") {
+			return "", false
+		}
+		return stem, enabled
+	default:
+		return "", false
+	}
 }
 
 func canonicalServerDef(m config.MCPServer) string {
@@ -322,12 +596,17 @@ func canonicalServerDef(m config.MCPServer) string {
 	for _, k := range envKeys {
 		envParts = append(envParts, k+"="+m.Env[k])
 	}
+	// Header VALUES are secrets: compare key presence only so a rotated
+	// token doesn't read as definition drift (still counts if keys differ).
+	headerKeys := lo.Keys(m.Headers)
+	sort.Strings(headerKeys)
 	payload := struct {
 		Command string   `json:"command,omitempty"`
 		Args    []string `json:"args,omitempty"`
 		Env     []string `json:"env,omitempty"`
 		URL     string   `json:"url,omitempty"`
-	}{Command: m.Command, Args: m.Args, Env: envParts, URL: m.URL}
+		Headers []string `json:"headers,omitempty"`
+	}{Command: m.Command, Args: m.Args, Env: envParts, URL: m.URL, Headers: headerKeys}
 	b, err := json.Marshal(payload)
 	if err != nil {
 		return fmt.Sprintf("%s|%v|%s", m.Command, m.Args, m.URL)
@@ -382,6 +661,10 @@ func (s *Scanner) recountTool(toolName string) {
 		})
 		t.EnabledMCPCount = lo.CountBy(t.MCPServers, func(m config.MCPServer) bool { return m.Enabled })
 		t.EnabledSkillCount = lo.CountBy(t.Skills, func(sk config.Skill) bool { return sk.Enabled })
+		t.Agents = lo.Filter(s.snap.Agents, func(a config.Agent, _ int) bool {
+			return a.Tool == toolName
+		})
+		t.EnabledAgentCount = lo.CountBy(t.Agents, func(a config.Agent) bool { return a.Enabled })
 	}
 }
 
@@ -403,7 +686,7 @@ func (s *Scanner) ApplyMCPToggle(toolName, serverName string, enabled bool) erro
 		return fmt.Errorf("config not found: %s", path)
 	}
 
-	bk, err := ToggleMCPServerInFile(s.home, path, def.Format, serverName, enabled, def.DisabledKey, def.StateList)
+	bk, err := ToggleMCPServerInFile(s.home, path, def.Format, def.Name, serverName, enabled, def.DisabledKey, def.StateList)
 	if err != nil {
 		return err
 	}
@@ -466,7 +749,7 @@ func (s *Scanner) ApplyToolWideToggle(toolName string, enable bool) (int, error)
 			}
 			continue
 		}
-		bk, err := ToggleMCPsInFile(s.home, path, def.Format, targets, def.DisabledKey, def.StateList)
+		bk, err := ToggleMCPsInFile(s.home, path, def.Format, def.Name, targets, def.DisabledKey, def.StateList)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -581,7 +864,7 @@ func (s *Scanner) ApplyBulkToggle(servers []config.MCPServer, enable bool) (int,
 			}
 			continue
 		}
-		bk, err := ToggleMCPsInFile(s.home, path, b.def.Format, b.targets, b.def.DisabledKey, b.def.StateList)
+		bk, err := ToggleMCPsInFile(s.home, path, b.def.Format, b.def.Name, b.targets, b.def.DisabledKey, b.def.StateList)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -649,6 +932,14 @@ func (s *Scanner) findSkill(toolName, skillName, skillPath string) (int, bool) {
 }
 
 func (s *Scanner) ApplySkillToggle(skill config.Skill, enable bool) error {
+	// Official config-based switches take precedence over file rename:
+	// Codex [[skills.config]] enabled=false, Crush "disabled_skills".
+	switch skill.Tool {
+	case "codex":
+		return s.applyCodexSkillToggle(skill, enable)
+	case "crush":
+		return s.applyCrushSkillToggle(skill, enable)
+	}
 	idx, ok := s.findSkill(skill.Tool, skill.Name, skill.Path)
 	if !ok {
 		return fmt.Errorf("skill %q not found for %s", skill.Name, skill.Tool)
@@ -685,6 +976,258 @@ func (s *Scanner) ApplySkillToggle(skill config.Skill, enable bool) error {
 	s.snap.Skills[idx].Enabled = enable
 	s.recountTool(skill.Tool)
 	return nil
+}
+
+func (s *Scanner) findAgent(toolName, agentName, agentPath string) (int, bool) {
+	for i := range s.snap.Agents {
+		ag := &s.snap.Agents[i]
+		if ag.Tool == toolName && ag.Name == agentName && ag.Path == agentPath {
+			return i, true
+		}
+	}
+	return -1, false
+}
+
+// ApplyAgentToggle renames the agent file *.md <-> *.md.disabled
+// (toolkitbox's reversible convention; file presence is the universal
+// lever —only OpenCode/Gemini document native disable switches).
+func (s *Scanner) ApplyAgentToggle(agent config.Agent, enable bool) error {
+	idx, ok := s.findAgent(agent.Tool, agent.Name, agent.Path)
+	if !ok {
+		return fmt.Errorf("agent %q not found for %s", agent.Name, agent.Tool)
+	}
+	dir := filepath.Dir(agent.Path)
+	base := filepath.Base(agent.Path)
+	var from, to string
+	if enable {
+		if !strings.HasSuffix(base, ".disabled") {
+			return fmt.Errorf("agent is not disabled: %s", base)
+		}
+		from, to = base, strings.TrimSuffix(base, ".disabled")
+	} else {
+		if strings.HasSuffix(base, ".disabled") {
+			return fmt.Errorf("agent already disabled: %s", base)
+		}
+		from, to = base, base+".disabled"
+	}
+	target := filepath.Join(dir, to)
+	if _, err := os.Stat(target); err == nil {
+		return fmt.Errorf("target already exists: %s", target)
+	}
+	if err := os.Rename(agent.Path, target); err != nil {
+		return err
+	}
+	s.history = append(s.history, undoOp{
+		kind:    opSkillRename,
+		desc:    fmt.Sprintf("%s agent %s (%s)", toggleVerb(enable), agent.Name, agent.Tool),
+		path:    dir,
+		prevArg: from,
+		curArg:  to,
+	})
+	s.snap.Agents[idx].Path = target
+	s.snap.Agents[idx].Enabled = enable
+	s.recountTool(agent.Tool)
+	return nil
+}
+
+// applySkillConfigState layers official config-based skill switches over
+// file presence: Codex [[skills.config]] enabled=false and Crush
+// "disabled_skills". A config-disabled skill reads as off even when its
+// SKILL.md is present.
+func (s *Scanner) applySkillConfigState(def config.ToolDefinition, skills []config.Skill) {
+	switch def.Name {
+	case "crush":
+		for _, name := range crushDisabledSkills(s.home) {
+			for i := range skills {
+				if skills[i].Name == name {
+					skills[i].Enabled = false
+				}
+			}
+		}
+	case "codex":
+		off := codexSkillsDisabled(s.home)
+		if len(off) == 0 {
+			return
+		}
+		for i := range skills {
+			dir := filepath.Dir(skills[i].Path)
+			if off[skills[i].Path] || off[dir] {
+				skills[i].Enabled = false
+			}
+		}
+	}
+}
+
+// crushDisabledSkills reads the official "disabled_skills" list from crush.json.
+func crushDisabledSkills(home string) []string {
+	def := config.FindToolByName("crush")
+	if def == nil {
+		return nil
+	}
+	raw, err := os.ReadFile(def.GetMCPServersPath(home))
+	if err != nil {
+		return nil
+	}
+	clean, _ := stripJSONComments(string(raw))
+	var data map[string]any
+	if err := json.Unmarshal([]byte(clean), &data); err != nil {
+		return nil
+	}
+	rawList, _ := data["disabled_skills"].([]any)
+	var out []string
+	for _, v := range rawList {
+		if name, ok := v.(string); ok {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// codexSkillsDisabled maps skill paths disabled via [[skills.config]].
+func codexSkillsDisabled(home string) map[string]bool {
+	def := config.FindToolByName("codex")
+	if def == nil {
+		return nil
+	}
+	raw, err := os.ReadFile(def.GetMCPServersPath(home))
+	if err != nil {
+		return nil
+	}
+	var data map[string]any
+	if err := toml.Unmarshal(raw, &data); err != nil {
+		return nil
+	}
+	off := map[string]bool{}
+	sk, _ := asObject(data["skills"])
+	cfg, _ := sk["config"].([]any)
+	for _, rawEntry := range cfg {
+		entry, ok := asObject(rawEntry)
+		if !ok {
+			continue
+		}
+		path, _ := entry["path"].(string)
+		if path == "" {
+			continue
+		}
+		if enabled, ok := entry["enabled"].(bool); ok && !enabled {
+			off[path] = true
+		}
+	}
+	return off
+}
+
+// applyCrushSkillToggle edits the official "disabled_skills" list.
+func (s *Scanner) applyCrushSkillToggle(skill config.Skill, enable bool) error {
+	def := config.FindToolByName("crush")
+	if def == nil {
+		return fmt.Errorf("unknown tool: crush")
+	}
+	path := def.GetMCPServersPath(s.home)
+	if err := toggleNameListInJSON(s.home, path, "disabled_skills", skill.Name, enable); err != nil {
+		return err
+	}
+	if idx, ok := s.findSkill(skill.Tool, skill.Name, skill.Path); ok {
+		s.snap.Skills[idx].Enabled = enable
+	}
+	s.recountTool(skill.Tool)
+	return nil
+}
+
+// applyCodexSkillToggle edits [[skills.config]] enabled in config.toml.
+func (s *Scanner) applyCodexSkillToggle(skill config.Skill, enable bool) error {
+	def := config.FindToolByName("codex")
+	if def == nil {
+		return fmt.Errorf("unknown tool: codex")
+	}
+	path := def.GetMCPServersPath(s.home)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if hasTOMLComments(raw) && os.Getenv("TOOLKITBOX_ALLOW_COMMENT_STRIP") != "1" {
+		return ErrCommentedConfig
+	}
+	var data map[string]any
+	if err := toml.Unmarshal(raw, &data); err != nil {
+		return err
+	}
+	sk, _ := asObject(data["skills"])
+	if sk == nil {
+		sk = map[string]any{}
+		data["skills"] = sk
+	}
+	cfg, _ := sk["config"].([]any)
+	matched := false
+	for _, rawEntry := range cfg {
+		entry, ok := asObject(rawEntry)
+		if !ok {
+			continue
+		}
+		p, _ := entry["path"].(string)
+		if p == skill.Path || p == filepath.Dir(skill.Path) {
+			entry["enabled"] = enable
+			matched = true
+		}
+	}
+	if !matched && !enable {
+		cfg = append(cfg, map[string]any{"path": filepath.Dir(skill.Path), "enabled": false})
+		sk["config"] = cfg
+	}
+	out, err := toml.Marshal(data)
+	if err != nil {
+		return err
+	}
+	mode := currentMode(path)
+	bk, err := backupFile(s.home, path)
+	if err != nil {
+		return err
+	}
+	if err := atomicWrite(path, out, mode); err != nil {
+		return err
+	}
+	s.history = append(s.history, undoOp{
+		kind:   opConfigWrite,
+		desc:   fmt.Sprintf("%s skill %s (%s)", toggleVerb(enable), skill.Name, skill.Tool),
+		path:   path,
+		backup: bk,
+	})
+	if idx, ok := s.findSkill(skill.Tool, skill.Name, skill.Path); ok {
+		s.snap.Skills[idx].Enabled = enable
+	}
+	s.recountTool(skill.Tool)
+	return nil
+}
+
+// toggleNameListInJSON adds/removes a name from a top-level JSON string
+// list (enable=true removes, false adds). One backup + atomic write.
+func toggleNameListInJSON(home, path, listKey, name string, enable bool) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	clean, hadComments := stripJSONComments(string(raw))
+	if hadComments && os.Getenv("TOOLKITBOX_ALLOW_COMMENT_STRIP") != "1" {
+		return ErrCommentedConfig
+	}
+	var data map[string]any
+	if err := json.Unmarshal([]byte(clean), &data); err != nil {
+		return err
+	}
+	if err := applyStateList(data, &config.StateList{ListKey: listKey}, name, enable); err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(data); err != nil {
+		return err
+	}
+	mode := currentMode(path)
+	if _, err := backupFile(home, path); err != nil {
+		return err
+	}
+	return atomicWrite(path, buf.Bytes(), mode)
 }
 
 func (s *Scanner) UndoLast() (string, error) {

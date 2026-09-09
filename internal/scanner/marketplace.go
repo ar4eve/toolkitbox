@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -18,7 +19,9 @@ type MarketplaceItem struct {
 }
 
 // SearchMarketplace queries skills.sh (fallback to empty on network error).
-// It uses the public search endpoint; timeout 4s. Caller should run via tea.Cmd.
+// The endpoint path is best-effort against the public site: callers must
+// treat errors as "marketplace unavailable", never fatal. Timeout 4s.
+// Caller should run via tea.Cmd.
 func SearchMarketplace(query string, limit int) ([]MarketplaceItem, error) {
 	if limit <= 0 {
 		limit = 10
@@ -27,28 +30,56 @@ func SearchMarketplace(query string, limit int) ([]MarketplaceItem, error) {
 		query = "popular"
 	}
 	u := fmt.Sprintf("https://skills.sh/api/search?q=%s&limit=%d", url.QueryEscape(query), limit)
-	client := &http.Client{Timeout: 4 * time.Second}
-	resp, err := client.Get(u)
+	return fetchMarketplace(u)
+}
+
+// fetchMarketplace GETs a fully-built search URL and decodes the result,
+// accepting several envelope shapes plus a bare array. Split out for tests.
+func fetchMarketplace(u string) ([]MarketplaceItem, error) {
+	req, err := http.NewRequest("GET", u, nil)
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "toolkitbox/marketplace")
+	client := &http.Client{Timeout: 4 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("marketplace unavailable: %w", err)
+	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("skills.sh %d", resp.StatusCode)
+		return nil, fmt.Errorf("marketplace unavailable: skills.sh %d", resp.StatusCode)
 	}
-	var raw struct {
-		Items []MarketplaceItem `json:"items"`
-		Skills []MarketplaceItem `json:"skills"`
-		Results []MarketplaceItem `json:"results"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
+	var body bytes.Buffer
+	if _, err := body.ReadFrom(resp.Body); err != nil {
 		return nil, err
 	}
-	if len(raw.Items) > 0 {
-		return raw.Items, nil
+	raw := body.Bytes()
+	var env struct {
+		Items   []MarketplaceItem `json:"items"`
+		Skills  []MarketplaceItem `json:"skills"`
+		Results []MarketplaceItem `json:"results"`
+		Data    []MarketplaceItem `json:"data"`
 	}
-	if len(raw.Skills) > 0 {
-		return raw.Skills, nil
+	if err := json.Unmarshal(raw, &env); err == nil {
+		if len(env.Items) > 0 {
+			return env.Items, nil
+		}
+		if len(env.Skills) > 0 {
+			return env.Skills, nil
+		}
+		if len(env.Data) > 0 {
+			return env.Data, nil
+		}
+		if len(env.Results) > 0 {
+			return env.Results, nil
+		}
 	}
-	return raw.Results, nil
+	// Bare-array fallback: [{"name": ...}, ...]
+	var bare []MarketplaceItem
+	if err := json.Unmarshal(raw, &bare); err != nil {
+		return nil, fmt.Errorf("marketplace: unexpected response shape")
+	}
+	return bare, nil
 }

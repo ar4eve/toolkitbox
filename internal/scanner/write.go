@@ -30,7 +30,7 @@ const (
 	maxBackups      = 10
 )
 
-func setServerEnabled(data map[string]any, serverName string, enabled, disabledKey bool) error {
+func setServerEnabled(data map[string]any, toolName, serverName string, enabled, disabledKey bool) error {
 	root := findRootKey(data)
 	if root == "" {
 		return ErrServerNotFound
@@ -40,6 +40,15 @@ func setServerEnabled(data map[string]any, serverName string, enabled, disabledK
 		entry, ok := asObject(section[serverName])
 		if !ok {
 			return ErrServerNotFound
+		}
+		if toolName == "copilot" {
+			// Copilot ignores "disabled":true upstream; gate via tools.
+			if enabled {
+				delete(entry, "tools")
+			} else {
+				entry["tools"] = []any{}
+			}
+			return nil
 		}
 		onKey, offKey := enabledKeyName, disabledKeyName
 		value := enabled
@@ -323,15 +332,54 @@ func currentMode(path string) os.FileMode {
 	return info.Mode().Perm()
 }
 
-func ToggleMCPServerInFile(home, path string, format config.Format, serverName string, enabled, disabledKey bool, stateList *config.StateList) (string, error) {
-	return ToggleMCPsInFile(home, path, format, map[string]bool{serverName: enabled}, disabledKey, stateList)
+// hasTOMLComments reports whether raw TOML contains a `#` comment outside
+// of strings. go-toml v2 re-marshal drops comments, so callers refuse to
+// rewrite commented files (same policy as commented JSON) unless
+// TOOLKITBOX_ALLOW_COMMENT_STRIP=1 is set.
+func hasTOMLComments(raw []byte) bool {
+	var (
+		inBasic   bool // "..." (escapes honored)
+		inLiteral bool // '...' (no escapes)
+		escaped   bool
+	)
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		switch {
+		case inBasic:
+			switch {
+			case escaped:
+				escaped = false
+			case c == '\\':
+				escaped = true
+			case c == '"':
+				inBasic = false
+			}
+		case inLiteral:
+			if c == '\'' {
+				inLiteral = false
+			}
+		case c == '"':
+			inBasic = true
+		case c == '\'':
+			inLiteral = true
+		case c == '#':
+			return true
+		case c == '\n':
+			// comments run to end of line; nothing to reset outside strings
+		}
+	}
+	return false
+}
+
+func ToggleMCPServerInFile(home, path string, format config.Format, toolName, serverName string, enabled, disabledKey bool, stateList *config.StateList) (string, error) {
+	return ToggleMCPsInFile(home, path, format, toolName, map[string]bool{serverName: enabled}, disabledKey, stateList)
 }
 
 // ToggleMCPsInFile toggles multiple servers in a single read-modify-write
 // cycle (one backup, one atomic write). This is the transactional path for
 // bulk operations (tool-wide, filtered all). Single-server callers delegate
 // here with a one-entry map.
-func ToggleMCPsInFile(home, path string, format config.Format, targets map[string]bool, disabledKey bool, stateList *config.StateList) (string, error) {
+func ToggleMCPsInFile(home, path string, format config.Format, toolName string, targets map[string]bool, disabledKey bool, stateList *config.StateList) (string, error) {
 	if len(targets) == 0 {
 		return "", nil
 	}
@@ -346,13 +394,16 @@ func ToggleMCPsInFile(home, path string, format config.Format, targets map[strin
 	case config.FormatYAML:
 		out, err = toggleYAMLMany(raw, targets, disabledKey)
 	case config.FormatTOML:
+		if hasTOMLComments(raw) && os.Getenv("TOOLKITBOX_ALLOW_COMMENT_STRIP") != "1" {
+			return "", ErrCommentedConfig
+		}
 		var data map[string]any
 		if err = toml.Unmarshal(raw, &data); err == nil {
 			if stateList != nil {
 				err = fmt.Errorf("list-based toggling is not supported for TOML configs")
 			} else {
 				for name, en := range targets {
-					if e := setServerEnabled(data, name, en, disabledKey); e != nil {
+					if e := setServerEnabled(data, toolName, name, en, disabledKey); e != nil {
 						err = e
 						break
 					}
@@ -382,7 +433,7 @@ func ToggleMCPsInFile(home, path string, format config.Format, targets map[strin
 				}
 			} else {
 				for name, en := range targets {
-					if e := setServerEnabled(data, name, en, disabledKey); e != nil {
+					if e := setServerEnabled(data, toolName, name, en, disabledKey); e != nil {
 						err = e
 						break
 					}
@@ -393,6 +444,8 @@ func ToggleMCPsInFile(home, path string, format config.Format, targets map[strin
 				enc := json.NewEncoder(&buf)
 				enc.SetEscapeHTML(false)
 				enc.SetIndent("", "  ")
+				// Note: encoding/json sorts map keys, so rewrites normalize
+				// key order (deterministic, but diff-noisy vs hand-ordered files).
 				err = enc.Encode(data)
 				out = buf.Bytes()
 			}

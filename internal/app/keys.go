@@ -5,20 +5,24 @@ package app
 type keyDef struct {
 	Keys    string
 	Desc    string
-	Section string   // Navigation | Actions | Search | Safety | Other
-	Tabs    []Tab    // nil = global, else only for those tabs
+	Section string // Navigation | Actions | Search | Safety | Other
+	Tabs    []Tab  // nil = global, else only for those tabs
 }
 
 var keyRegistry = []keyDef{
 	{Keys: "↑/↓ j/k ctrl+n/p", Desc: "navigate list", Section: "Navigation"},
 	{Keys: "pgup/pgdn", Desc: "page up/down", Section: "Navigation"},
 	{Keys: "g / G home/end", Desc: "jump to top / bottom", Section: "Navigation"},
-	{Keys: "t m s E", Desc: "switch Tools / MCPs / Skills / Errors", Section: "Navigation"},
+	{Keys: "t m s A E", Desc: "switch Tools / MCPs / Skills / Agents / Errors", Section: "Navigation"},
 	{Keys: "mouse wheel/click", Desc: "scroll & select", Section: "Navigation"},
 
 	{Keys: "space/enter", Desc: "toggle (confirm with y)", Section: "Actions"},
+	{Keys: "i", Desc: "inspect selected item (full details)", Section: "Actions"},
 	{Keys: "a", Desc: "toggle all listed MCP servers", Section: "Actions", Tabs: []Tab{TabMCPs}},
+	{Keys: "H", Desc: "health check selected server (confirm; runs its command)", Section: "Actions", Tabs: []Tab{TabMCPs}},
 	{Keys: "e", Desc: "open error path in $EDITOR (Errors tab)", Section: "Actions", Tabs: []Tab{TabErrors}},
+	{Keys: "S / ctrl+s", Desc: "canonical sync dry-run / apply", Section: "Actions"},
+	{Keys: "B", Desc: "search skills.sh marketplace", Section: "Actions"},
 	{Keys: "u", Desc: "undo last change (restores backup)", Section: "Actions"},
 	{Keys: "r", Desc: "rescan configs", Section: "Actions"},
 
@@ -38,37 +42,57 @@ var keyRegistry = []keyDef{
 }
 
 // keyHints returns the compact footer hints (global + current tab).
-func keyHintsFor(tab Tab) []keyDef {
-	// hand-picked short footer (always visible)
+// The set is width-aware (progressive disclosure): narrow terminals get
+// the minimal wayfinding set so trailing hints like help/quit are never
+// silently truncated away; wide terminals get the full contextual set.
+func keyHintsFor(tab Tab, width int) []keyDef {
+	move := keyDef{Keys: "↑↓", Desc: "move"}
+	toggle := keyDef{Keys: "space", Desc: "toggle"}
+	inspect := keyDef{Keys: "i", Desc: "inspect"}
+	find := keyDef{Keys: "/", Desc: "find"}
+	help := keyDef{Keys: "?", Desc: "help"}
+	quit := keyDef{Keys: "q", Desc: "quit"}
+	if width < 100 {
+		switch tab {
+		case TabErrors:
+			return []keyDef{move, {Keys: "e", Desc: "edit"}, find, help, quit}
+		default:
+			return []keyDef{move, toggle, inspect, find, help, quit}
+		}
+	}
 	switch tab {
 	case TabErrors:
 		return []keyDef{
-			{Keys: "↑↓", Desc: "move"},
+			move,
 			{Keys: "e", Desc: "edit"},
-			{Keys: "/", Desc: "find"},
+			inspect,
+			find,
 			{Keys: "r", Desc: "reload"},
-			{Keys: "?", Desc: "help"},
-			{Keys: "q", Desc: "quit"},
+			help,
+			quit,
 		}
 	case TabMCPs:
 		return []keyDef{
-			{Keys: "↑↓", Desc: "move"},
-			{Keys: "space/enter", Desc: "toggle"},
-			{Keys: "/", Desc: "find"},
+			move,
+			toggle,
+			inspect,
+			find,
 			{Keys: "a", Desc: "all"},
+			{Keys: "H", Desc: "health"},
 			{Keys: "u", Desc: "undo"},
-			{Keys: "?", Desc: "help"},
-			{Keys: "q", Desc: "quit"},
+			help,
+			quit,
 		}
 	default:
 		return []keyDef{
-			{Keys: "↑↓", Desc: "move"},
-			{Keys: "space/enter", Desc: "toggle"},
-			{Keys: "/", Desc: "find"},
+			move,
+			toggle,
+			inspect,
+			find,
 			{Keys: "u", Desc: "undo"},
 			{Keys: "r", Desc: "reload"},
-			{Keys: "?", Desc: "help"},
-			{Keys: "q", Desc: "quit"},
+			help,
+			quit,
 		}
 	}
 }

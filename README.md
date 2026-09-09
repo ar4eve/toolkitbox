@@ -88,9 +88,16 @@ go run main.go
 | `t` | Tools tab |
 | `m` | MCPs tab |
 | `s` | Skills tab |
+| `A` | Agents tab |
+| `E` | Errors tab |
 | `/` | Search |
 | `Space` | Toggle (requires Y confirmation) |
+| `i` | Inspect selected row (full details) |
 | `a` | Toggle all MCPs |
+| `H` | Health check selected server (MCPs tab, Y confirms) |
+| `S` / `ctrl+s` | Canonical sync dry-run / apply |
+| `B` | Search skills.sh marketplace |
+| `e` | Open error path in `$EDITOR` (Errors tab) |
 | `r` | Refresh |
 | `?` | Help |
 | `q` | Quit |

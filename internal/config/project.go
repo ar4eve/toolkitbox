@@ -30,13 +30,15 @@ var ProjectRelPaths = map[string][]string{
 }
 
 // FindProjectRoot walks upward from start looking for a .git directory.
-// Returns that directory (the repo root) or start if none found. Never empty.
+// Returns the repo root, or "" when none is found (callers then skip
+// project-scope merging). Never walks past the home directory, so running
+// in $HOME or /tmp can't misclassify stray dotfiles as project configs.
 func FindProjectRoot(start string) string {
 	if start == "" {
 		if wd, err := os.Getwd(); err == nil {
 			start = wd
 		} else {
-			return "."
+			return ""
 		}
 	}
 	abs, err := filepath.Abs(start)
@@ -50,15 +52,14 @@ func FindProjectRoot(start string) string {
 		}
 		parent := filepath.Dir(cur)
 		if parent == cur {
-			break
+			return ""
 		}
 		// stop at home — don't walk past global config area
 		if home, _ := os.UserHomeDir(); home != "" && cur == home {
-			break
+			return ""
 		}
 		cur = parent
 	}
-	return abs
 }
 
 // ResolveProjectPaths returns per-tool absolute paths for any project configs

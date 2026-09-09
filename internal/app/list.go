@@ -101,6 +101,18 @@ func (m Model) filteredErrorRefs() []ref {
 	return refs
 }
 
+func (m Model) filteredAgentRefs() []ref {
+	agents := m.sc.Agents()
+	refs := make([]ref, 0, len(agents))
+	for i := range agents {
+		a := agents[i]
+		if m.matchQuery(a.Name, a.Tool, a.Description, a.Path) {
+			refs = append(refs, ref{idx: i})
+		}
+	}
+	return refs
+}
+
 func (m Model) currentRefs() []ref {
 	switch m.activeTab {
 	case TabTools:
@@ -109,6 +121,8 @@ func (m Model) currentRefs() []ref {
 		return m.filteredMCPRefs()
 	case TabSkills:
 		return m.filteredSkillRefs()
+	case TabAgents:
+		return m.filteredAgentRefs()
 	case TabErrors:
 		return m.filteredErrorRefs()
 	default:
@@ -148,6 +162,8 @@ func (m *Model) clampSelections() {
 			refs = m.filteredMCPRefs()
 		case TabSkills:
 			refs = m.filteredSkillRefs()
+		case TabAgents:
+			refs = m.filteredAgentRefs()
 		case TabErrors:
 			refs = m.filteredErrorRefs()
 		default:

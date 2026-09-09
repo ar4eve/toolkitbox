@@ -4,7 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"strconv"
+	"strings"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/toolkitbox/toolkitbox/internal/config"
@@ -18,6 +21,7 @@ const (
 	TabTools Tab = iota
 	TabMCPs
 	TabSkills
+	TabAgents
 	TabErrors
 	TabCount
 )
@@ -30,14 +34,17 @@ const (
 	confirmNone confirmKind = iota
 	confirmMCP
 	confirmSkill
+	confirmAgent
 	confirmToolWide
 	confirmUndo
+	confirmHealth
 )
 
 type pendingAction struct {
 	kind     confirmKind
 	mcp      ref
 	skill    config.Skill
+	agent    config.Agent
 	tool     string
 	enable   bool
 	label    string
@@ -54,11 +61,27 @@ type Model struct {
 	searchQuery string
 	searching   bool
 
+	// Marketplace (skills.sh) transient state. marketMode arms the search
+	// box: enter fires an async query, results land in showMarket overlay.
+	marketMode    bool
+	showMarket    bool
+	marketLoading bool
+	marketItems   []scanner.MarketplaceItem
+	marketErr     string
+	marketQuery   string
+
 	loading     bool
 	refreshing  bool
 	showHelp    bool
 	showConfirm bool
-	pending     pendingAction
+	showDetail  bool
+
+	// Spinner frame counter for indeterminate work (rescan, health
+	// probe, marketplace query). Ticks only advance while workPending.
+	spin          int
+	healthPending bool
+	healthTarget  string
+	pending       pendingAction
 
 	statusMsg string
 	errorMsg  string
@@ -69,6 +92,38 @@ type Model struct {
 
 type scanDoneMsg struct{ sc *scanner.Scanner }
 type scanErrMsg struct{ err error }
+type healthDoneMsg struct {
+	tool   string
+	name   string
+	health string
+	msg    string
+}
+type marketDoneMsg struct {
+	query string
+	items []scanner.MarketplaceItem
+	err   error
+}
+type editorDoneMsg struct{ err error }
+type spinTickMsg struct{}
+
+// spinFrames are braille progress glyphs (widely supported, no Nerd Font
+// needed) for indeterminate work: rescan, health probe, marketplace query.
+var spinFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+func (m Model) spinFrame() string {
+	return spinFrames[m.spin%len(spinFrames)]
+}
+
+// workPending reports whether background work is in flight. The spinner
+// tick loop only continues while this is true, so a quiescent TUI stops
+// waking up to re-render.
+func (m Model) workPending() bool {
+	return m.loading || m.refreshing || m.marketLoading || m.healthPending
+}
+
+func spinCmd() tea.Cmd {
+	return tea.Tick(120*time.Millisecond, func(time.Time) tea.Msg { return spinTickMsg{} })
+}
 
 func New() Model {
 	styles.Init()
@@ -82,7 +137,7 @@ func New() Model {
 }
 
 func (m Model) Init() tea.Cmd {
-	return scanCmd()
+	return tea.Batch(scanCmd(), spinCmd())
 }
 
 func scanCmd() tea.Cmd {
@@ -110,6 +165,49 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.errorMsg = "Scan failed: " + msg.err.Error()
 		return m, nil
 
+	case healthDoneMsg:
+		m.sc.SetHealth(msg.tool, msg.name, msg.health, msg.msg)
+		m.healthPending = false
+		m.healthTarget = ""
+		if msg.health == "ok" {
+			m.statusMsg = "✓ " + msg.name + " healthy: " + msg.msg
+		} else if msg.health == "fail" {
+			m.errorMsg = "✘ " + msg.name + " unhealthy: " + msg.msg
+		} else {
+			m.statusMsg = msg.name + " health unknown: " + msg.msg
+		}
+		return m, nil
+
+	case marketDoneMsg:
+		m.marketLoading = false
+		m.marketQuery = msg.query
+		if msg.err != nil {
+			m.marketErr = msg.err.Error()
+			m.marketItems = nil
+		} else {
+			m.marketErr = ""
+			m.marketItems = msg.items
+		}
+		m.showMarket = true
+		return m, nil
+
+	case editorDoneMsg:
+		if msg.err != nil {
+			m.errorMsg = "Editor exited with error: " + msg.err.Error()
+		} else {
+			m.statusMsg = "Editor closed — rescanning…"
+			m.refreshing = true
+			return m, tea.Batch(scanCmd(), spinCmd())
+		}
+		return m, nil
+
+	case spinTickMsg:
+		m.spin++
+		if m.workPending() {
+			return m, spinCmd()
+		}
+		return m, nil
+
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
@@ -117,6 +215,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.MouseMsg:
+		// Ignore mouse while overlays/dialogs own the screen.
+		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.marketLoading || m.showDetail {
+			return m, nil
+		}
 		if msg.Button == tea.MouseButtonWheelUp {
 			m.move(-3)
 			return m, nil
@@ -126,8 +228,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
-			// map click row to selection (chrome offset +1 border)
-			clickRow := msg.Y - m.chromeHeight() - 1
+			// With the side detail pane open, clicks landing in the
+			// right pane select nothing.
+			if m.sidePane() && msg.X >= m.width*62/100 {
+				return m, nil
+			}
+			// Absolute Y → row index: above the first data row sit the
+			// top chrome (header + tabs [+ search]) plus the panel's
+			// border-top and title line — exactly chromeHeight() lines.
+			clickRow := msg.Y - m.chromeHeight()
 			visible := m.visibleItems()
 			if clickRow >= 0 && clickRow < visible {
 				m.setSelection(m.scroll[m.activeTab] + clickRow)
@@ -149,6 +258,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "esc", "escape":
 			m.searching = false
 			m.searchQuery = ""
+			m.marketMode = false
 			m.clampSelections()
 		case "backspace":
 			if r := []rune(m.searchQuery); len(r) > 0 {
@@ -157,12 +267,38 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.clampSelections()
 		case "ctrl+c":
 			return m, tea.Quit
+		case "enter":
+			if m.marketMode {
+				q := strings.TrimSpace(m.searchQuery)
+				m.marketMode = false
+				m.searching = false
+				m.searchQuery = ""
+				m.marketLoading = true
+				m.showMarket = false
+				m.statusMsg = "Searching skills.sh for \"" + q + "\"…"
+				return m, searchMarketplaceCmd(q)
+			}
 		default:
 			if msg.Type == tea.KeyRunes {
 				m.searchQuery += string(msg.Runes)
 				m.clampSelections()
 			}
 		}
+		return m, nil
+	}
+
+	if m.showDetail {
+		// The inspect overlay owns all keys; any key dismisses it.
+		// ctrl+c still quits so the overlay can never trap the user.
+		if key == "ctrl+c" {
+			return m, tea.Quit
+		}
+		m.showDetail = false
+		return m, nil
+	}
+
+	if m.showMarket {
+		m.showMarket = false
 		return m, nil
 	}
 
@@ -195,7 +331,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "r":
 		m.refreshing = true
-		return m, scanCmd()
+		return m, tea.Batch(scanCmd(), spinCmd())
 
 	case "t":
 		m.activeTab = TabTools
@@ -215,10 +351,18 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.scroll[TabSkills] = 0
 		m.clampSelections()
 
+	case "A":
+		m.activeTab = TabAgents
+		m.sel[TabAgents] = 0
+		m.scroll[TabAgents] = 0
+		m.clampSelections()
+
 	case "e":
 		if m.activeTab == TabErrors {
-			if err := m.openSelectedError(); err != nil {
+			if cmd, err := m.editorCmd(); err != nil {
 				m.errorMsg = err.Error()
+			} else if cmd != nil {
+				return m, cmd
 			}
 		} else if m.errorMsg != "" {
 			// generic 'e' opens failing config (if path present in errorMsg)
@@ -289,16 +433,18 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if len(refs) == 0 || m.sel[TabMCPs] >= len(refs) {
 				m.statusMsg = "No MCP selected"
 			} else {
-				idx := refs[m.sel[TabMCPs]].idx
-				m.statusMsg = "Checking health..."
-				h, msg := m.sc.CheckHealth(idx)
-				if h == "ok" {
-					m.statusMsg = "✓ " + m.sc.MCPServers()[idx].Name + " healthy: " + msg
-				} else if h == "fail" {
-					m.errorMsg = "✘ " + m.sc.MCPServers()[idx].Name + " unhealthy: " + msg
-				} else {
-					m.statusMsg = m.sc.MCPServers()[idx].Name + " health unknown: " + msg
+				srv := m.sc.MCPServers()[refs[m.sel[TabMCPs]].idx]
+				// Probing a stdio server executes its command: confirm first.
+				label := "Check health of MCP server " + srv.Name + " (" + srv.Tool + ")?"
+				if srv.Command != "" {
+					label += " Runs: " + strings.Join(append([]string{srv.Command}, srv.Args...), " ")
 				}
+				m.pending = pendingAction{
+					kind:  confirmHealth,
+					mcp:   refs[m.sel[TabMCPs]],
+					label: label,
+				}
+				m.showConfirm = true
 			}
 		} else {
 			m.statusMsg = "Health check: switch to MCPs tab (m) then press H"
@@ -330,13 +476,20 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 			m.statusMsg = fmt.Sprintf("Synced canonical → %d servers", total)
 			m.refreshing = true
-			return m, scanCmd()
+			return m, tea.Batch(scanCmd(), spinCmd())
+		}
+	case "i":
+		// Inspect: full details of the selected row (master-detail).
+		// Enter/Space keep their toggle meaning; i is read-only.
+		if m.listLen() > 0 {
+			m.showDetail = true
 		}
 	case "B":
 		m.activeTab = TabSkills
+		m.marketMode = true
 		m.searching = true
 		m.searchQuery = ""
-		m.statusMsg = "Marketplace: type to search skills.sh (enter to open, esc to cancel)"
+		m.statusMsg = "Marketplace: type query, Enter searches skills.sh, esc cancels"
 	case "esc", "escape":
 		m.errorMsg = ""
 		m.statusMsg = ""
@@ -345,15 +498,18 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *Model) openSelectedError() error {
+// editorCmd builds a tea.ExecProcess command opening the selected error's
+// config path in $EDITOR/$VISUAL (fallback vi). Returns (nil, nil) when
+// there is nothing to edit (status already set), or (nil, err) on failure.
+func (m *Model) editorCmd() (tea.Cmd, error) {
 	refs := m.filteredErrorRefs()
 	if len(refs) == 0 || m.sel[TabErrors] >= len(refs) {
-		return fmt.Errorf("no error selected")
+		m.statusMsg = "No error selected"
+		return nil, nil
 	}
 	se := m.sc.Errors()[refs[m.sel[TabErrors]].idx]
-	path := se.Path
-	if path == "" {
-		return fmt.Errorf("no path for error: %v", se.Err)
+	if se.Path == "" {
+		return nil, fmt.Errorf("no path for error: %v", se.Err)
 	}
 	editor := os.Getenv("EDITOR")
 	if editor == "" {
@@ -362,17 +518,26 @@ func (m *Model) openSelectedError() error {
 	if editor == "" {
 		editor = "vi"
 	}
-	// suspend TUI and open editor (best-effort); Bubble Tea supports tea.Exec
-	// but we shell out via suspend: close alt-screen is handled by caller.
-	// Simple fallback: just report path.
-	_ = editor
-	// Use tea.ExecProcess style is not available in v1; fallback to informing user.
-	// We attempt to exec directly — this will only work if we exit TUI.
-	// For now, set status with full path so user can copy.
-	m.statusMsg = "Open: " + path + " (set $EDITOR and press e again with TOOLKITBOX_ALLOW_COMMENT_STRIP=1 workaround)"
-	// Try to launch editor by exiting alt-screen via external command
-	// Bubble Tea v1 pattern: m.sc? Not; we signal via errorMsg hint.
-	return nil
+	parts := strings.Fields(editor)
+	c := exec.Command(parts[0], append(parts[1:], se.Path)...)
+	m.statusMsg = "Opening " + se.Path + "…"
+	return tea.ExecProcess(c, func(err error) tea.Msg {
+		return editorDoneMsg{err}
+	}), nil
+}
+
+func healthCheckCmd(srv config.MCPServer) tea.Cmd {
+	return func() tea.Msg {
+		h, msg := scanner.ProbeServer(srv)
+		return healthDoneMsg{tool: srv.Tool, name: srv.Name, health: h, msg: msg}
+	}
+}
+
+func searchMarketplaceCmd(query string) tea.Cmd {
+	return func() tea.Msg {
+		items, err := scanner.SearchMarketplace(query, 10)
+		return marketDoneMsg{query: query, items: items, err: err}
+	}
 }
 
 func (m *Model) buildPending() {
@@ -438,6 +603,22 @@ func (m *Model) buildPending() {
 			enable: !skill.Enabled,
 			label:  verb + " skill " + skill.Name + " (" + skill.Tool + ")?",
 		}
+	case TabAgents:
+		refs := m.filteredAgentRefs()
+		if len(refs) == 0 || m.sel[TabAgents] >= len(refs) {
+			return
+		}
+		agent := m.sc.Agents()[refs[m.sel[TabAgents]].idx]
+		verb := "Disable"
+		if !agent.Enabled {
+			verb = "Enable"
+		}
+		m.pending = pendingAction{
+			kind:   confirmAgent,
+			agent:  agent,
+			enable: !agent.Enabled,
+			label:  verb + " agent " + agent.Name + " (" + agent.Tool + ")?",
+		}
 	case TabErrors:
 		m.statusMsg = "Press 'e' to copy/open error path"
 	}
@@ -489,6 +670,13 @@ func (m Model) execPending() (tea.Model, tea.Cmd) {
 			m.statusMsg = doneMessage(act.enable, "skill "+act.skill.Name+" ("+act.skill.Tool+")")
 		}
 
+	case confirmAgent:
+		if err := m.sc.ApplyAgentToggle(act.agent, act.enable); err != nil {
+			m.errorMsg = humanizeErr(err)
+		} else {
+			m.statusMsg = doneMessage(act.enable, "agent "+act.agent.Name+" ("+act.agent.Tool+")")
+		}
+
 	case confirmToolWide:
 		var changed int
 		var err error
@@ -515,6 +703,13 @@ func (m Model) execPending() (tea.Model, tea.Cmd) {
 			m.refreshing = true
 			return m, scanCmd()
 		}
+
+	case confirmHealth:
+		server := m.sc.MCPServers()[act.mcp.idx]
+		m.healthPending = true
+		m.healthTarget = server.Name + " (" + server.Tool + ")"
+		m.statusMsg = "Checking " + m.healthTarget + "…"
+		return m, tea.Batch(healthCheckCmd(server), spinCmd())
 	}
 	return m, nil
 }

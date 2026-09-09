@@ -132,7 +132,16 @@ func coerceStringSlice(v any) []string {
 	}
 	out := make([]string, 0, len(arr))
 	for _, item := range arr {
-		out = append(out, fmt.Sprintf("%v", item))
+		// Strict: only scalars become args. Nested maps/slices would
+		// otherwise stringify into garbage like "map[...]" or "[...]".
+		switch t := item.(type) {
+		case string:
+			out = append(out, t)
+		case bool, float64, int, int64, json.Number:
+			out = append(out, fmt.Sprintf("%v", item))
+		default:
+			continue
+		}
 	}
 	return out
 }
@@ -144,7 +153,14 @@ func coerceStringMap(v any) map[string]string {
 	}
 	out := make(map[string]string, len(obj))
 	for k, val := range obj {
-		out[k] = fmt.Sprintf("%v", val)
+		// Strict: only scalars become env values; nested objects are
+		// skipped instead of stringified into "map[...]".
+		switch val.(type) {
+		case string, bool, float64, int, int64, json.Number:
+			out[k] = fmt.Sprintf("%v", val)
+		default:
+			continue
+		}
 	}
 	return out
 }
@@ -227,9 +243,18 @@ func parseServerEntry(fields map[string]any, name, toolName string, disabledKey 
 
 	server.Env = firstStringMap(fields, "env", "envs", "environment")
 	server.URL = firstString(fields, "url", "serverUrl", "uri", "httpUrl")
+	// Remote auth headers (Bearer/API keys). Values are masked in the TUI.
+	server.Headers = firstStringMap(fields, "headers")
 
 	hasStateKey := false
-	if disabledKey {
+	if toolName == "copilot" {
+		// Upstream IGNORES "disabled":true (open bug); the working lever
+		// is tools:[] (no tools) vs absent/["*"] (all tools).
+		if tools, ok := fields["tools"].([]any); ok {
+			server.Enabled = len(tools) > 0
+			hasStateKey = true
+		}
+	} else if disabledKey {
 		if disabled, ok := fields["disabled"].(bool); ok {
 			server.Enabled = !disabled
 			hasStateKey = true
@@ -274,6 +299,27 @@ func truncateRunes(s string, max int) string {
 		return s
 	}
 	return string(runes[:max]) + "..."
+}
+
+// extractFrontmatterField returns the value of a top-level YAML
+// frontmatter key (e.g. description, name, disabled) from a markdown
+// file. Quotes are stripped; empty when absent.
+func extractFrontmatterField(content []byte, key string) string {
+	lines := strings.Split(string(content), "\n")
+	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
+		return ""
+	}
+	prefix := key + ":"
+	for _, line := range lines[1:] {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "---" {
+			break
+		}
+		if v, ok := strings.CutPrefix(trimmed, prefix); ok {
+			return strings.Trim(strings.TrimSpace(v), `"'`)
+		}
+	}
+	return ""
 }
 
 func extractSkillDescription(content []byte) string {
