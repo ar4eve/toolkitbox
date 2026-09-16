@@ -5,7 +5,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/table"
+	"charm.land/lipgloss/v2"
 	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
 )
 
@@ -37,14 +40,17 @@ func (m Model) panelRows() int {
 }
 
 func (m Model) innerWidth() int {
-	w := m.width - 4 // panel borders + horizontal padding
+	// v2 Width() spans border + padding + content, and content that
+	// exceeds the inner area word-wraps: the content budget is the
+	// panel width minus 2 (borders) minus 2 (horizontal padding).
+	w := m.width - 6 // panel borders + horizontal padding
 	if w < 10 {
 		return 10
 	}
 	return w
 }
 
-func (m Model) View() string {
+func (m Model) View() tea.View {
 	if m.width <= 0 {
 		m.width = 80
 	}
@@ -52,26 +58,34 @@ func (m Model) View() string {
 		m.height = 24
 	}
 
+	var content string
 	switch {
 	case m.loading && len(m.sc.Tools()) == 0:
-		return m.centered(m.loadingView())
+		content = m.centered(m.loadingView())
 	case m.showHelp:
-		return m.centered(m.helpView())
+		content = m.centered(m.helpView())
 	case m.showConfirm:
-		return m.centered(m.confirmView())
+		content = m.centered(m.confirmView())
 	case m.showDetail:
-		return m.centered(m.detailView())
+		content = m.centered(m.detailView())
 	case m.showMarket || m.marketLoading:
-		return m.centered(m.marketView())
+		content = m.centered(m.marketView())
+	default:
+		lines := []string{m.renderHeader(), m.renderTabs()}
+		if m.searching {
+			lines = append(lines, m.renderSearchLine())
+		}
+		lines = append(lines, m.renderActivePanel(), m.renderStatusLine(), m.renderFooter())
+		body := strings.Join(lines, "\n")
+		content = styles.AppStyle.Width(m.width).Render(body)
 	}
 
-	lines := []string{m.renderHeader(), m.renderTabs()}
-	if m.searching {
-		lines = append(lines, m.renderSearchLine())
-	}
-	lines = append(lines, m.renderActivePanel(), m.renderStatusLine(), m.renderFooter())
-	body := strings.Join(lines, "\n")
-	return styles.AppStyle.Width(m.width).Render(body)
+	// v2: terminal modes are declarative View fields, not program
+	// options/commands. TTY input handling is automatic.
+	v := tea.NewView(content)
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
+	return v
 }
 
 func (m Model) centered(content string) string {
@@ -173,16 +187,33 @@ func (m Model) renderTabs() string {
 }
 
 func (m Model) renderSearchLine() string {
-	q := truncatePlain(m.searchQuery, m.width-16)
-	left := " / " + q + "█"
 	count := fmt.Sprintf("%d/%d", len(m.currentRefs()), m.unfilteredTotal())
-	// Both styles share the overlay background, so the line reads as one
-	// bar with a dim live match count on the right.
-	gap := m.width - 2 - utf8.RuneCountInString(left) - utf8.RuneCountInString(count)
+	// Render the text field on a copy: width depends on the count label
+	// and the field must not mutate model state from View().
+	inp := m.searchInput
+	// SetWidth sizes the text area only: the rendered field adds
+	// the 2-rune prompt plus the cursor cell on top.
+	avail := m.width - 2 - utf8.RuneCountInString(count) - 1 - 3
+	if avail < 10 {
+		avail = 10
+	}
+	inp.SetWidth(avail)
+	field := inp.View()
+	// The field's cursor sequences can make width engines disagree
+	// by a column or two: shrink the gap until the assembled line
+	// provably fits, so the AppStyle Width never word-wraps it.
+	gap := m.width - 2 - lipgloss.Width(field) - utf8.RuneCountInString(count)
+	for gap > 1 {
+		line := " " + field + strings.Repeat(" ", gap) + count
+		if lipgloss.Width(line) <= m.width {
+			break
+		}
+		gap--
+	}
 	if gap < 1 {
 		gap = 1
 	}
-	return " " + styles.SearchBar.Render(left+strings.Repeat(" ", gap)) +
+	return " " + styles.SearchBar.Render(field+strings.Repeat(" ", gap)) +
 		styles.SearchCount.Render(count)
 }
 
@@ -202,13 +233,6 @@ func (m Model) unfilteredTotal() int {
 	default:
 		return 0
 	}
-}
-
-// compact reports whether the terminal is too narrow for the right-hand
-// detail zone. Below 100 columns rows show name + badges only; full
-// details move to the inspect overlay (i). Floor supported: 80×24.
-func (m Model) compact() bool {
-	return m.width < 100
 }
 
 func (m Model) renderActivePanel() string {
@@ -242,7 +266,7 @@ func (m Model) sidePane() bool {
 // renderSidePanel draws the bordered detail pane for the current
 // selection at the given total width.
 func (m Model) renderSidePanel(w int) string {
-	innerW := w - 4
+	innerW := w - 6 // panel borders + horizontal padding (see innerWidth)
 	if innerW < 10 {
 		innerW = 10
 	}
@@ -280,23 +304,24 @@ func (m Model) renderSidePanel(w int) string {
 func (m Model) renderListOnly() string {
 	switch m.activeTab {
 	case TabTools:
-		return m.renderListPanel(tabToolsLabel, m.filteredToolRefs(), TabTools, m.renderToolRow)
+		return m.renderListPanel(tabToolsLabel, m.filteredToolRefs(), TabTools)
 	case TabMCPs:
-		return m.renderListPanel(tabMCPsLabel, m.filteredMCPRefs(), TabMCPs, m.renderMCPRow)
+		return m.renderListPanel(tabMCPsLabel, m.filteredMCPRefs(), TabMCPs)
 	case TabSkills:
-		return m.renderListPanel(tabSkillsLabel, m.filteredSkillRefs(), TabSkills, m.renderSkillRow)
+		return m.renderListPanel(tabSkillsLabel, m.filteredSkillRefs(), TabSkills)
 	case TabAgents:
-		return m.renderListPanel(tabAgentsLabel, m.filteredAgentRefs(), TabAgents, m.renderAgentRow)
+		return m.renderListPanel(tabAgentsLabel, m.filteredAgentRefs(), TabAgents)
 	case TabErrors:
-		return m.renderListPanel(tabErrorsLabel, m.filteredErrorRefs(), TabErrors, m.renderErrorRow)
+		return m.renderListPanel(tabErrorsLabel, m.filteredErrorRefs(), TabErrors)
 	default:
-		return m.renderListPanel(tabSkillsLabel, m.filteredSkillRefs(), TabSkills, m.renderSkillRow)
+		return m.renderListPanel(tabSkillsLabel, m.filteredSkillRefs(), TabSkills)
 	}
 }
 
 // renderListPanel draws the bordered panel: a title line with scroll
-// metadata, then the visible window of rows.
-func (m Model) renderListPanel(title string, refs []ref, tab Tab, rowAt func(ref, bool) string) string {
+// metadata, then the visible window rendered as a real table (column
+// headers + truncation + selection highlight from bubbles/table).
+func (m Model) renderListPanel(title string, refs []ref, tab Tab) string {
 	innerW := m.innerWidth()
 	total := len(refs)
 	visible := m.visibleItems()
@@ -333,9 +358,21 @@ func (m Model) renderListPanel(title string, refs []ref, tab Tab, rowAt func(ref
 			rows = append(rows, m.centeredInWidth(styles.EmptyHint.Render(hint), innerW))
 		}
 	} else {
-		for pos := start; pos < end; pos++ {
-			rows = append(rows, rowAt(refs[pos], pos == m.sel[tab]))
-		}
+		// The table stays blurred: our sel[]/scroll[] remain the single
+		// source of truth (toggles, detail, clicks) and the table only
+		// renders the visible window — so its keymap can never fight
+		// the app's (space toggles, it never pages down).
+		tbl := table.New(
+			table.WithColumns(m.tableCols(tab, innerW)),
+			table.WithFocused(false),
+		)
+		tbl.SetStyles(tableStyles())
+		tbl.SetWidth(innerW)
+		// -1 for the title line: table height includes its header row.
+		tbl.SetHeight(m.panelRows() - 1)
+		tbl.SetRows(m.tableRows(tab, refs, start, end))
+		tbl.SetCursor(m.sel[tab] - start)
+		rows = append(rows, strings.Split(tbl.View(), "\n")...)
 	}
 
 	for len(rows) < m.panelRows() {
@@ -420,220 +457,6 @@ func (m Model) emptyStateText(tab Tab) (string, string) {
 	}
 }
 
-// buildRow assembles a full-width row: left zone (pre-styled), gap,
-// right zone (plain detail, truncated to fit). Selected rows render as
-// one uniformly-highlighted line across the full width.
-func buildRow(styledLeft, plainLeft, right string, rightStyle lipgloss.Style, innerW int, selected bool) string {
-	lw := utf8.RuneCountInString(plainLeft)
-	rw := utf8.RuneCountInString(right)
-	avail := innerW - lw - 2
-	if avail < 0 {
-		plainLeft = truncatePlain(plainLeft, innerW)
-		styledLeft = styles.RowName.Render(plainLeft)
-		lw = utf8.RuneCountInString(plainLeft)
-		right = ""
-		rw = 0
-		avail = 0
-	} else if rw > avail {
-		right = truncatePlain(right, avail)
-		rw = utf8.RuneCountInString(right)
-	}
-	gap := innerW - lw - rw
-	if selected {
-		return styles.SelRow.Render(plainLeft + strings.Repeat(" ", gap) + right)
-	}
-	return styledLeft + strings.Repeat(" ", gap) + rightStyle.Render(right)
-}
-
-func nameColumn(names []string, minW, maxW int) int {
-	w := minW
-	for _, n := range names {
-		if l := utf8.RuneCountInString(n); l > w {
-			w = l
-		}
-	}
-	if w > maxW {
-		w = maxW
-	}
-	return w
-}
-
-func (m Model) renderToolRow(r ref, selected bool) string {
-	tool := m.sc.Tools()[r.idx]
-
-	dot, dotPlain := styles.DotOn.Render("●"), "●"
-	nameStyle := styles.RowName
-	if !tool.Installed {
-		dot, dotPlain = styles.DotOff.Render("·"), "·"
-		nameStyle = styles.RowNameDim
-	}
-
-	name := padOrTruncate(tool.DisplayName, m.toolNameCol())
-	plainLeft := dotPlain + " " + name
-	styledLeft := dot + " " + nameStyle.Render(name)
-
-	if tool.HasConfigDrift {
-		styledLeft += "  " + styles.BadgeDrift.Render("⚠ drift")
-		plainLeft += "  ⚠ drift"
-	}
-	if errCount := m.toolErrCount(tool.Name); errCount > 0 {
-		badge := fmt.Sprintf("✘ %d", errCount)
-		styledLeft += "  " + styles.BadgeError.Render(badge)
-		plainLeft += "  " + badge
-	}
-
-	rightStyle := styles.RowDetail
-	right := fmt.Sprintf("%d/%d mcp · %d skills · %s",
-		tool.EnabledMCPCount, len(tool.MCPServers), len(tool.Skills), tool.ConfigPath)
-	if m.compact() {
-		// Narrow terminals: counts only — the config path is one `i` away.
-		right = fmt.Sprintf("%d/%d mcp · %d skills",
-			tool.EnabledMCPCount, len(tool.MCPServers), len(tool.Skills))
-	}
-	if !tool.Installed {
-		right = "not installed"
-		rightStyle = styles.RowDim
-	}
-
-	return buildRow(styledLeft, plainLeft, right, rightStyle, m.innerWidth(), selected)
-}
-
-func (m Model) renderMCPRow(r ref, selected bool) string {
-	server := m.sc.MCPServers()[r.idx]
-
-	dot := styles.DotOff.Render("○")
-	dotPlain := "○"
-	if server.Enabled {
-		dot = styles.DotOn.Render("●")
-		dotPlain = "●"
-	}
-
-	name := padOrTruncate(server.Name, m.mcpNameCol())
-	plainLeft := dotPlain + " " + name
-	styledLeft := dot + " " + styles.RowName.Render(name)
-
-	if server.Drift {
-		styledLeft += "  " + styles.BadgeDrift.Render("⚠ drift")
-		plainLeft += "  ⚠ drift"
-	}
-	if server.Health == "ok" {
-		styledLeft += "  " + styles.StatusOk.Render("✓ live")
-		plainLeft += "  ✓ live"
-	} else if server.Health == "fail" {
-		styledLeft += "  " + styles.BadgeError.Render("✘ fail")
-		plainLeft += "  ✘ fail"
-	}
-
-	detail := server.URL
-	if server.Command != "" {
-		detail = strings.Join(append([]string{server.Command}, server.Args...), " ")
-	}
-	right := server.Tool
-	if server.Scope == "project" {
-		right += " · project"
-	}
-	if detail != "" && !m.compact() {
-		// Narrow terminals: tool attribution only — command/URL live
-		// in the inspect overlay (i).
-		right += " · " + detail
-	}
-
-	return buildRow(styledLeft, plainLeft, right, styles.RowDetail, m.innerWidth(), selected)
-}
-
-func (m Model) renderSkillRow(r ref, selected bool) string {
-	skill := m.sc.Skills()[r.idx]
-
-	dot := styles.DotOff.Render("○")
-	dotPlain := "○"
-	if skill.Enabled {
-		dot = styles.DotOn.Render("●")
-		dotPlain = "●"
-	}
-
-	name := padOrTruncate(skill.Name, m.skillNameCol())
-	plainLeft := dotPlain + " " + name
-	styledLeft := dot + " " + styles.RowName.Render(name)
-
-	right := skill.Tool
-	if skill.Description != "" && !m.compact() {
-		// Narrow terminals: owning tool only — description is one `i` away.
-		right += " · " + skill.Description
-	} else if !m.compact() {
-		right += " · no description"
-	}
-
-	return buildRow(styledLeft, plainLeft, right, styles.RowDetail, m.innerWidth(), selected)
-}
-
-func (m Model) renderAgentRow(r ref, selected bool) string {
-	agent := m.sc.Agents()[r.idx]
-
-	dot := styles.DotOff.Render("○")
-	dotPlain := "○"
-	if agent.Enabled {
-		dot = styles.DotOn.Render("●")
-		dotPlain = "●"
-	}
-
-	name := padOrTruncate(agent.Name, m.agentNameCol())
-	plainLeft := dotPlain + " " + name
-	styledLeft := dot + " " + styles.RowName.Render(name)
-
-	right := agent.Tool
-	if agent.Description != "" && !m.compact() {
-		right += " · " + agent.Description
-	} else if !m.compact() {
-		right += " · no description"
-	}
-
-	return buildRow(styledLeft, plainLeft, right, styles.RowDetail, m.innerWidth(), selected)
-}
-
-func (m Model) toolNameCol() int {
-	var names []string
-	for _, r := range m.filteredToolRefs() {
-		names = append(names, m.sc.Tools()[r.idx].DisplayName)
-	}
-	return nameColumn(names, 12, 22)
-}
-
-func (m Model) mcpNameCol() int {
-	var names []string
-	for _, r := range m.filteredMCPRefs() {
-		names = append(names, m.sc.MCPServers()[r.idx].Name)
-	}
-	return nameColumn(names, 12, 28)
-}
-
-func (m Model) skillNameCol() int {
-	var names []string
-	for _, r := range m.filteredSkillRefs() {
-		names = append(names, m.sc.Skills()[r.idx].Name)
-	}
-	return nameColumn(names, 12, 28)
-}
-
-func (m Model) agentNameCol() int {
-	var names []string
-	for _, r := range m.filteredAgentRefs() {
-		names = append(names, m.sc.Agents()[r.idx].Name)
-	}
-	return nameColumn(names, 12, 28)
-}
-
-func (m Model) renderErrorRow(r ref, selected bool) string {
-	se := m.sc.Errors()[r.idx]
-	plainLeft := "✘ " + padOrTruncate(se.Tool, 12)
-	styledLeft := styles.BadgeError.Render(plainLeft)
-	errStr := se.Err.Error()
-	if errStr == "" {
-		errStr = "unknown error"
-	}
-	right := se.Path + " · " + errStr
-	return buildRow(styledLeft, plainLeft, right, styles.RowDetail, m.innerWidth(), selected)
-}
-
 func (m Model) toolErrCount(toolName string) int {
 	n := 0
 	for _, e := range m.sc.Errors() {
@@ -654,17 +477,17 @@ func (m Model) renderStatusLine() string {
 		msg := truncatePlain(m.statusMsg, m.width-4)
 		return prefix + styles.StatusOk.Render("✔ "+msg)
 	case m.refreshing || m.loading:
-		msg := truncatePlain(m.spinFrame()+" Rescanning configs…", m.width-4)
+		msg := truncatePlain(m.spin.View()+" Rescanning configs…", m.width-4)
 		return prefix + styles.StatusHint.Render(msg)
 	case m.healthPending:
 		target := m.healthTarget
 		if target == "" {
 			target = "server"
 		}
-		msg := truncatePlain(m.spinFrame()+" Checking "+target+"…", m.width-4)
+		msg := truncatePlain(m.spin.View()+" Checking "+target+"…", m.width-4)
 		return prefix + styles.StatusHint.Render(msg)
 	case m.marketLoading:
-		msg := truncatePlain(m.spinFrame()+" Searching skills.sh…", m.width-4)
+		msg := truncatePlain(m.spin.View()+" Searching skills.sh…", m.width-4)
 		return prefix + styles.StatusHint.Render(msg)
 	}
 	if desc, ok := m.sc.HistoryTopDesc(); ok {
@@ -740,41 +563,33 @@ func (m Model) statusContext() (left, right string) {
 }
 
 func (m Model) renderFooter() string {
+	// The help bubble owns truncation: it drops trailing hints with an
+	// ellipsis instead of our old manual width accounting. The key
+	// registry stays the single source of truth — bindings are built
+	// from keyHintsFor, never matched (the app handles all keys).
 	raw := keyHintsFor(m.activeTab, m.width)
-	hints := make([]struct{ key, label string }, 0, len(raw))
+	bindings := make([]key.Binding, 0, len(raw))
 	for _, kd := range raw {
-		hints = append(hints, struct{ key, label string }{kd.Keys, kd.Desc})
+		bindings = append(bindings, key.NewBinding(
+			key.WithKeys(kd.Keys),
+			key.WithHelp(kd.Keys, kd.Desc),
+		))
 	}
-	var b strings.Builder
-	b.WriteString(" ")
-	used := 1
-	for i, h := range hints {
-		plain := h.key + " " + h.label
-		sep := 0
-		if i > 0 {
-			sep = 3 // " · "
-		}
-		if used+sep+len([]rune(plain)) > m.width {
-			break
-		}
-		if i > 0 {
-			b.WriteString(styles.FooterLabel.Render(" · "))
-		}
-		b.WriteString(styles.FooterKey.Render(h.key))
-		b.WriteString(styles.FooterLabel.Render(" " + h.label))
-		used += sep + len([]rune(plain))
-	}
-	return b.String()
+	hm := m.helpM
+	hm.SetWidth(m.width - 1)
+	return " " + hm.ShortHelpView(bindings)
 }
 
 func (m Model) loadingView() string {
 	return lipgloss.JoinVertical(lipgloss.Center,
-		styles.AppTitle.Render(m.spinFrame()+" Scanning tools…"),
+		styles.AppTitle.Render(m.spin.View()+" Scanning tools…"),
 		styles.EmptyHint.Render("reading configs across your AI coding tools"),
 	)
 }
 
-func (m Model) helpView() string {
+// helpText builds the raw help content from the key registry (no
+// dialog chrome): the viewport + helpView add scrolling and frame.
+func (m Model) helpText() string {
 	// single-source: group registry by Section, preserve order
 	sectionOrder := []string{"Navigation", "Actions", "Search", "Safety", "Other"}
 	grouped := map[string][][2]string{}
@@ -816,14 +631,49 @@ func (m Model) helpView() string {
 		mid := len(sectionsText) / 2
 		left := strings.Join(sectionsText[:mid], "\n\n")
 		right := strings.Join(sectionsText[mid:], "\n\n")
-		cols := lipgloss.JoinHorizontal(lipgloss.Top, left, "    ", right)
-		return styles.DialogBox.Render(
-			styles.DialogTitle.Render("toolkitbox — help") + "\n\n" + cols,
-		)
+		return lipgloss.JoinHorizontal(lipgloss.Top, left, "    ", right)
 	}
 
+	return strings.Join(sectionsText, "\n\n")
+}
+
+// helpContentWidth caps the help viewport: content is ~70 cols wide.
+func (m Model) helpContentWidth() int {
+	w := m.width - 8
+	if w < 40 {
+		w = 40
+	}
+	if w > 100 {
+		w = 100
+	}
+	return w
+}
+
+// openHelp loads the help text into the scrollable viewport.
+func (m *Model) openHelp() {
+	m.helpVP.SetContent(m.helpText())
+	m.helpVP.GotoTop()
+	m.showHelp = true
+}
+
+func (m Model) helpView() string {
+	vp := m.helpVP
+	if vp.GetContent() == "" {
+		// Headless renders (tests) flip showHelp directly.
+		cp := m
+		cp.openHelp()
+		vp = cp.helpVP
+	}
+	maxLines := m.height - 10
+	if maxLines < 5 {
+		maxLines = 5
+	}
+	vp.SetWidth(m.helpContentWidth())
+	vp.SetHeight(maxLines)
+	hint := styles.EmptyHint.Render("? / esc closes · wheel scrolls")
+	lines := append(strings.Split(vp.View(), "\n"), "", hint)
 	return styles.DialogBox.Render(
-		styles.DialogTitle.Render("toolkitbox — help") + "\n\n" + strings.Join(sectionsText, "\n\n"),
+		styles.DialogTitle.Render("toolkitbox — help") + "\n\n" + strings.Join(lines, "\n"),
 	)
 }
 
@@ -832,7 +682,7 @@ func (m Model) marketView() string {
 	var body string
 	switch {
 	case m.marketLoading:
-		body = styles.DialogContent.Render(m.spinFrame() + " Searching for \"" + m.searchQuery + "\"…")
+		body = styles.DialogContent.Render(m.spin.View() + " Searching for \"" + m.searchQuery + "\"…")
 	case m.marketErr != "":
 		body = styles.StatusErr.Render("✘ " + truncatePlain(m.marketErr, 60))
 	default:
@@ -840,8 +690,19 @@ func (m Model) marketView() string {
 			body = styles.DialogContent.Render("No results for \"" + m.marketQuery + "\"")
 		} else {
 			rows := make([]string, 0, len(m.marketItems))
+			// Each item takes up to 2 lines: cap to the terminal
+			// height so the overlay never overflows the screen.
+			maxItems := (m.height - 10) / 2
+			if maxItems < 1 {
+				maxItems = 1
+			}
+			if maxItems > 10 {
+				maxItems = 10
+			}
 			for i, it := range m.marketItems {
-				if i >= 10 {
+				if i >= maxItems {
+					rows = append(rows, styles.PanelMeta.Render(
+						fmt.Sprintf("… +%d more (widen terminal)", len(m.marketItems)-maxItems)))
 					break
 				}
 				name := padOrTruncate(it.Name, 28)
@@ -862,20 +723,14 @@ func (m Model) marketView() string {
 }
 
 func (m Model) confirmView() string {
-	buttons := lipgloss.JoinHorizontal(lipgloss.Center,
-		styles.ButtonActive.Render(" y "),
-		" ",
-		styles.ButtonNormal.Render(" n "),
-	)
-	parts := []string{
-		styles.DialogTitle.Render("Confirm"),
-		"",
-		styles.DialogContent.Render(m.pending.label),
+	// The dialog is a huh form (y yes · n no · esc cancel) with the
+	// app's dialog chrome. Built lazily so headless renders that flip
+	// showConfirm directly still show the pending label.
+	form := m.confirmForm
+	if form == nil {
+		cp := m
+		cp.openConfirm()
+		form = cp.confirmForm
 	}
-	if m.pending.kind == confirmUndo {
-		parts = append(parts, "",
-			styles.StatusHint.Render("restores the most recent backup from ~/.toolkitbox/backups/"))
-	}
-	parts = append(parts, "", buttons)
-	return styles.DialogBox.Render(lipgloss.JoinVertical(lipgloss.Center, parts...))
+	return styles.DialogBox.Render(form.View())
 }

@@ -4,10 +4,21 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/toolkitbox/toolkitbox/internal/config"
 	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
 )
+
+// titleLine renders a detail header ("name  (tool)") truncated to w
+// runes so panels never word-wrap it onto a second line.
+func titleLine(name, tool string, w int) string {
+	suffix := "  (" + tool + ")"
+	if n := utf8.RuneCountInString(name) + utf8.RuneCountInString(suffix); n > w {
+		name = truncatePlain(name, w-utf8.RuneCountInString(suffix))
+	}
+	return styles.DialogTitle.Render(name + "  " + styles.PanelMeta.Render("("+tool+")"))
+}
 
 // wrapText word-wraps s to lines of at most w runes. Long words are
 // hard-split. Empty input yields one empty line.
@@ -63,16 +74,81 @@ func kv(key, val string, w int) []string {
 	if firstW < 8 {
 		return []string{styles.FooterKey.Render(key)}
 	}
-	wrapped := wrapText(val, w)
+	// The first line shares its width with the prefix; continuation
+	// lines get the full width minus the indent. (v2 panels
+	// word-wrap overflow, so every emitted line must fit.)
+	wrapped := wrapKV(val, firstW, w-len([]rune(prefix)))
+	indent := strings.Repeat(" ", len([]rune(prefix)))
 	out := make([]string, 0, len(wrapped))
 	for i, line := range wrapped {
 		if i == 0 {
 			out = append(out, styles.FooterKey.Render(prefix)+styles.DialogContent.Render(line))
 		} else {
-			out = append(out, strings.Repeat(" ", len([]rune(prefix)))+styles.DialogContent.Render(line))
+			out = append(out, indent+styles.DialogContent.Render(line))
 		}
 	}
 	return out
+}
+
+// wrapKV word-wraps s so the first line fits firstW runes and
+// continuation lines fit restW. Long words hard-split. Unlike
+// re-wrapping already-split text, it never injects spaces into
+// unsplittable tokens like file paths.
+func wrapKV(s string, firstW, restW int) []string {
+	if firstW <= 0 {
+		firstW = 1
+	}
+	if restW <= 0 {
+		restW = 1
+	}
+	var lines []string
+	for _, para := range strings.Split(s, "\n") {
+		if strings.TrimSpace(para) == "" {
+			lines = append(lines, "")
+			continue
+		}
+		var cur []string
+		curLen, limit := 0, firstW
+		flush := func() {
+			if curLen > 0 {
+				lines = append(lines, strings.Join(cur, " "))
+				cur, curLen = nil, 0
+			}
+			limit = restW
+		}
+		for _, word := range strings.Fields(para) {
+			for len([]rune(word)) > limit && curLen == 0 {
+				r := []rune(word)
+				lines = append(lines, string(r[:limit]))
+				word = string(r[limit:])
+				limit = restW
+			}
+			wl := len([]rune(word))
+			switch {
+			case curLen == 0 && wl <= limit:
+				cur, curLen = []string{word}, wl
+			case curLen == 0:
+				lines = append(lines, word)
+				limit = restW
+			case curLen+1+wl <= limit:
+				cur = append(cur, word)
+				curLen += 1 + wl
+			default:
+				flush()
+				for len([]rune(word)) > limit {
+					r := []rune(word)
+					lines = append(lines, string(r[:limit]))
+					word = string(r[limit:])
+				}
+				cur, curLen = []string{word}, len([]rune(word))
+			}
+		}
+		flush()
+	}
+	if len(lines) == 0 {
+		return []string{""}
+	}
+	return lines
 }
 
 func onOff(b bool) string {
@@ -139,7 +215,7 @@ func detailTool(m Model, idx, w int) []string {
 			proj++
 		}
 	}
-	lines := []string{styles.DialogTitle.Render(t.DisplayName)}
+	lines := []string{titleLine(t.DisplayName, t.Name, w)}
 	lines = append(lines, kv("Status", status, w)...)
 	format := ""
 	if def := config.FindToolByName(t.Name); def != nil {
@@ -178,7 +254,7 @@ func detailMCP(m Model, idx, w int) []string {
 	case "fail":
 		status += " · ✘ unhealthy"
 	}
-	lines := []string{styles.DialogTitle.Render(s.Name + "  " + styles.PanelMeta.Render("("+s.Tool+")"))}
+	lines := []string{titleLine(s.Name, s.Tool, w)}
 	lines = append(lines, kv("Status", status, w)...)
 	lines = append(lines, kv("Scope", s.Scope+" · "+s.SourcePath, w)...)
 	if s.Command != "" {
@@ -232,7 +308,7 @@ func detailSkill(m Model, idx, w int) []string {
 	if s.Enabled {
 		status = "on"
 	}
-	lines := []string{styles.DialogTitle.Render(s.Name + "  " + styles.PanelMeta.Render("("+s.Tool+")"))}
+	lines := []string{titleLine(s.Name, s.Tool, w)}
 	lines = append(lines, kv("Status", status, w)...)
 	lines = append(lines, kv("Path", s.Path, w)...)
 	if s.Description != "" {
@@ -250,7 +326,7 @@ func detailAgent(m Model, idx, w int) []string {
 	if a.Enabled {
 		status = "on"
 	}
-	lines := []string{styles.DialogTitle.Render(a.Name + "  " + styles.PanelMeta.Render("("+a.Tool+")"))}
+	lines := []string{titleLine(a.Name, a.Tool, w)}
 	lines = append(lines, kv("Status", status, w)...)
 	lines = append(lines, kv("File", a.Path, w)...)
 	if a.Description != "" {
@@ -268,16 +344,16 @@ func detailError(m Model, idx, w int) []string {
 	if errStr == "" {
 		errStr = "unknown error"
 	}
-	lines := []string{styles.DialogTitle.Render("Error  " + styles.PanelMeta.Render("("+se.Tool+")"))}
+	lines := []string{titleLine("Error", se.Tool, w)}
 	lines = append(lines, kv("Path", se.Path, w)...)
 	lines = append(lines, kv("Error", errStr, w)...)
 	lines = append(lines, kv("Fix", "e opens this path in $EDITOR, then r rescans", w)...)
 	return lines
 }
 
-// detailView renders the inspect overlay: full details of the selected
-// row, centered, capped to the terminal height with an overflow note.
-func (m Model) detailView() string {
+// inspectWidth is the overlay content width, shared by openInspect
+// (content build) and detailView (render) so wrap points agree.
+func (m Model) inspectWidth() int {
 	w := m.width - 10
 	if w < 40 {
 		w = 40
@@ -285,19 +361,37 @@ func (m Model) detailView() string {
 	if w > 100 {
 		w = 100
 	}
-	lines := m.detailLines(w - 4)
+	return w
+}
+
+// openInspect loads the selected row's full details into the scrollable
+// viewport and rewinds to the top.
+func (m *Model) openInspect() {
+	m.inspectVP.SetContent(strings.Join(m.detailLines(m.inspectWidth()-4), "\n"))
+	m.inspectVP.GotoTop()
+}
+
+// detailView renders the inspect overlay: full details of the selected
+// row in a scrollable viewport (mouse wheel), centered, capped to the
+// terminal height.
+func (m Model) detailView() string {
+	w := m.inspectWidth()
 	maxLines := m.height - 8
 	if maxLines < 5 {
 		maxLines = 5
 	}
-	overflow := 0
-	if len(lines) > maxLines {
-		overflow = len(lines) - maxLines
-		lines = lines[:maxLines]
+	vp := m.inspectVP
+	if vp.GetContent() == "" {
+		// Content loads in openInspect on the `i` key; headless
+		// renders (tests) flip showDetail directly, so build it
+		// lazily here instead of showing a blank overlay.
+		cp := m
+		cp.openInspect()
+		vp = cp.inspectVP
 	}
-	if overflow > 0 {
-		lines = append(lines, styles.PanelMeta.Render(fmt.Sprintf("… +%d more lines (widen terminal)", overflow)))
-	}
-	lines = append(lines, "", styles.EmptyHint.Render("i / esc closes · space toggles · H health-checks (MCPs)"))
+	vp.SetWidth(w - 4)
+	vp.SetHeight(maxLines)
+	hint := "i / esc closes · wheel scrolls · space toggles · H health-checks (MCPs)"
+	lines := append(strings.Split(vp.View(), "\n"), "", styles.EmptyHint.Render(hint))
 	return styles.DialogBox.Render(strings.Join(lines, "\n"))
 }

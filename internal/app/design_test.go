@@ -3,6 +3,8 @@ package app
 import (
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 func TestWrapText(t *testing.T) {
@@ -51,14 +53,16 @@ func TestKeyHintsWidthAware(t *testing.T) {
 	}
 }
 
-func TestCompactBreakpoint(t *testing.T) {
-	m := Model{width: 99}
-	if !m.compact() {
-		t.Error("width 99 should be compact")
+func TestNarrowDropsDetailColumn(t *testing.T) {
+	m := Model{}
+	if cols := m.tableCols(TabMCPs, 99); len(cols) != 3 {
+		t.Errorf("width 99 should drop the detail column, got %d cols", len(cols))
 	}
-	m.width = 100
-	if m.compact() {
-		t.Error("width 100 should not be compact")
+	if cols := m.tableCols(TabMCPs, 140); len(cols) != 4 {
+		t.Errorf("width 140 should keep the detail column, got %d cols", len(cols))
+	}
+	if cols := m.tableCols(TabAgents, 99); len(cols) != 3 {
+		t.Errorf("width 99 agents should drop description, got %d cols", len(cols))
 	}
 }
 
@@ -68,7 +72,7 @@ func TestDetailViewRendersAllTabs(t *testing.T) {
 	for _, tab := range []Tab{TabTools, TabMCPs, TabSkills, TabErrors} {
 		m.activeTab = tab
 		m.showDetail = true
-		out := m.View()
+		out := m.View().Content
 		if !strings.Contains(out, "closes") {
 			t.Errorf("tab %d detail missing close hint", tab)
 		}
@@ -112,8 +116,13 @@ func TestSpinnerStopsWhenIdle(t *testing.T) {
 	if !m.workPending() {
 		t.Error("health probe should count as pending")
 	}
-	if f := m.spinFrame(); f == "" {
+	if f := m.spin.View(); f == "" {
 		t.Error("spin frame must not be empty")
+	}
+	// The search field owns its editing: value round-trips through it.
+	m.searchInput.SetValue("cal")
+	if m.searchInput.Value() != "cal" {
+		t.Error("search field should hold its value")
 	}
 }
 
@@ -154,7 +163,7 @@ func TestAgentsTab(t *testing.T) {
 		t.Fatalf("expected 2 agents, got %d", got)
 	}
 	m.activeTab = TabAgents
-	if out := m.View(); !strings.Contains(out, "plan") {
+	if out := m.View().Content; !strings.Contains(out, "plan") {
 		t.Errorf("agents tab should list plan:\n%s", out)
 	}
 	if got := m.tabStateMeta(TabAgents, m.filteredAgentRefs()); got != "1 on · 1 off" {
@@ -181,15 +190,138 @@ func TestSidePane(t *testing.T) {
 	m.loading = false
 	m.width, m.height = 140, 40
 	m.activeTab = TabMCPs
-	if out := m.View(); !strings.Contains(out, "Details") {
+	if out := m.View().Content; !strings.Contains(out, "Details") {
 		t.Error("wide+tall terminal should show the live detail pane")
 	}
 	m.width, m.height = 100, 40
-	if out := m.View(); strings.Contains(out, "Details") {
+	if out := m.View().Content; strings.Contains(out, "Details") {
 		t.Error("narrow terminal must not show the side pane")
 	}
 	m.width, m.height = 140, 20
-	if out := m.View(); strings.Contains(out, "Details") {
+	if out := m.View().Content; strings.Contains(out, "Details") {
 		t.Error("short terminal must not show the side pane")
 	}
+}
+
+func keyMsg(s string) tea.KeyPressMsg {
+	// Special keys carry a Code with empty Text (like the real
+	// terminal input); printable runes carry both.
+	switch s {
+	case "esc", "escape":
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "space":
+		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
+	}
+	if len([]rune(s)) == 1 {
+		return tea.KeyPressMsg{Code: []rune(s)[0], Text: s}
+	}
+	return tea.KeyPressMsg{Text: s}
+}
+
+func TestHuhConfirmAcceptAndAbort(t *testing.T) {
+	m := newScannedModel(t, nil)
+	m.width, m.height = 120, 40
+	m.activeTab = TabMCPs
+	m.setSelection(0)
+	m.buildPending()
+	if m.pending.kind == confirmNone {
+		t.Fatal("expected a pending MCP action")
+	}
+	m.openConfirm()
+	if out := m.confirmView(); !strings.Contains(out, m.pending.label) {
+		t.Errorf("confirm dialog should show the pending label:\n%s", out)
+	}
+	// Abort path: esc dismisses without acting.
+	um, _ := m.Update(keyMsg("esc"))
+	m = um.(Model)
+	if m.showConfirm || m.pending.kind != confirmNone {
+		t.Error("esc should dismiss the dialog without acting")
+	}
+	// Accept path: y arms the confirm; huh needs two pumps after
+	// that (nextFieldMsg, then nextGroupMsg) to complete a
+	// single-field form, which runs the toggle and closes.
+	// tea.Batch results arrive unpacked, so unpack BatchMsg here
+	// the way the runtime would.
+	m.buildPending()
+	m.openConfirm()
+	msgs := []tea.Msg{keyMsg("y")}
+	for i := 0; i < 8 && m.showConfirm && len(msgs) > 0; i++ {
+		var cmd tea.Cmd
+		var um tea.Model
+		um, cmd = m.Update(msgs[0])
+		m = um.(Model)
+		msgs = msgs[1:]
+		if cmd == nil {
+			break
+		}
+		if out := cmd(); out != nil {
+			if batch, ok := out.(tea.BatchMsg); ok {
+				for _, b := range batch {
+					msgs = append(msgs, b)
+				}
+			} else {
+				msgs = append(msgs, out)
+			}
+		}
+	}
+	if m.showConfirm || m.pending.kind != confirmNone {
+		t.Error("y should accept and close the dialog")
+	}
+}
+
+func TestKVWrapFitsAndPreservesPaths(t *testing.T) {
+	path := "/home/omen/.config/opencode/opencode.jsonc"
+	val := "global · " + path
+	lines := kv("Scope", val, 44)
+	for _, ln := range lines {
+		// strip ANSI for width check
+		plain := ansiStrip(ln)
+		if len([]rune(plain)) > 44 {
+			t.Errorf("kv line exceeds width: %q", plain)
+		}
+	}
+	// Rejoining (newline + indent removed) must reproduce the input
+	// exactly: wrapping may split long tokens across lines but must
+	// never inject spaces into them.
+	// Rejoining with all whitespace removed must reproduce the
+	// input exactly: wrapping may turn separator spaces into line
+	// breaks and hard-split long tokens, but must never add or
+	// remove non-space characters.
+	nospace := func(s string) string {
+		return strings.Join(strings.Fields(s), "")
+	}
+	var b strings.Builder
+	for i, ln := range lines {
+		plain := ansiStrip(ln)
+		if i == 0 {
+			plain = strings.TrimPrefix(plain, "Scope: ")
+		} else {
+			plain = strings.TrimPrefix(plain, "       ")
+		}
+		b.WriteString(plain)
+	}
+	if nospace(b.String()) != nospace(val) {
+		t.Errorf("kv corrupted value:\nq=%q\ngot=%q", val, b.String())
+	}
+}
+
+func ansiStrip(s string) string {
+	var b strings.Builder
+	inEsc := false
+	for _, r := range s {
+		if inEsc {
+			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+				inEsc = false
+			}
+			continue
+		}
+		if r == 0x1b {
+			inEsc = true
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
