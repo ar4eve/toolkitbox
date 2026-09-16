@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/toolkitbox/toolkitbox/internal/config"
 	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
 )
 
@@ -353,4 +354,35 @@ func TestLiveThemeFollow(t *testing.T) {
 		t.Error("black background should select the dark palette")
 	}
 	styles.SetDark(true)
+}
+
+func TestDriftDiffSection(t *testing.T) {
+	m := newScannedModel(t, func(home string) {
+		claude := config.FindToolByName("claude")
+		writeFile(t, claude.GetMCPServersPath(home),
+			`{"mcpServers": {"fs": {"command": "npx"}, "gh": {"command": "node"}}}`)
+		cursor := config.FindToolByName("cursor")
+		writeFile(t, cursor.GetMCPServersPath(home),
+			`{"mcpServers": {"gh": {"command": "bunx", "env": {"K": "V"}}}}`)
+	})
+	m.width, m.height = 150, 45
+	m.activeTab = TabMCPs
+	found := false
+	for i, r := range m.filteredMCPRefs() {
+		if m.sc.MCPServers()[r.idx].Name == "gh" {
+			m.setSelection(i)
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("expected gh server in list")
+	}
+	m.showDetail = true
+	out := m.detailView()
+	for _, want := range []string{"Definitions by tool", "node", "bunx", "1 env"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("drift diff should show %q:\n%s", want, out)
+		}
+	}
 }
