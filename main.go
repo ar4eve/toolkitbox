@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
 	"github.com/toolkitbox/toolkitbox/internal/app"
 	"github.com/toolkitbox/toolkitbox/internal/config"
@@ -125,7 +125,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, "toolkitbox: no TTY detected — dumping JSON (use --json | jq, or run in a real terminal)")
 		os.Exit(dumpJSON())
 	}
-	program := tea.NewProgram(app.New(), tea.WithAltScreen(), tea.WithMouseCellMotion())
+	// v2: alt-screen + mouse are declarative View fields (set in
+	// Model.View), not program options. TTY input is automatic.
+	program := tea.NewProgram(app.New())
 	if _, err := program.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)

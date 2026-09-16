@@ -3,7 +3,8 @@ package styles
 import (
 	"os"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
+	"charm.land/lipgloss/v2/compat"
 )
 
 // Palette: deep slate base, teal accent, semantic status colors.
@@ -98,25 +99,28 @@ func Init() {
 	Good = lipgloss.Color("#4ADE80")
 	Warn = lipgloss.Color("#FBBF24")
 	Bad = lipgloss.Color("#F87171")
-	// NO_COLOR / TERM=dumb: disable palette, render monochrome (WCAG + piped)
+	// NO_COLOR / TERM=dumb: disable palette, render monochrome (WCAG + piped).
+	// v2 expresses "no color" as lipgloss.NoColor, not an empty string.
 	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
-		BgBase = lipgloss.Color("")
-		BgSurface = lipgloss.Color("")
-		BgOverlay = lipgloss.Color("")
-		Border = lipgloss.Color("")
-		BorderFocus = lipgloss.Color("")
-		Accent = lipgloss.Color("")
-		Text = lipgloss.Color("")
-		TextSubtle = lipgloss.Color("")
-		TextMuted = lipgloss.Color("")
-		Good = lipgloss.Color("")
-		Warn = lipgloss.Color("")
-		Bad = lipgloss.Color("")
+		BgBase = lipgloss.NoColor{}
+		BgSurface = lipgloss.NoColor{}
+		BgOverlay = lipgloss.NoColor{}
+		Border = lipgloss.NoColor{}
+		BorderFocus = lipgloss.NoColor{}
+		Accent = lipgloss.NoColor{}
+		Text = lipgloss.NoColor{}
+		TextSubtle = lipgloss.NoColor{}
+		TextMuted = lipgloss.NoColor{}
+		Good = lipgloss.NoColor{}
+		Warn = lipgloss.NoColor{}
+		Bad = lipgloss.NoColor{}
 	}
 	// Light-background adapt: HasDarkBackground false → swap to light tokens.
 	// Guarded to real terminals: in CI/pipes the query is meaningless and
 	// would flip the palette unexpectedly (e.g. under go test).
-	if os.Getenv("NO_COLOR") == "" && stdoutIsTTY() && !lipgloss.HasDarkBackground() {
+	// v2 moved detection behind an explicit writer; compat preserves the
+	// v1 stdin/stdout behavior.
+	if os.Getenv("NO_COLOR") == "" && stdoutIsTTY() && !compat.HasDarkBackground {
 		BgBase = lipgloss.Color("#F8FAFC")
 		BgSurface = lipgloss.Color("#FFFFFF")
 		BgOverlay = lipgloss.Color("#E2E8F0")

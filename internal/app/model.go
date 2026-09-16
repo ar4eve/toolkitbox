@@ -9,7 +9,12 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/bubbles/v2/viewport"
+	"charm.land/huh/v2"
 	"github.com/toolkitbox/toolkitbox/internal/config"
 	"github.com/toolkitbox/toolkitbox/internal/scanner"
 	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
@@ -60,6 +65,26 @@ type Model struct {
 
 	searchQuery string
 	searching   bool
+	// searchInput is the bubbles text field behind `/` search and the
+	// `B` marketplace query: real cursor movement, unicode, paste and
+	// in-place scrolling instead of the old manual rune append.
+	searchInput textinput.Model
+	// helpM renders the footer from the key registry with graceful
+	// truncation (drops trailing hints + ellipsis on narrow screens).
+	helpM help.Model
+	// inspectVP makes the inspect overlay scrollable: long server
+	// definitions scroll with the mouse wheel instead of being cut
+	// with a "widen terminal" note. Keys still close the overlay —
+	// only wheel messages are forwarded to the viewport.
+	inspectVP viewport.Model
+	// helpVP makes the help overlay scrollable on short terminals
+	// instead of overflowing the screen (same pattern as inspect).
+	helpVP viewport.Model
+	// confirmForm is the huh confirmation dialog for destructive
+	// actions (y yes · n no · esc cancel). confirmYes is heap-bound
+	// because the form outlives individual Model copies.
+	confirmForm *huh.Form
+	confirmYes  *bool
 
 	// Marketplace (skills.sh) transient state. marketMode arms the search
 	// box: enter fires an async query, results land in showMarket overlay.
@@ -76,9 +101,10 @@ type Model struct {
 	showConfirm bool
 	showDetail  bool
 
-	// Spinner frame counter for indeterminate work (rescan, health
-	// probe, marketplace query). Ticks only advance while workPending.
-	spin          int
+	// spin is the bubbles spinner for indeterminate work (rescan,
+	// health probe, marketplace query). Ticks only advance while
+	// workPending, so a quiescent TUI stops waking up to re-render.
+	spin          spinner.Model
 	healthPending bool
 	healthTarget  string
 	pending       pendingAction
@@ -104,15 +130,6 @@ type marketDoneMsg struct {
 	err   error
 }
 type editorDoneMsg struct{ err error }
-type spinTickMsg struct{}
-
-// spinFrames are braille progress glyphs (widely supported, no Nerd Font
-// needed) for indeterminate work: rescan, health probe, marketplace query.
-var spinFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-
-func (m Model) spinFrame() string {
-	return spinFrames[m.spin%len(spinFrames)]
-}
 
 // workPending reports whether background work is in flight. The spinner
 // tick loop only continues while this is true, so a quiescent TUI stops
@@ -122,16 +139,48 @@ func (m Model) workPending() bool {
 }
 
 func spinCmd() tea.Cmd {
-	return tea.Tick(120*time.Millisecond, func(time.Time) tea.Msg { return spinTickMsg{} })
+	return tea.Tick(120*time.Millisecond, func(t time.Time) tea.Msg {
+		return spinner.TickMsg{Time: t}
+	})
 }
 
 func New() Model {
 	styles.Init()
+	spin := spinner.New(
+		spinner.WithSpinner(spinner.Line),
+		spinner.WithStyle(styles.StatusHint),
+	)
+	input := textinput.New()
+	input.Prompt = "/ "
+	input.Placeholder = "filter…"
+	input.SetStyles(textinput.Styles{
+		Focused: textinput.StyleState{
+			Prompt: styles.SearchPrompt,
+			Text:   styles.DialogContent,
+		},
+		Blurred: textinput.StyleState{
+			Prompt: styles.SearchPrompt,
+			Text:   styles.DialogContent,
+		},
+	})
+	hm := help.New()
+	hm.ShortSeparator = " | "
+	hm.Styles = help.Styles{
+		ShortKey:       styles.FooterKey,
+		ShortDesc:      styles.FooterLabel,
+		ShortSeparator: styles.FooterLabel,
+		Ellipsis:       styles.FooterLabel,
+	}
 	m := Model{
-		sc:      scanner.New(),
-		loading: true,
-		width:   80,
-		height:  24,
+		sc:          scanner.New(),
+		loading:     true,
+		width:       80,
+		height:      24,
+		spin:        spin,
+		searchInput: input,
+		helpM:       hm,
+		inspectVP:   viewport.New(),
+		helpVP:      viewport.New(),
 	}
 	return m
 }
@@ -201,12 +250,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case spinTickMsg:
-		m.spin++
+	case spinner.TickMsg:
+		var cmd tea.Cmd
+		m.spin, cmd = m.spin.Update(msg)
 		if m.workPending() {
-			return m, spinCmd()
+			return m, tea.Batch(cmd, spinCmd())
 		}
-		return m, nil
+		return m, cmd
 
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
@@ -214,20 +264,38 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clampScroll()
 		return m, nil
 
-	case tea.MouseMsg:
-		// Ignore mouse while overlays/dialogs own the screen.
-		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.marketLoading || m.showDetail {
+	// v2 splits mouse into per-type messages: wheel scrolls, click
+	// selects. Overlays/dialogs own the screen: clicks are ignored
+	// there, but the wheel scrolls the inspect viewport.
+	case tea.MouseWheelMsg:
+		if m.showDetail {
+			var cmd tea.Cmd
+			m.inspectVP, cmd = m.inspectVP.Update(msg)
+			return m, cmd
+		}
+		if m.showHelp {
+			var cmd tea.Cmd
+			m.helpVP, cmd = m.helpVP.Update(msg)
+			return m, cmd
+		}
+		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.marketLoading {
 			return m, nil
 		}
-		if msg.Button == tea.MouseButtonWheelUp {
+		if msg.Button == tea.MouseWheelUp {
 			m.move(-3)
 			return m, nil
 		}
-		if msg.Button == tea.MouseButtonWheelDown {
+		if msg.Button == tea.MouseWheelDown {
 			m.move(3)
 			return m, nil
 		}
-		if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft {
+		return m, nil
+
+	case tea.MouseClickMsg:
+		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.marketLoading || m.showDetail {
+			return m, nil
+		}
+		if msg.Button == tea.MouseLeft {
 			// With the side detail pane open, clicks landing in the
 			// right pane select nothing.
 			if m.sidePane() && msg.X >= m.width*62/100 {
@@ -244,13 +312,37 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return m.handleKey(msg)
+	}
+	if m.showConfirm && m.confirmForm != nil {
+		// huh completes over several messages (Accept queues
+		// nextField, which queues nextGroup): anything the switch
+		// above didn't handle belongs to the active dialog.
+		_, cmd := m.confirmForm.Update(msg)
+		return m.resolveConfirm(cmd)
 	}
 	return m, nil
 }
 
-func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+// resolveConfirm settles the dialog after a forwarded message:
+// aborted or rejected dismisses, completed + confirmed executes.
+func (m Model) resolveConfirm(cmd tea.Cmd) (tea.Model, tea.Cmd) {
+	switch m.confirmForm.State {
+	case huh.StateAborted:
+		m.cancelPending()
+		return m, nil
+	case huh.StateCompleted:
+		if m.confirmYes != nil && *m.confirmYes {
+			return m.execPending()
+		}
+		m.cancelPending()
+		return m, nil
+	}
+	return m, cmd
+}
+
+func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
 
 	if m.searching {
@@ -258,13 +350,11 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		case "esc", "escape":
 			m.searching = false
 			m.searchQuery = ""
+			m.searchInput.SetValue("")
+			m.searchInput.Blur()
 			m.marketMode = false
 			m.clampSelections()
-		case "backspace":
-			if r := []rune(m.searchQuery); len(r) > 0 {
-				m.searchQuery = string(r[:len(r)-1])
-			}
-			m.clampSelections()
+			return m, nil
 		case "ctrl+c":
 			return m, tea.Quit
 		case "enter":
@@ -273,18 +363,23 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.marketMode = false
 				m.searching = false
 				m.searchQuery = ""
+				m.searchInput.SetValue("")
+				m.searchInput.Blur()
 				m.marketLoading = true
 				m.showMarket = false
 				m.statusMsg = "Searching skills.sh for \"" + q + "\"…"
 				return m, searchMarketplaceCmd(q)
 			}
+			return m, nil
 		default:
-			if msg.Type == tea.KeyRunes {
-				m.searchQuery += string(msg.Runes)
-				m.clampSelections()
-			}
+			// The text field owns all other keys: real cursor
+			// movement, unicode, paste, in-place scrolling.
+			var cmd tea.Cmd
+			m.searchInput, cmd = m.searchInput.Update(msg)
+			m.searchQuery = m.searchInput.Value()
+			m.clampSelections()
+			return m, cmd
 		}
-		return m, nil
 	}
 
 	if m.showDetail {
@@ -308,14 +403,26 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.showConfirm {
-		switch key {
-		case "y", "Y":
-			return m.execPending()
-		case "n", "N", "esc", "escape", " ", "q":
-			m.showConfirm = false
-			m.pending = pendingAction{}
+		// The huh form owns y/n (and ctrl+c quits). huh has no
+		// esc-abort, so esc cancels here to preserve the old
+		// contract — a dialog can never trap the user.
+		if key == "ctrl+c" {
+			return m, tea.Quit
 		}
-		return m, nil
+		if key == "esc" || key == "escape" {
+			m.cancelPending()
+			return m, nil
+		}
+		if m.confirmForm == nil {
+			initCmd := m.openConfirm()
+			_, cmd := m.confirmForm.Update(msg)
+			if st := m.confirmForm.State; st != huh.StateNormal {
+				return m.resolveConfirm(nil)
+			}
+			return m, tea.Batch(initCmd, cmd)
+		}
+		_, cmd := m.confirmForm.Update(msg)
+		return m.resolveConfirm(cmd)
 	}
 
 	switch key {
@@ -323,11 +430,14 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 
 	case "?":
-		m.showHelp = true
+		m.openHelp()
 
 	case "/":
 		m.searching = true
 		m.searchQuery = ""
+		m.searchInput.SetValue("")
+		m.searchInput.Placeholder = "filter…"
+		return m, m.searchInput.Focus()
 
 	case "r":
 		m.refreshing = true
@@ -406,7 +516,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "down", "j":
 		m.move(1)
 
-	case " ", "space":
+	case "space": // v2 reports space as "space", never " "
 		m.buildPending()
 		if m.pending.kind != confirmNone {
 			m.showConfirm = true
@@ -483,13 +593,17 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		// Enter/Space keep their toggle meaning; i is read-only.
 		if m.listLen() > 0 {
 			m.showDetail = true
+			m.openInspect()
 		}
 	case "B":
 		m.activeTab = TabSkills
 		m.marketMode = true
 		m.searching = true
 		m.searchQuery = ""
+		m.searchInput.SetValue("")
+		m.searchInput.Placeholder = "skills.sh query…"
 		m.statusMsg = "Marketplace: type query, Enter searches skills.sh, esc cancels"
+		return m, m.searchInput.Focus()
 	case "esc", "escape":
 		m.errorMsg = ""
 		m.statusMsg = ""
@@ -649,10 +763,43 @@ func (m *Model) buildToggleAll() {
 	}
 }
 
+// openConfirm builds the huh confirmation dialog for the pending
+// action and inits it (activating the first group so keys work).
+// The y/n/esc handling comes from huh's Confirm field; the result
+// lands in confirmYes via a heap-bound accessor (the form outlives
+// individual Model copies, so &m.field would dangle).
+func (m *Model) openConfirm() tea.Cmd {
+	m.confirmYes = new(bool)
+	desc := "y yes · n no · esc cancel"
+	if m.pending.kind == confirmUndo {
+		desc = "restores the most recent backup from ~/.toolkitbox/backups/ · y yes · n no · esc cancel"
+	}
+	m.confirmForm = huh.NewForm(
+		huh.NewGroup(
+			huh.NewConfirm().
+				Title(m.pending.label).
+				Description(desc).
+				Affirmative("Yes").
+				Negative("No").
+				Value(m.confirmYes),
+		),
+	)
+	m.showConfirm = true
+	return m.confirmForm.Init()
+}
+
+// cancelPending dismisses the dialog without acting.
+func (m *Model) cancelPending() {
+	m.showConfirm = false
+	m.pending = pendingAction{}
+	m.confirmForm = nil
+}
+
 func (m Model) execPending() (tea.Model, tea.Cmd) {
 	act := m.pending
 	m.showConfirm = false
 	m.pending = pendingAction{}
+	m.confirmForm = nil
 
 	switch act.kind {
 	case confirmMCP:
