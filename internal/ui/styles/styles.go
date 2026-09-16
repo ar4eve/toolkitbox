@@ -83,10 +83,35 @@ func stdoutIsTTY() bool {
 	return fi.Mode()&os.ModeCharDevice != 0
 }
 
+// mono forces the monochrome palette (NO_COLOR / dumb terminals).
+// darkMode selects the dark or light palette. Both are consulted by
+// SetDark, which is also called live on tea.BackgroundColorMsg so the
+// UI follows the terminal background without a restart.
+var (
+	mono     bool
+	darkMode = true
+)
+
 func Init() {
-	// Reset to the dark defaults first so Init is idempotent: New() may
-	// run more than once per process (tests, rescan) and env-gated
-	// branches below must not compound across calls.
+	mono = os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb"
+	dark := true
+	// Guarded to real terminals: in CI/pipes the query is meaningless
+	// and would flip the palette unexpectedly (e.g. under go test).
+	// v2 moved detection behind an explicit writer; compat preserves
+	// the v1 stdin/stdout behavior.
+	if !mono && stdoutIsTTY() && !compat.HasDarkBackground {
+		dark = false
+	}
+	SetDark(dark)
+}
+
+// SetDark applies the dark (true) or light (false) palette and rebuilds
+// every style. NO_COLOR / TERM=dumb always wins (monochrome).
+func SetDark(dark bool) {
+	darkMode = dark
+	// Reset to the dark defaults first so SetDark is idempotent: it may
+	// run more than once per process (Init, background-color updates)
+	// and branches below must not compound across calls.
 	Accent = lipgloss.Color("#2DD4BF")
 	BgBase = lipgloss.Color("#0B1220")
 	BgSurface = lipgloss.Color("#151F31")
@@ -101,7 +126,7 @@ func Init() {
 	Bad = lipgloss.Color("#F87171")
 	// NO_COLOR / TERM=dumb: disable palette, render monochrome (WCAG + piped).
 	// v2 expresses "no color" as lipgloss.NoColor, not an empty string.
-	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+	if mono {
 		BgBase = lipgloss.NoColor{}
 		BgSurface = lipgloss.NoColor{}
 		BgOverlay = lipgloss.NoColor{}
@@ -114,13 +139,8 @@ func Init() {
 		Good = lipgloss.NoColor{}
 		Warn = lipgloss.NoColor{}
 		Bad = lipgloss.NoColor{}
-	}
-	// Light-background adapt: HasDarkBackground false → swap to light tokens.
-	// Guarded to real terminals: in CI/pipes the query is meaningless and
-	// would flip the palette unexpectedly (e.g. under go test).
-	// v2 moved detection behind an explicit writer; compat preserves the
-	// v1 stdin/stdout behavior.
-	if os.Getenv("NO_COLOR") == "" && stdoutIsTTY() && !compat.HasDarkBackground {
+	} else if !darkMode {
+		// Light-background adapt: swap to light tokens.
 		BgBase = lipgloss.Color("#F8FAFC")
 		BgSurface = lipgloss.Color("#FFFFFF")
 		BgOverlay = lipgloss.Color("#E2E8F0")
@@ -131,6 +151,15 @@ func Init() {
 		BorderFocus = lipgloss.Color("#0F766E")
 		Accent = lipgloss.Color("#0F766E")
 	}
+	buildStyles()
+}
+
+// IsDark reports the active palette (tests, component defaults).
+func IsDark() bool {
+	return darkMode
+}
+
+func buildStyles() {
 	AppStyle = lipgloss.NewStyle().
 		Background(BgBase).
 		Foreground(Text)
