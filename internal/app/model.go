@@ -144,6 +144,39 @@ func spinCmd() tea.Cmd {
 	})
 }
 
+// searchFieldStyles maps the palette onto the search text field.
+func searchFieldStyles() textinput.Styles {
+	return textinput.Styles{
+		Focused: textinput.StyleState{
+			Prompt: styles.SearchPrompt,
+			Text:   styles.DialogContent,
+		},
+		Blurred: textinput.StyleState{
+			Prompt: styles.SearchPrompt,
+			Text:   styles.DialogContent,
+		},
+	}
+}
+
+// footerHelpStyles maps the palette onto the footer help bubble.
+func footerHelpStyles() help.Styles {
+	return help.Styles{
+		ShortKey:       styles.FooterKey,
+		ShortDesc:      styles.FooterLabel,
+		ShortSeparator: styles.FooterLabel,
+		Ellipsis:       styles.FooterLabel,
+	}
+}
+
+// refreshComponentStyles re-applies the palette to stateful components
+// after a theme change (tables rebuild their styles on every render,
+// so they need nothing here).
+func (m *Model) refreshComponentStyles() {
+	m.searchInput.SetStyles(searchFieldStyles())
+	m.helpM.Styles = footerHelpStyles()
+	m.spin.Style = styles.StatusHint
+}
+
 func New() Model {
 	styles.Init()
 	spin := spinner.New(
@@ -153,24 +186,10 @@ func New() Model {
 	input := textinput.New()
 	input.Prompt = "/ "
 	input.Placeholder = "filter…"
-	input.SetStyles(textinput.Styles{
-		Focused: textinput.StyleState{
-			Prompt: styles.SearchPrompt,
-			Text:   styles.DialogContent,
-		},
-		Blurred: textinput.StyleState{
-			Prompt: styles.SearchPrompt,
-			Text:   styles.DialogContent,
-		},
-	})
+	input.SetStyles(searchFieldStyles())
 	hm := help.New()
 	hm.ShortSeparator = " | "
-	hm.Styles = help.Styles{
-		ShortKey:       styles.FooterKey,
-		ShortDesc:      styles.FooterLabel,
-		ShortSeparator: styles.FooterLabel,
-		Ellipsis:       styles.FooterLabel,
-	}
+	hm.Styles = footerHelpStyles()
 	m := Model{
 		sc:          scanner.New(),
 		loading:     true,
@@ -186,7 +205,7 @@ func New() Model {
 }
 
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(scanCmd(), spinCmd())
+	return tea.Batch(scanCmd(), spinCmd(), tea.RequestBackgroundColor)
 }
 
 func scanCmd() tea.Cmd {
@@ -201,6 +220,12 @@ func scanCmd() tea.Cmd {
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.BackgroundColorMsg:
+		// Live theme follow: rebuild the palette and refresh the
+		// stateful components (tables re-style on every render).
+		styles.SetDark(msg.IsDark())
+		m.refreshComponentStyles()
+		return m, nil
 	case scanDoneMsg:
 		m.sc = msg.sc
 		m.loading = false

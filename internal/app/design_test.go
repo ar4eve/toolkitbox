@@ -1,10 +1,12 @@
 package app
 
 import (
+	"image/color"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
 )
 
 func TestWrapText(t *testing.T) {
@@ -324,4 +326,31 @@ func ansiStrip(s string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+func TestLiveThemeFollow(t *testing.T) {
+	styles.SetDark(true)
+	darkText := styles.Text
+	styles.SetDark(false)
+	if styles.Text == darkText {
+		t.Error("light palette should differ from dark")
+	}
+	if styles.IsDark() {
+		t.Error("IsDark should be false after SetDark(false)")
+	}
+	// The BackgroundColorMsg path must flip the live palette.
+	m := New()
+	white := tea.BackgroundColorMsg{Color: color.RGBA{255, 255, 255, 255}}
+	um, _ := m.Update(white)
+	m = um.(Model)
+	if styles.IsDark() {
+		t.Error("white background should select the light palette")
+	}
+	black := tea.BackgroundColorMsg{Color: color.RGBA{0, 0, 0, 255}}
+	um, _ = m.Update(black)
+	m = um.(Model)
+	if !styles.IsDark() {
+		t.Error("black background should select the dark palette")
+	}
+	styles.SetDark(true)
 }

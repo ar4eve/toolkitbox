@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/toolkitbox/toolkitbox/internal/config"
+	"github.com/toolkitbox/toolkitbox/internal/scanner"
 	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
 )
 
@@ -317,6 +318,7 @@ func detailSkill(m Model, idx, w int) []string {
 		lines = append(lines, kv("About", "no description in SKILL.md frontmatter", w)...)
 	}
 	lines = append(lines, kv("Toggle", "space renames SKILL.md ↔ SKILL.md.disabled (reversible)", w)...)
+	lines = append(lines, skillPreview(s.Path, w)...)
 	return lines
 }
 
@@ -335,6 +337,7 @@ func detailAgent(m Model, idx, w int) []string {
 		lines = append(lines, kv("About", "no description in frontmatter", w)...)
 	}
 	lines = append(lines, kv("Toggle", "space renames *.md ↔ *.md.disabled (reversible, rescans file presence)", w)...)
+	lines = append(lines, skillPreview(a.Path, w)...)
 	return lines
 }
 
@@ -349,6 +352,17 @@ func detailError(m Model, idx, w int) []string {
 	lines = append(lines, kv("Error", errStr, w)...)
 	lines = append(lines, kv("Fix", "e opens this path in $EDITOR, then r rescans", w)...)
 	return lines
+}
+
+// skillPreview renders the first screenful of a skill/agent markdown
+// file with glamour (frontmatter stripped, failures silent). The side
+// pane slices overflow; the inspect overlay scrolls the full preview.
+func skillPreview(path string, w int) []string {
+	prev := scanner.RenderMarkdownPreview(path, w, 30, styles.IsDark())
+	if prev == "" {
+		return nil
+	}
+	return append([]string{styles.FooterKey.Render("Preview")}, strings.Split(prev, "\n")...)
 }
 
 // inspectWidth is the overlay content width, shared by openInspect
