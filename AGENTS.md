@@ -53,25 +53,36 @@ internal/
 │   ├── parse.go           # JSON/JSONC/YAML/TOML decoding, safe coercion
 │   └── write.go           # Backup + atomic writes, format-aware toggle writers
 ├── app/
-│   ├── model.go           # Bubble Tea model, key handling, actions
-│   ├── views.go           # Rendering: lists w/ virtual scrolling, dialogs, status bar
+│   ├── model.go           # Bubble Tea v2 model, key handling, actions
+│   ├── views.go           # Rendering: tables, dialogs, status bar, help
+│   ├── table.go           # bubbles/table columns + cell builders per tab
+│   ├── detail.go          # Inspect content, kv wrap, glamour previews
 │   └── list.go            # Filtering refs + scroll windowing
-└── ui/styles/styles.go    # Teal/mint color theme
+└── ui/styles/styles.go    # Teal/mint theme, dark/light via SetDark
 ```
 
 ## Layout
 
 Exact line accounting (no scroll drift): header (1) + tabs (1) + search line
 (only while searching) + bordered list panel (fills remaining height) + status
-line (1) + key-hint footer (1). All rows are single-line with a left zone
-(dot + name + badges) and right-aligned dim detail; the selected row is a
-full-width highlight. Tools are sorted installed-first. Below 100 columns
-rows go compact (name + badges only; `i` inspect shows full details).
+line (1) + key-hint footer (1). Lists render as real tables (bubbles/table):
+status + name + tool + detail columns with headers; narrow terminals drop
+the detail column instead of switching row modes. Every rendered line is
+kept within its panel's content budget (v2 `Width()` spans border+padding
+and word-wraps overflow), so geometry holds at any size.
 At ≥130×34 a live Details pane docks right of the list (selection follows;
 `i` overlay remains for small screens; mouse clicks in the pane are ignored).
 The status line is a dynamic bar: transient messages take priority, then
 spinner states, then undo hint, otherwise persistent per-tab context left
 (`12/15 on · 1 drift`) + undo depth right (`u undo (2)` / `↶ clean`).
+Confirm dialogs are huh forms (`y` yes · `n` no · `esc` cancel); search is
+a real text field; inspect/help overlays scroll with the mouse wheel.
+The palette follows the terminal live (`BackgroundColorMsg` → `SetDark`).
+Drifted servers show a per-tool definition breakdown in inspect; `H`
+runs a real JSON-RPC handshake (stdio: initialize + tools/list with
+early-kill, tool count, config env passthrough; remote: POST initialize
+with stored headers, GET fallback) instead of a process-exists probe.
+Skill/agent inspect renders a cached glamour preview of the markdown body.
 
 ## Supported Tools (17)
 
@@ -117,10 +128,13 @@ Notes:
 - `⚠ drift` marks servers whose definition differs across tools
 - Undo stack (`u`) reverses config writes (backup restore) and skill renames
 
-## Dependencies
+## Dependencies (Charm v2 generation, `charm.land` paths, Go 1.25)
 
-- `github.com/charmbracelet/bubbletea` v1 - TUI framework
-- `github.com/charmbracelet/lipgloss` v1 - Styling
+- `charm.land/bubbletea/v2` - TUI framework (`tea.View`, `KeyPressMsg`, per-type mouse msgs)
+- `charm.land/bubbles/v2` - Components (table, textinput, spinner, help, viewport)
+- `charm.land/lipgloss/v2` - Styling (`NoColor`, `compat`, `LightDark`)
+- `charm.land/huh/v2` - Confirm dialogs (multi-message completion needs pump)
+- `charm.land/glamour/v2` - Markdown previews in inspect
 - `github.com/pelletier/go-toml/v2` - TOML support
 - `github.com/samber/lo` - Utility functions
 - `gopkg.in/yaml.v3` - YAML parsing (node-based editing preserves comments)

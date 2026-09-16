@@ -1,11 +1,14 @@
 package scanner
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
@@ -17,14 +20,63 @@ import (
 // after a check. Scanner holds no extra state; Update writes directly into
 // snap.MCPServers slice.
 
-func healthCheckRemote(url string) (string, string) {
+func healthCheckRemote(url string, headers map[string]string) (string, string) {
+	// Streamable-HTTP style: POST a JSON-RPC initialize. The stored
+	// headers (the server's own auth, parsed from the user's config)
+	// are sent back to that same endpoint — never anywhere else.
+	initReq := map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "initialize",
+		"params": map[string]any{
+			"protocolVersion": "2024-11-05",
+			"capabilities":    map[string]any{},
+			"clientInfo":      map[string]any{"name": "toolkitbox", "version": "health"},
+		},
+	}
+	raw, _ := json.Marshal(initReq)
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	post, _ := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(raw))
+	post.Header.Set("Content-Type", "application/json")
+	post.Header.Set("Accept", "application/json, text/event-stream")
+	for k, v := range headers {
+		post.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(post)
+	if err != nil {
+		return "fail", firstLine(err.Error())
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 65536))
+	text := string(body)
+	switch {
+	case resp.StatusCode == 404 || resp.StatusCode == 405:
+		// Not a POST endpoint: fall back to the legacy GET liveness.
+		return healthCheckRemoteGet(url)
+	case resp.StatusCode >= 200 && resp.StatusCode < 300:
+		if strings.Contains(text, "\"tools\"") || strings.Contains(text, "\"result\"") || strings.Contains(text, "\"capabilities\"") {
+			return "ok", "handshake ok"
+		}
+		if n := countToolsJSON(text); n > 0 {
+			return "ok", fmt.Sprintf("%d tools", n)
+		}
+		return "ok", fmt.Sprintf("HTTP %d", resp.StatusCode)
+	default:
+		return "fail", fmt.Sprintf("HTTP %d", resp.StatusCode)
+	}
+}
+
+// healthCheckRemoteGet is the legacy liveness fallback for endpoints
+// that don't accept POST initialize (plain SSE/GET servers).
+func healthCheckRemoteGet(url string) (string, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
 	req.Header.Set("Accept", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return "fail", err.Error()
+		return "fail", firstLine(err.Error())
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 200 && resp.StatusCode < 400 {
@@ -33,15 +85,42 @@ func healthCheckRemote(url string) (string, string) {
 	return "fail", fmt.Sprintf("HTTP %d", resp.StatusCode)
 }
 
-func healthCheckStdio(cmd string, args []string) (string, string) {
+// countToolsJSON counts tools in a tools/list-shaped payload without a
+// full JSON-RPC parse (bodies may be SSE streams with data: prefixes).
+func countToolsJSON(text string) int {
+	var v struct {
+		Result *struct {
+			Tools []any `json:"tools"`
+		} `json:"result"`
+	}
+	// Try raw JSON first, then each SSE data: line.
+	if json.Unmarshal([]byte(text), &v) == nil && v.Result != nil {
+		return len(v.Result.Tools)
+	}
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if line == "" || line[0] != '{' {
+			continue
+		}
+		var w struct {
+			Result *struct {
+				Tools []any `json:"tools"`
+			} `json:"result"`
+		}
+		if json.Unmarshal([]byte(line), &w) == nil && w.Result != nil && len(w.Result.Tools) > 0 {
+			return len(w.Result.Tools)
+		}
+	}
+	return 0
+}
+
+func healthCheckStdio(cmd string, args []string, env map[string]string) (string, string) {
 	if cmd == "" {
 		return "", "no command"
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	// JSON-RPC initialize + tools/list over stdin/stdout. Note: this speaks
-	// newline-delimited JSON-RPC only; servers using Content-Length framing
-	// (HTTP-style) won't handshake here and report "no tools response".
+	// JSON-RPC initialize + tools/list over stdin/stdout. Note: this
+	// speaks newline-delimited JSON-RPC only; servers using
+	// Content-Length framing (HTTP-style) won't handshake here.
 	initReq := map[string]any{
 		"jsonrpc": "2.0",
 		"id":      1,
@@ -54,7 +133,6 @@ func healthCheckStdio(cmd string, args []string) (string, string) {
 	}
 	rawReq, _ := json.Marshal(initReq)
 	rawReq = append(rawReq, '\n')
-	// tools/list follow
 	listReq := map[string]any{
 		"jsonrpc": "2.0",
 		"id":      2,
@@ -65,34 +143,134 @@ func healthCheckStdio(cmd string, args []string) (string, string) {
 	rawList = append(rawList, '\n')
 	combined := append(rawReq, rawList...)
 
-	// Use separate exec for handshake
+	// Persistent servers don't exit: bound the whole probe, kill on
+	// success or timeout. Env from the server config is passed so
+	// key-gated servers (Bearer tokens, paths) can actually start.
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
 	hsCmd := exec.CommandContext(ctx, cmd, args...)
-	hsCmd.Stdin = bytes.NewReader(combined)
-	var out bytes.Buffer
+	if len(env) > 0 {
+		full := os.Environ()
+		for k, v := range env {
+			full = append(full, k+"="+v)
+		}
+		hsCmd.Env = full
+	}
+	stdin, err := hsCmd.StdinPipe()
+	if err != nil {
+		return "fail", err.Error()
+	}
+	stdout, err := hsCmd.StdoutPipe()
+	if err != nil {
+		return "fail", err.Error()
+	}
 	var errBuf bytes.Buffer
-	hsCmd.Stdout = &out
 	hsCmd.Stderr = &errBuf
-	if err := hsCmd.Run(); err != nil {
-		// fallback: try --help quickly (for CLIs that aren't pure MCP)
-		if strings.Contains(err.Error(), "executable file not found") {
-			return "fail", err.Error()
-		}
-		// some servers exit non-zero on handshake but still respond
-		if out.Len() == 0 {
-			return "fail", strings.TrimSpace(errBuf.String() + ": " + err.Error())
-		}
+	if err := hsCmd.Start(); err != nil {
+		return "fail", err.Error()
 	}
-	text := out.String()
-	if strings.Contains(text, "\"tools\"") || strings.Contains(text, "\"result\"") || strings.Contains(text, "\"capabilities\"") {
-		return "ok", "handshake ok"
+	go func() {
+		_, _ = stdin.Write(combined)
+		_ = stdin.Close()
+	}()
+	tools, serverName, rawBytes := readHandshake(stdout, 6*time.Second)
+	cancel() // kill the (usually persistent) server
+	_ = hsCmd.Wait()
+
+	if tools > 0 {
+		msg := fmt.Sprintf("%d tools", tools)
+		if serverName != "" {
+			msg += " · " + serverName
+		}
+		return "ok", msg
 	}
-	if strings.Contains(text, "tools/list") || out.Len() > 0 {
-		return "ok", fmt.Sprintf("%d bytes", out.Len())
+	if rawBytes > 0 {
+		// Responded but no parseable tools/list (framing mismatch,
+		// --help-style CLI): alive, but not confirmed MCP.
+		return "ok", fmt.Sprintf("%d bytes", rawBytes)
 	}
 	if ctx.Err() == context.DeadlineExceeded {
 		return "fail", "timeout"
 	}
+	if s := strings.TrimSpace(errBuf.String()); s != "" {
+		return "fail", firstLine(s)
+	}
 	return "fail", "no tools response"
+}
+
+// handshakeLine is the subset of JSON-RPC we need from a probe.
+type handshakeLine struct {
+	ID     any `json:"id"`
+	Result *struct {
+		Tools      []any `json:"tools"`
+		ServerInfo *struct {
+			Name    string `json:"name"`
+			Version string `json:"version"`
+		} `json:"serverInfo"`
+	} `json:"result"`
+}
+
+// readHandshake scans stdout lines until the deadline, counting tools
+// from the tools/list response (id 2) and noting the server name from
+// initialize (id 1). Returns tool count, server name, total bytes.
+func readHandshake(stdout io.Reader, timeout time.Duration) (int, string, int) {
+	type lineRes struct {
+		line string
+		ok   bool
+	}
+	lines := make(chan lineRes)
+	go func() {
+		defer close(lines)
+		br := bufio.NewReader(stdout)
+		for {
+			line, err := br.ReadString('\n')
+			if line != "" {
+				lines <- lineRes{line: line, ok: true}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	deadline := time.After(timeout)
+	tools, bytes := 0, 0
+	serverName := ""
+	for {
+		select {
+		case lr, open := <-lines:
+			if !open {
+				return tools, serverName, bytes
+			}
+			bytes += len(lr.line)
+			var hl handshakeLine
+			if json.Unmarshal([]byte(lr.line), &hl) != nil || hl.Result == nil {
+				continue
+			}
+			switch fmt.Sprintf("%v", hl.ID) {
+			case "2":
+				tools += len(hl.Result.Tools)
+			case "1":
+				if si := hl.Result.ServerInfo; si != nil && si.Name != "" {
+					serverName = si.Name
+					if si.Version != "" {
+						serverName += " " + si.Version
+					}
+				}
+			}
+			if tools > 0 && serverName != "" {
+				return tools, serverName, bytes
+			}
+		case <-deadline:
+			return tools, serverName, bytes
+		}
+	}
+}
+
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		return strings.TrimSpace(s[:i])
+	}
+	return strings.TrimSpace(s)
 }
 
 // ProbeServer runs the health probe for a server copy WITHOUT mutating the
@@ -100,9 +278,9 @@ func healthCheckStdio(cmd string, args []string) (string, string) {
 // The caller applies the result on the main thread via SetHealth.
 func ProbeServer(m config.MCPServer) (string, string) {
 	if m.URL != "" {
-		return healthCheckRemote(m.URL)
+		return healthCheckRemote(m.URL, m.Headers)
 	}
-	return healthCheckStdio(m.Command, m.Args)
+	return healthCheckStdio(m.Command, m.Args, m.Env)
 }
 
 // SetHealth records a probe result in both the global list and the

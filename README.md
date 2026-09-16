@@ -125,7 +125,7 @@ make build-all
 
 ## Requirements
 
-- Go 1.24+
+- Go 1.25+
 - Terminal with TTY support
 
 ### Running Without TTY
@@ -141,10 +141,21 @@ tmux new -s toolkitbox -d './toolkitbox'
 tmux attach -t toolkitbox
 ```
 
-## Tech Stack
+## Tech Stack (Charm v2 generation)
 
-- [Bubble Tea](https://github.com/charmbracelet/bubbletea) - TUI framework
-- [Lip Gloss](https://github.com/charmbracelet/lipgloss) - Styling
+- [Bubble Tea v2](https://charm.land/bubbletea) - TUI framework (declarative views, Kitty keyboard)
+- [Bubbles v2](https://charm.land/bubbles) - Table, text input, spinner, help, viewport components
+- [Lip Gloss v2](https://charm.land/lipgloss) - Styling with live dark/light follow
+- [Huh v2](https://charm.land/huh) - Confirmation dialogs
+- [Glamour v2](https://charm.land/glamour) - Markdown previews in inspect
+
+## Health Checks
+
+`H` runs a real MCP handshake per server, not a process-exists probe:
+
+- **stdio**: JSON-RPC `initialize` + `tools/list` over pipes with early-kill,
+  tool count in the result (`3 tools · fake 9.9`), config env passed through
+- **remote**: `POST initialize` with the stored headers, `GET` fallback
 
 ## License
 

@@ -293,6 +293,38 @@ func detailMCP(m Model, idx, w int) []string {
 	if s.Drift {
 		lines = append(lines, kv("Drift",
 			"defined differently across tools — S previews canonical sync", w)...)
+		// Per-tool breakdown: every definition side by side so the
+		// difference is visible without opening each config file.
+		lines = append(lines, styles.FooterKey.Render("Definitions by tool"))
+		for _, t := range m.sc.Tools() {
+			for _, d := range t.MCPServers {
+				if d.Name != s.Name {
+					continue
+				}
+				state := "on"
+				if !d.Enabled {
+					state = "off"
+				}
+				what := d.URL
+				if d.Command != "" {
+					what = strings.Join(append([]string{d.Command}, d.Args...), " ")
+				}
+				var extra []string
+				if len(d.Env) > 0 {
+					extra = append(extra, fmt.Sprintf("%d env", len(d.Env)))
+				}
+				if len(d.Headers) > 0 {
+					extra = append(extra, fmt.Sprintf("%d headers", len(d.Headers)))
+				}
+				if d.Scope == "project" {
+					extra = append(extra, "project")
+				}
+				if len(extra) > 0 {
+					what += " (" + strings.Join(extra, ", ") + ")"
+				}
+				lines = append(lines, kv(t.DisplayName+" "+state, what, w)...)
+			}
+		}
 	}
 	if s.HealthMsg != "" {
 		lines = append(lines, kv("Health", s.HealthMsg, w)...)
