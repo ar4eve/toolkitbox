@@ -19,7 +19,7 @@ import (
 // column widths are exact.
 func tableStyles() table.Styles {
 	return table.Styles{
-		Header:   styles.PanelMeta,
+		Header:   styles.TableHeader,
 		Cell:     styles.RowDetail.Copy().Padding(0).UnsetBackground().UnsetForeground(),
 		Selected: styles.SelRow,
 	}
@@ -40,9 +40,9 @@ func (m Model) tableCols(tab Tab, w int) []table.Column {
 		if nameW < 8 {
 			nameW = 8
 		}
-		cols := []table.Column{{Title: "", Width: 3}, {Title: "Tool", Width: nameW}, {Title: "MCP", Width: 9}, {Title: "Skills", Width: 8}}
+		cols := []table.Column{{Title: "", Width: 3}, {Title: "TOOL", Width: nameW}, {Title: "MCP", Width: 9}, {Title: "SKILLS", Width: 8}}
 		if detail {
-			cols = append(cols, table.Column{Title: "Detail", Width: w - 3 - nameW - 9 - 8})
+			cols = append(cols, table.Column{Title: "DETAIL", Width: w - 3 - nameW - 9 - 8})
 		}
 		return cols
 	case TabMCPs:
@@ -55,9 +55,9 @@ func (m Model) tableCols(tab Tab, w int) []table.Column {
 		if nameW < 8 {
 			nameW = 8
 		}
-		cols := []table.Column{{Title: "", Width: 3}, {Title: "Server", Width: nameW}, {Title: "Tool", Width: 14}}
+		cols := []table.Column{{Title: "", Width: 3}, {Title: "SERVER", Width: nameW}, {Title: "TOOL", Width: 14}}
 		if detail {
-			cols = append(cols, table.Column{Title: "Command / URL", Width: w - 3 - nameW - 14})
+			cols = append(cols, table.Column{Title: "COMMAND / URL", Width: w - 3 - nameW - 14})
 		}
 		return cols
 	case TabSkills:
@@ -69,7 +69,7 @@ func (m Model) tableCols(tab Tab, w int) []table.Column {
 		if w < 100 {
 			itemW = 12
 		}
-		return []table.Column{{Title: "Item", Width: itemW}, {Title: "Problem", Width: w - itemW}}
+		return []table.Column{{Title: "ITEM", Width: itemW}, {Title: "PROBLEM", Width: w - itemW}}
 	default:
 		return m.nameDescCols("Skill", w)
 	}
@@ -78,6 +78,7 @@ func (m Model) tableCols(tab Tab, w int) []table.Column {
 // nameDescCols is the shared status/name/tool/description layout for
 // the Skills and Agents tabs.
 func (m Model) nameDescCols(title string, w int) []table.Column {
+	title = strings.ToUpper(title)
 	desc := w >= 100 // narrow: owning tool only, description is one `i` away
 	nameW := w - 3 - 14
 	if desc {
@@ -86,9 +87,9 @@ func (m Model) nameDescCols(title string, w int) []table.Column {
 	if nameW < 8 {
 		nameW = 8
 	}
-	cols := []table.Column{{Title: "", Width: 3}, {Title: title, Width: nameW}, {Title: "Tool", Width: 14}}
+	cols := []table.Column{{Title: "", Width: 3}, {Title: title, Width: nameW}, {Title: "TOOL", Width: 14}}
 	if desc {
-		cols = append(cols, table.Column{Title: "Description", Width: w - 3 - nameW - 14})
+		cols = append(cols, table.Column{Title: "DESCRIPTION", Width: w - 3 - nameW - 14})
 	}
 	return cols
 }

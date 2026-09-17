@@ -188,7 +188,7 @@ func New() Model {
 	input.Placeholder = "filter…"
 	input.SetStyles(searchFieldStyles())
 	hm := help.New()
-	hm.ShortSeparator = " | "
+	hm.ShortSeparator = " · "
 	hm.Styles = footerHelpStyles()
 	m := Model{
 		sc:          scanner.New(),
