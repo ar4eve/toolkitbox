@@ -165,13 +165,31 @@ func (m Model) renderHeader() string {
 			installed++
 		}
 	}
-	totals := fmt.Sprintf("%d/%d tools · %d/%d mcp · %d skills · %d agents",
-		installed, len(m.sc.Tools()),
-		m.sc.EnabledMCPServers(), len(m.sc.MCPServers()),
-		len(m.sc.Skills()), len(m.sc.Agents()))
-	left := styles.AppTitle.Render("◆ toolkitbox")
-	right := styles.HeaderTotals.Render(totals)
-	return padFull(padTwoZone(left, "◆ toolkitbox", right, totals, m.width), m.width)
+	tools := fmt.Sprintf("%d/%d", installed, len(m.sc.Tools()))
+	mcp := fmt.Sprintf("%d/%d", m.sc.EnabledMCPServers(), len(m.sc.MCPServers()))
+	skills := fmt.Sprintf("%d", len(m.sc.Skills()))
+	agents := fmt.Sprintf("%d", len(m.sc.Agents()))
+	// Numbers read bright; fractions glow green when complete and
+	// drift would glow amber — color carries state, not decoration.
+	toolsNum := styles.HeaderNum.Render(tools)
+	if installed == len(m.sc.Tools()) && installed > 0 {
+		toolsNum = styles.HeaderGood.Render(tools)
+	}
+	mcpNum := styles.HeaderNum.Render(mcp)
+	if m.sc.EnabledMCPServers() == len(m.sc.MCPServers()) && len(m.sc.MCPServers()) > 0 {
+		mcpNum = styles.HeaderGood.Render(mcp)
+	}
+	totals := tools + " tools · " + mcp + " mcp · " + skills + " skills · " + agents + " agents"
+	right := toolsNum + styles.HeaderTotals.Render(" tools · ") +
+		mcpNum + styles.HeaderTotals.Render(" mcp · ") +
+		styles.HeaderNum.Render(skills) + styles.HeaderTotals.Render(" skills · ") +
+		styles.HeaderNum.Render(agents) + styles.HeaderTotals.Render(" agents")
+	leftPlain := " ◆ toolkitbox "
+	return padFull(padTwoZone(
+		styles.LogoBadge.Render(leftPlain), leftPlain,
+		right, totals,
+		m.width,
+	), m.width)
 }
 
 func (m Model) renderTabs() string {
@@ -188,11 +206,14 @@ func (m Model) renderTabs() string {
 	}
 	parts := make([]string, 0, len(tabs))
 	for _, t := range tabs {
-		label := fmt.Sprintf(" %s %d ", t.label, t.count)
 		if t.active {
-			parts = append(parts, styles.TabActive.Render(label))
+			parts = append(parts, styles.TabActive.Render(fmt.Sprintf(" %s %d ", t.label, t.count)))
 		} else {
-			parts = append(parts, styles.TabInactive.Render(label))
+			// Inactive tabs split name/count brightness so the bar
+			// reads as navigation, not one gray block.
+			parts = append(parts,
+				styles.TabInactive.Render(" "+t.label+" ")+
+					styles.TabCount.Render(fmt.Sprintf("%d ", t.count)))
 		}
 	}
 	return padFull(" "+strings.Join(parts, " "), m.width)
@@ -306,6 +327,13 @@ func (m Model) renderSidePanel(w int) string {
 		rows = append(rows, "")
 	}
 	rows = rows[:m.panelRows()]
+	// When the selection's details are shorter than the pane, pin a
+	// wayfinding hint to the bottom row instead of trailing blanks —
+	// the pane never reads as dead space.
+	if len(lines)+1 < m.panelRows() && overflow == 0 {
+		hint := truncatePlain("i full details · space toggle · H health (MCPs)", innerW)
+		rows[m.panelRows()-1] = styles.PanelMeta.Render(hint)
+	}
 	return styles.Panel.
 		Width(w-2).
 		Height(m.panelRows()).
@@ -392,7 +420,8 @@ func (m Model) renderListPanel(title string, refs []ref, tab Tab) string {
 	}
 	rows = rows[:m.panelRows()]
 
-	return styles.Panel.
+	// The list owns the interaction focus: teal border, Lazygit-style.
+	return styles.PanelActive.
 		Width(m.width-2).
 		Height(m.panelRows()).
 		Padding(0, 1).
@@ -442,7 +471,9 @@ func (m Model) tabStateMeta(tab Tab, refs []ref) string {
 }
 
 func (m Model) centeredInWidth(s string, w int) string {
-	gap := (w - utf8.RuneCountInString(s)) / 2
+	// Visual width, not rune count: styled strings carry ANSI runs
+	// and wide glyphs (emoji) that rune math mismeasures.
+	gap := (w - lipgloss.Width(s)) / 2
 	if gap < 0 {
 		gap = 0
 	}
@@ -463,7 +494,7 @@ func (m Model) emptyStateText(tab Tab) (string, string) {
 	case TabAgents:
 		return "No custom agents defined", "agent markdown files appear here (claude, opencode, gemini, copilot, kilo)"
 	case TabErrors:
-		return "No scan errors 🎉", "every config parsed — toggles stay backed up automatically"
+		return "No scan errors", "every config parsed — toggles stay backed up automatically"
 	default:
 		return "No skills installed", "skill folders with SKILL.md appear here"
 	}
@@ -510,11 +541,69 @@ func (m Model) renderStatusLine() string {
 	// depth (right). The line is never blank, so panel math stays exact
 	// and the user always sees live state at a glance.
 	left, right := m.statusContext()
+	leftStyled := m.styleStatusLeft(left)
 	return padFull(" "+padTwoZone(
-		styles.StatusHint.Render(left), left,
+		leftStyled, left,
 		styles.StatusHint.Render(right), right,
 		m.width-1,
 	), m.width)
+}
+
+// styleStatusLeft colors the idle status context semantically: healthy
+// fractions glow green, drift warns amber, errors read red. Plain text
+// still comes from statusContext (tests + width accounting use it).
+func (m Model) styleStatusLeft(left string) string {
+	segStyle := func(seg string) string {
+		switch {
+		case strings.Contains(seg, "drift") && !strings.Contains(seg, "0 drift"):
+			return styles.StatusWarn.Render(seg)
+		case strings.Contains(seg, "error"):
+			if strings.HasPrefix(seg, "0 ") || strings.HasPrefix(seg, "no errors") {
+				return styles.StatusOk.Render(seg)
+			}
+			return styles.StatusErr.Render(seg)
+		case strings.Contains(seg, "no errors"):
+			return styles.StatusOk.Render(seg)
+		default:
+			if frac, ok := leadingFraction(seg); ok {
+				rest := strings.TrimPrefix(seg, frac)
+				if completeFraction(frac) {
+					return styles.StatusOk.Render(frac) + styles.StatusHint.Render(rest)
+				}
+				return styles.HeaderNum.Render(frac) + styles.StatusHint.Render(rest)
+			}
+			return styles.StatusHint.Render(seg)
+		}
+	}
+	parts := strings.Split(left, " · ")
+	styled := make([]string, 0, len(parts))
+	for _, p := range parts {
+		styled = append(styled, segStyle(p))
+	}
+	return strings.Join(styled, styles.StatusHint.Render(" · "))
+}
+
+// leadingFraction splits "16/16 on" into ("16/16", true).
+func leadingFraction(seg string) (string, bool) {
+	fields := strings.Fields(seg)
+	if len(fields) == 0 || !strings.Contains(fields[0], "/") {
+		return "", false
+	}
+	var a, b int
+	if _, err := fmt.Sscanf(fields[0], "%d/%d", &a, &b); err != nil {
+		return "", false
+	}
+	return fields[0], true
+}
+
+// completeFraction reports whether "16/16" is fully enabled (and
+// non-empty, so "0/0" stays neutral instead of celebrating nothing).
+func completeFraction(frac string) bool {
+	var a, b int
+	if _, err := fmt.Sscanf(frac, "%d/%d", &a, &b); err != nil {
+		return false
+	}
+	return b > 0 && a == b
 }
 
 // statusContext returns the idle status-bar segments: per-tab live state

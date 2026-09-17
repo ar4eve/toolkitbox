@@ -7,19 +7,23 @@ import (
 	"charm.land/lipgloss/v2/compat"
 )
 
-// Palette: deep slate base, teal accent, semantic status colors.
+// Palette: "Storm & Signal" — deep storm base, lifted panel surfaces,
+// one teal brand accent, semantic status colors. Based on the
+// Lazygit/k9s/btop design systems: color carries meaning (status,
+// focus, selection) instead of decorating every label, panels float
+// on the base as cards, and the list panel owns the focus border.
 var (
 	Accent = lipgloss.Color("#2DD4BF")
 
-	BgBase    = lipgloss.Color("#0B1220")
-	BgSurface = lipgloss.Color("#151F31")
-	BgOverlay = lipgloss.Color("#1E293B")
+	BgBase    = lipgloss.Color("#0A101D")
+	BgSurface = lipgloss.Color("#131C30")
+	BgOverlay = lipgloss.Color("#1E2A44")
 
-	Text       = lipgloss.Color("#E2E8F0")
-	TextSubtle = lipgloss.Color("#94A3B8")
-	TextMuted  = lipgloss.Color("#5B6B84")
+	Text       = lipgloss.Color("#E8EEF7")
+	TextSubtle = lipgloss.Color("#9AA8C0")
+	TextMuted  = lipgloss.Color("#5F6E89")
 
-	Border      = lipgloss.Color("#243149")
+	Border      = lipgloss.Color("#2C3E5E")
 	BorderFocus = lipgloss.Color("#2DD4BF")
 
 	Good = lipgloss.Color("#4ADE80")
@@ -31,19 +35,32 @@ var (
 	AppStyle     lipgloss.Style
 	AppTitle     lipgloss.Style
 	HeaderTotals lipgloss.Style
+	LogoBadge    lipgloss.Style
+	HeaderNum    lipgloss.Style
+	HeaderGood   lipgloss.Style
+	HeaderWarn   lipgloss.Style
 
 	TabActive   lipgloss.Style
 	TabInactive lipgloss.Style
+	TabCount    lipgloss.Style
 
-	Panel      lipgloss.Style
-	PanelTitle lipgloss.Style
-	PanelMeta  lipgloss.Style
+	Panel       lipgloss.Style
+	PanelActive lipgloss.Style
+	PanelTitle  lipgloss.Style
+	PanelMeta   lipgloss.Style
+
+	TableHeader lipgloss.Style
 
 	RowName    lipgloss.Style
 	RowNameDim lipgloss.Style
 	RowDetail  lipgloss.Style
 	RowDim     lipgloss.Style
 	SelRow     lipgloss.Style
+
+	DetailKey   lipgloss.Style
+	SectionHead lipgloss.Style
+	Rule        lipgloss.Style
+	StatusWarn  lipgloss.Style
 
 	DotOn     lipgloss.Style
 	DotOff    lipgloss.Style
@@ -113,13 +130,13 @@ func SetDark(dark bool) {
 	// run more than once per process (Init, background-color updates)
 	// and branches below must not compound across calls.
 	Accent = lipgloss.Color("#2DD4BF")
-	BgBase = lipgloss.Color("#0B1220")
-	BgSurface = lipgloss.Color("#151F31")
-	BgOverlay = lipgloss.Color("#1E293B")
-	Text = lipgloss.Color("#E2E8F0")
-	TextSubtle = lipgloss.Color("#94A3B8")
-	TextMuted = lipgloss.Color("#5B6B84")
-	Border = lipgloss.Color("#243149")
+	BgBase = lipgloss.Color("#0A101D")
+	BgSurface = lipgloss.Color("#131C30")
+	BgOverlay = lipgloss.Color("#1E2A44")
+	Text = lipgloss.Color("#E8EEF7")
+	TextSubtle = lipgloss.Color("#9AA8C0")
+	TextMuted = lipgloss.Color("#5F6E89")
+	Border = lipgloss.Color("#2C3E5E")
 	BorderFocus = lipgloss.Color("#2DD4BF")
 	Good = lipgloss.Color("#4ADE80")
 	Warn = lipgloss.Color("#FBBF24")
@@ -140,14 +157,15 @@ func SetDark(dark bool) {
 		Warn = lipgloss.NoColor{}
 		Bad = lipgloss.NoColor{}
 	} else if !darkMode {
-		// Light-background adapt: swap to light tokens.
-		BgBase = lipgloss.Color("#F8FAFC")
+		// Light-background adapt: panels stay white cards on a soft
+		// gray canvas so the layered-surface system survives.
+		BgBase = lipgloss.Color("#E8EDF4")
 		BgSurface = lipgloss.Color("#FFFFFF")
-		BgOverlay = lipgloss.Color("#E2E8F0")
+		BgOverlay = lipgloss.Color("#DCE4EF")
 		Text = lipgloss.Color("#0F172A")
-		TextSubtle = lipgloss.Color("#334155")
+		TextSubtle = lipgloss.Color("#3B4A63")
 		TextMuted = lipgloss.Color("#64748B")
-		Border = lipgloss.Color("#CBD5E1")
+		Border = lipgloss.Color("#C3CEDD")
 		BorderFocus = lipgloss.Color("#0F766E")
 		Accent = lipgloss.Color("#0F766E")
 	}
@@ -168,8 +186,25 @@ func buildStyles() {
 		Foreground(Accent).
 		Bold(true)
 
+	LogoBadge = lipgloss.NewStyle().
+		Foreground(BgBase).
+		Background(Accent).
+		Bold(true)
+
 	HeaderTotals = lipgloss.NewStyle().
-		Foreground(TextSubtle)
+		Foreground(TextMuted)
+
+	HeaderNum = lipgloss.NewStyle().
+		Foreground(Text).
+		Bold(true)
+
+	HeaderGood = lipgloss.NewStyle().
+		Foreground(Good).
+		Bold(true)
+
+	HeaderWarn = lipgloss.NewStyle().
+		Foreground(Warn).
+		Bold(true)
 
 	TabActive = lipgloss.NewStyle().
 		Foreground(BgBase).
@@ -179,16 +214,33 @@ func buildStyles() {
 	TabInactive = lipgloss.NewStyle().
 		Foreground(TextSubtle)
 
+	TabCount = lipgloss.NewStyle().
+		Foreground(TextMuted)
+
 	Panel = lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(Border)
+		BorderForeground(Border).
+		Background(BgSurface)
 
+	// PanelActive marks the interaction focus (the list): a teal
+	// border on the same lifted surface, Lazygit-style.
+	PanelActive = lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).
+		BorderForeground(BorderFocus).
+		Background(BgSurface)
+
+	// Panel titles are near-white, not accent: teal is reserved for
+	// focus, selection, and status so it keeps meaning.
 	PanelTitle = lipgloss.NewStyle().
-		Foreground(Accent).
+		Foreground(Text).
 		Bold(true)
 
 	PanelMeta = lipgloss.NewStyle().
 		Foreground(TextMuted)
+
+	TableHeader = lipgloss.NewStyle().
+		Foreground(TextSubtle).
+		Bold(true)
 
 	RowName = lipgloss.NewStyle().
 		Foreground(Text).
@@ -207,6 +259,19 @@ func buildStyles() {
 		Foreground(BgBase).
 		Background(Accent).
 		Bold(true)
+
+	// DetailKey is deliberately quiet (subtle, not teal): detail
+	// panes show a key on nearly every line, and an accent on each
+	// one floods the pane. Values carry the brightness instead.
+	DetailKey = lipgloss.NewStyle().
+		Foreground(TextSubtle)
+
+	SectionHead = lipgloss.NewStyle().
+		Foreground(Text).
+		Bold(true)
+
+	Rule = lipgloss.NewStyle().
+		Foreground(Border)
 
 	DotOn = lipgloss.NewStyle().
 		Foreground(Good)
@@ -248,6 +313,10 @@ func buildStyles() {
 		Foreground(Bad).
 		Bold(true)
 
+	StatusWarn = lipgloss.NewStyle().
+		Foreground(Warn).
+		Bold(true)
+
 	StatusHint = lipgloss.NewStyle().
 		Foreground(TextMuted)
 
@@ -265,7 +334,7 @@ func buildStyles() {
 		Foreground(TextMuted)
 
 	DialogTitle = lipgloss.NewStyle().
-		Foreground(Accent).
+		Foreground(Text).
 		Bold(true)
 
 	DialogContent = lipgloss.NewStyle().

@@ -68,12 +68,12 @@ func wrapText(s string, w int) []string {
 	return lines
 }
 
-// kv formats a detail row: dim key, full-width wrapped value.
+// kv formats a detail row: quiet key, bright full-width wrapped value.
 func kv(key, val string, w int) []string {
 	prefix := key + ": "
 	firstW := w - len([]rune(prefix))
 	if firstW < 8 {
-		return []string{styles.FooterKey.Render(key)}
+		return []string{styles.DetailKey.Render(key)}
 	}
 	// The first line shares its width with the prefix; continuation
 	// lines get the full width minus the indent. (v2 panels
@@ -83,12 +83,45 @@ func kv(key, val string, w int) []string {
 	out := make([]string, 0, len(wrapped))
 	for i, line := range wrapped {
 		if i == 0 {
-			out = append(out, styles.FooterKey.Render(prefix)+styles.DialogContent.Render(line))
+			out = append(out, styles.DetailKey.Render(prefix)+styles.DialogContent.Render(line))
 		} else {
 			out = append(out, indent+styles.DialogContent.Render(line))
 		}
 	}
 	return out
+}
+
+// kvStatus is kv with the value colored by statusVal: enable-state
+// reads green/muted instead of uniform bright. Multi-line values fall
+// back to plain kv so width budgets always hold.
+func kvStatus(key, val string, w int) []string {
+	if len([]rune(val)) > w-len([]rune(key))-2 {
+		return kv(key, val, w)
+	}
+	return []string{styles.DetailKey.Render(key+": ") + statusVal(val)}
+}
+
+// rule draws a full-width hairline between detail sections.
+func rule(w int) string {
+	if w < 1 {
+		return ""
+	}
+	return styles.Rule.Render(strings.Repeat("─", w))
+}
+
+// statusVal colors well-known status words semantically while leaving
+// the rest of the value bright.
+func statusVal(val string) string {
+	switch {
+	case val == "installed" || val == "on" || strings.HasSuffix(val, "· ✓ live"):
+		return styles.StatusOk.Render(val)
+	case val == "not installed" || val == "off" || strings.HasPrefix(val, "off ("):
+		return styles.PanelMeta.Render(val)
+	case strings.Contains(val, "✘ unhealthy") || strings.Contains(val, "✘ fail"):
+		return styles.StatusErr.Render(val)
+	default:
+		return styles.DialogContent.Render(val)
+	}
 }
 
 // wrapKV word-wraps s so the first line fits firstW runes and
@@ -217,7 +250,8 @@ func detailTool(m Model, idx, w int) []string {
 		}
 	}
 	lines := []string{titleLine(t.DisplayName, t.Name, w)}
-	lines = append(lines, kv("Status", status, w)...)
+	lines = append(lines, kvStatus("Status", status, w)...)
+	lines = append(lines, rule(w))
 	format := ""
 	if def := config.FindToolByName(t.Name); def != nil {
 		format = string(def.Format)
@@ -243,6 +277,45 @@ func detailTool(m Model, idx, w int) []string {
 		lines = append(lines, kv("Drift",
 			"this tool's definitions differ from other tools (canonical sync: S)", w)...)
 	}
+	// Per-server roster: every definition with its own state dot, so
+	// the pane shows composition instead of trailing blank space.
+	if len(t.MCPServers) > 0 {
+		lines = append(lines, styles.SectionHead.Render("Servers"))
+		names := make([]struct {
+			name string
+			on   bool
+		}, 0, len(t.MCPServers))
+		for _, s := range t.MCPServers {
+			names = append(names, struct {
+				name string
+				on   bool
+			}{s.Name, s.Enabled})
+		}
+		sort.Slice(names, func(i, j int) bool { return names[i].name < names[j].name })
+		const maxServers = 8
+		shown := names
+		if len(shown) > maxServers {
+			shown = shown[:maxServers]
+		}
+		for _, s := range shown {
+			dot := styles.DotOff.Render("○")
+			state, statePlain := styles.PanelMeta.Render("off"), "off"
+			if s.on {
+				dot = styles.DotOn.Render("●")
+				state, statePlain = styles.StatusOk.Render("on"), "on"
+			}
+			// Budget runes before styling: dot + spaces + state.
+			nameW := w - 2 - 2 - len([]rune(statePlain))
+			name := s.name
+			if len([]rune(name)) > nameW {
+				name = truncatePlain(name, nameW)
+			}
+			lines = append(lines, dot+" "+styles.DialogContent.Render(name)+"  "+state)
+		}
+		if extra := len(names) - len(shown); extra > 0 {
+			lines = append(lines, styles.PanelMeta.Render(fmt.Sprintf("… +%d more", extra)))
+		}
+	}
 	return lines
 }
 
@@ -259,7 +332,8 @@ func detailMCP(m Model, idx, w int) []string {
 		status += " · ✘ unhealthy"
 	}
 	lines := []string{titleLine(s.Name, s.Tool, w)}
-	lines = append(lines, kv("Status", status, w)...)
+	lines = append(lines, kvStatus("Status", status, w)...)
+	lines = append(lines, rule(w))
 	lines = append(lines, kv("Scope", s.Scope+" · "+s.SourcePath, w)...)
 	if s.Command != "" {
 		lines = append(lines, kv("Run", strings.Join(append([]string{s.Command}, s.Args...), " "), w)...)
@@ -298,7 +372,7 @@ func detailMCP(m Model, idx, w int) []string {
 			"defined differently across tools — S previews canonical sync", w)...)
 		// Per-tool breakdown: every definition side by side so the
 		// difference is visible without opening each config file.
-		lines = append(lines, styles.FooterKey.Render("Definitions by tool"))
+		lines = append(lines, styles.SectionHead.Render("Definitions by tool"))
 		for _, t := range m.sc.Tools() {
 			for _, d := range t.MCPServers {
 				if d.Name != s.Name {
@@ -345,7 +419,8 @@ func detailSkill(m Model, idx, w int) []string {
 		status = "on"
 	}
 	lines := []string{titleLine(s.Name, s.Tool, w)}
-	lines = append(lines, kv("Status", status, w)...)
+	lines = append(lines, kvStatus("Status", status, w)...)
+	lines = append(lines, rule(w))
 	lines = append(lines, kv("Path", s.Path, w)...)
 	if s.Description != "" {
 		lines = append(lines, kv("About", s.Description, w)...)
@@ -364,7 +439,8 @@ func detailAgent(m Model, idx, w int) []string {
 		status = "on"
 	}
 	lines := []string{titleLine(a.Name, a.Tool, w)}
-	lines = append(lines, kv("Status", status, w)...)
+	lines = append(lines, kvStatus("Status", status, w)...)
+	lines = append(lines, rule(w))
 	lines = append(lines, kv("File", a.Path, w)...)
 	if a.Description != "" {
 		lines = append(lines, kv("About", a.Description, w)...)
@@ -383,6 +459,7 @@ func detailError(m Model, idx, w int) []string {
 		errStr = "unknown error"
 	}
 	lines := []string{titleLine("Error", se.Tool, w)}
+	lines = append(lines, rule(w))
 	lines = append(lines, kv("Path", se.Path, w)...)
 	lines = append(lines, kv("Error", errStr, w)...)
 	lines = append(lines, kv("Fix", "e opens this path in $EDITOR, then r rescans", w)...)
@@ -397,7 +474,7 @@ func skillPreview(path string, w int) []string {
 	if prev == "" {
 		return nil
 	}
-	return append([]string{styles.FooterKey.Render("Preview")}, strings.Split(prev, "\n")...)
+	return append([]string{styles.SectionHead.Render("Preview")}, strings.Split(prev, "\n")...)
 }
 
 // inspectWidth is the overlay content width, shared by openInspect
