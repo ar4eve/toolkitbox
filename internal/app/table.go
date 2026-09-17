@@ -191,6 +191,15 @@ func (m Model) toolCells(r ref, selected bool) table.Row {
 		}
 		cells = append(cells, detail)
 	}
+	if !selected {
+		// Secondary columns stay muted so the primary name keeps
+		// near-white hierarchy (k9s/btop convention).
+		cells[2] = styles.RowDetail.Render(counts)
+		cells[3] = styles.RowDetail.Render(skills)
+		if showDetail {
+			cells[4] = styles.RowDetail.Render(cells[4])
+		}
+	}
 	return cells
 }
 
@@ -229,6 +238,12 @@ func (m Model) mcpCells(r ref, selected bool) table.Row {
 		}
 		cells = append(cells, detail)
 	}
+	if !selected {
+		cells[2] = styles.RowDetail.Render(tool)
+		if showDetail {
+			cells[3] = styles.RowDetail.Render(cells[3])
+		}
+	}
 	return cells
 }
 
@@ -263,6 +278,10 @@ func (m Model) describedCells(name, tool, desc string, on, selected bool) table.
 			desc = "no description"
 		}
 		cells = append(cells, desc)
+	}
+	cells[2] = styles.RowDetail.Render(tool)
+	if showDesc {
+		cells[3] = styles.RowDetail.Render(cells[3])
 	}
 	return cells
 }

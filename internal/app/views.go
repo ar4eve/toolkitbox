@@ -135,6 +135,18 @@ func padRight(s string, w int) string {
 	return s + strings.Repeat(" ", w-n)
 }
 
+// padFull pads a styled chrome line with plain spaces to exactly w
+// visual cells so header/tabs/status/footer are full-bleed: the outer
+// AppStyle background then fills the whole row instead of leaving the
+// terminal default after short content (e.g. a truncated help bar).
+func padFull(s string, w int) string {
+	vw := lipgloss.Width(s)
+	if vw >= w {
+		return s
+	}
+	return s + strings.Repeat(" ", w-vw)
+}
+
 func padOrTruncate(s string, w int) string {
 	runes := []rune(s)
 	if len(runes) > w {
@@ -159,7 +171,7 @@ func (m Model) renderHeader() string {
 		len(m.sc.Skills()), len(m.sc.Agents()))
 	left := styles.AppTitle.Render("◆ toolkitbox")
 	right := styles.HeaderTotals.Render(totals)
-	return padTwoZone(left, "◆ toolkitbox", right, totals, m.width)
+	return padFull(padTwoZone(left, "◆ toolkitbox", right, totals, m.width), m.width)
 }
 
 func (m Model) renderTabs() string {
@@ -183,7 +195,7 @@ func (m Model) renderTabs() string {
 			parts = append(parts, styles.TabInactive.Render(label))
 		}
 	}
-	return " " + strings.Join(parts, " ")
+	return padFull(" "+strings.Join(parts, " "), m.width)
 }
 
 func (m Model) renderSearchLine() string {
@@ -472,37 +484,37 @@ func (m Model) renderStatusLine() string {
 	switch {
 	case m.errorMsg != "":
 		msg := truncatePlain(m.errorMsg, m.width-4)
-		return prefix + styles.StatusErr.Render("✘ "+msg)
+		return padFull(prefix+styles.StatusErr.Render("✘ "+msg), m.width)
 	case m.statusMsg != "":
 		msg := truncatePlain(m.statusMsg, m.width-4)
-		return prefix + styles.StatusOk.Render("✔ "+msg)
+		return padFull(prefix+styles.StatusOk.Render("✔ "+msg), m.width)
 	case m.refreshing || m.loading:
 		msg := truncatePlain(m.spin.View()+" Rescanning configs…", m.width-4)
-		return prefix + styles.StatusHint.Render(msg)
+		return padFull(prefix+styles.StatusHint.Render(msg), m.width)
 	case m.healthPending:
 		target := m.healthTarget
 		if target == "" {
 			target = "server"
 		}
 		msg := truncatePlain(m.spin.View()+" Checking "+target+"…", m.width-4)
-		return prefix + styles.StatusHint.Render(msg)
+		return padFull(prefix+styles.StatusHint.Render(msg), m.width)
 	case m.marketLoading:
 		msg := truncatePlain(m.spin.View()+" Searching skills.sh…", m.width-4)
-		return prefix + styles.StatusHint.Render(msg)
+		return padFull(prefix+styles.StatusHint.Render(msg), m.width)
 	}
 	if desc, ok := m.sc.HistoryTopDesc(); ok {
 		msg := truncatePlain("↶ "+desc+" · u to undo", m.width-4)
-		return prefix + styles.StatusHint.Render(msg)
+		return padFull(prefix+styles.StatusHint.Render(msg), m.width)
 	}
 	// Idle but informative: persistent context segments (left) + undo
 	// depth (right). The line is never blank, so panel math stays exact
 	// and the user always sees live state at a glance.
 	left, right := m.statusContext()
-	return " " + padTwoZone(
+	return padFull(" "+padTwoZone(
 		styles.StatusHint.Render(left), left,
 		styles.StatusHint.Render(right), right,
 		m.width-1,
-	)
+	), m.width)
 }
 
 // statusContext returns the idle status-bar segments: per-tab live state
@@ -577,7 +589,7 @@ func (m Model) renderFooter() string {
 	}
 	hm := m.helpM
 	hm.SetWidth(m.width - 1)
-	return " " + hm.ShortHelpView(bindings)
+	return padFull(" "+hm.ShortHelpView(bindings), m.width)
 }
 
 func (m Model) loadingView() string {
