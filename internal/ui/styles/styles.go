@@ -195,7 +195,7 @@ func buildStyles() {
 		Bold(true)
 
 	RowNameDim = lipgloss.NewStyle().
-		Foreground(TextMuted)
+		Foreground(TextSubtle)
 
 	RowDetail = lipgloss.NewStyle().
 		Foreground(TextSubtle)

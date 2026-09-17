@@ -223,13 +223,16 @@ func detailTool(m Model, idx, w int) []string {
 		format = string(def.Format)
 	}
 	cfg := t.ConfigPath
-	if format != "" {
-		cfg += " (" + format + ")"
-	}
 	lines = append(lines, kv("Config", cfg, w)...)
+	if format != "" {
+		lines = append(lines, kv("Format", format, w)...)
+	}
 	lines = append(lines, kv("Servers",
-		fmt.Sprintf("%d total · %d on · %d off · %d drift · %d project-scoped",
-			len(t.MCPServers), on, len(t.MCPServers)-on, drift, proj), w)...)
+		fmt.Sprintf("%d total · %d on · %d off · %d drift",
+			len(t.MCPServers), on, len(t.MCPServers)-on, drift), w)...)
+	if proj > 0 {
+		lines = append(lines, kv("Scope", fmt.Sprintf("%d project-scoped", proj), w)...)
+	}
 	lines = append(lines, kv("Skills", fmt.Sprintf("%d", len(t.Skills)), w)...)
 	lines = append(lines, kv("Agents", fmt.Sprintf("%d", len(t.Agents)), w)...)
 	if n := m.toolErrCount(t.Name); n > 0 {
