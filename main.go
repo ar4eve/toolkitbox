@@ -39,7 +39,7 @@ Flags:
   --version, -v           version
 
 TUI keys:
-  t/m/s/A/E switch tabs (Tools/MCPs/Skills/Agents/Errors)   H  health check (MCPs)   S/Ctrl+S canonical sync   B marketplace   e edit error
+  t/m/s/A/E switch tabs (Tools/MCPs/Skills/Agents/Errors)   H  health check (MCPs)   S/Ctrl+S canonical sync   B marketplace   e edit error   : palette
 
 TTY fallback:
   When stdout is not a TTY (piped), toolkitbox auto-dumps JSON instead of

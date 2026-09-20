@@ -56,6 +56,10 @@ internal/
 │   ├── model.go           # Bubble Tea v2 model, Update, pending actions, exec
 │   ├── command.go         # Named command registry + layered key dispatch (base/search/overlay)
 │   ├── dialog.go          # Overlay stack: open/close, focus save/restore, modal gate
+│   ├── route.go           # Typed Route union + navigate funnel (tab switches)
+│   ├── focus.go           # Single focus owner + mode stack (list/search/dialog)
+│   ├── toast.go           # Transient toast with TTL + generation-safe expiry
+│   ├── palette.go         # Command palette over the registry (: filterable list)
 │   ├── views.go           # Rendering: tables, dialogs, status bar, help
 │   ├── table.go           # bubbles/table columns + cell builders per tab
 │   ├── detail.go          # Inspect content, kv wrap, glamour previews
