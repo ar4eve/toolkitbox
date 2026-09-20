@@ -1,0 +1,375 @@
+package app
+
+// Command registry: OpenCode-style named commands with layered key
+// dispatch.
+//
+// OpenCode's TUI registers every action once as a named command and
+// routes keys to commands through priority-ordered layers (global,
+// focus/mode-scoped, sequences). The same registry feeds the command
+// palette, slash commands, and the keybinding display, so help can
+// never drift from behavior.
+//
+// This file ports that shape to BubbleTea: each command has a stable
+// name, help metadata, and tab scope; key bindings map raw key strings
+// to command names per input layer (search / overlay / base). handleKey
+// resolves the layer, looks up the command, and runs it — the giant
+// type-switch is gone, and `?` help plus the footer render from the
+// same table that dispatches.
+
+import (
+	"fmt"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/toolkitbox/toolkitbox/internal/scanner"
+)
+
+// inputLayer selects which binding table owns a key press, mirroring
+// OpenTUI's 3-level input model: L1 globals are checked before layers,
+// L2 component fallbacks (text field, huh form) handle what no binding
+// claims, and L3 is this registry.
+type inputLayer int
+
+const (
+	layerBase inputLayer = iota
+	layerSearch
+	layerOverlay
+)
+
+// command is a named action: stable name, help metadata, tab scope,
+// and the effect. Run mutates the model and optionally returns a Cmd.
+type command struct {
+	name   string // e.g. "tab.mcps", "toggle", "health"
+	title  string // palette/help title
+	desc   string // help description
+	tabs   []Tab  // nil = every tab
+	hidden bool   // layer-internal helper: dispatchable, not listed
+	run    func(m *Model) tea.Cmd
+}
+
+// keyBinding maps one raw key string (KeyPressMsg.String()) to a
+// command inside a single layer.
+type keyBinding struct {
+	key string
+	cmd string
+}
+
+var appCommands = map[string]command{}
+var baseBindings []keyBinding
+var searchBindings []keyBinding
+var overlayBindings []keyBinding
+
+func defCommand(c command, keys ...string) {
+	appCommands[c.name] = c
+	for _, k := range keys {
+		baseBindings = append(baseBindings, keyBinding{key: k, cmd: c.name})
+	}
+}
+
+func init() {
+	// --- navigation (every tab) ---
+	defCommand(command{name: "nav.up", title: "Move up", desc: "navigate list",
+		run: func(m *Model) tea.Cmd { m.move(-1); return nil }}, "up", "k", "ctrl+p")
+	defCommand(command{name: "nav.down", title: "Move down", desc: "navigate list",
+		run: func(m *Model) tea.Cmd { m.move(1); return nil }}, "down", "j", "ctrl+n")
+	defCommand(command{name: "nav.pageUp", title: "Page up", desc: "page up/down",
+		run: func(m *Model) tea.Cmd { m.move(-m.visibleItems()); return nil }}, "pgup", "ctrl+b")
+	defCommand(command{name: "nav.pageDown", title: "Page down", desc: "page up/down",
+		run: func(m *Model) tea.Cmd { m.move(m.visibleItems()); return nil }}, "pgdown", "ctrl+f")
+	defCommand(command{name: "nav.top", title: "Jump to top", desc: "jump to top / bottom",
+		run: func(m *Model) tea.Cmd { m.setSelection(0); return nil }}, "g", "home")
+	defCommand(command{name: "nav.bottom", title: "Jump to bottom", desc: "jump to top / bottom",
+		run: func(m *Model) tea.Cmd { m.setSelection(maxInt(0, m.listLen()-1)); return nil }}, "G", "end")
+
+	// --- tabs ---
+	switchTab := func(tab Tab) func(m *Model) tea.Cmd {
+		return func(m *Model) tea.Cmd {
+			m.activeTab = tab
+			m.sel[tab] = 0
+			m.scroll[tab] = 0
+			m.clampSelections()
+			return nil
+		}
+	}
+	defCommand(command{name: "tab.tools", title: "Tools tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabTools)}, "t")
+	defCommand(command{name: "tab.mcps", title: "MCPs tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabMCPs)}, "m")
+	defCommand(command{name: "tab.skills", title: "Skills tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabSkills)}, "s")
+	defCommand(command{name: "tab.agents", title: "Agents tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabAgents)}, "A")
+	defCommand(command{name: "tab.errors", title: "Errors tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabErrors)}, "E")
+
+	// --- actions ---
+	defCommand(command{name: "quit", title: "Quit", desc: "quit",
+		run: func(m *Model) tea.Cmd { return tea.Quit }}, "q")
+	defCommand(command{name: "help", title: "Help", desc: "close help",
+		run: func(m *Model) tea.Cmd { m.openHelp(); m.openOverlay(overlayHelp); return nil }}, "?")
+	defCommand(command{name: "search", title: "Filter", desc: "start filtering",
+		run: func(m *Model) tea.Cmd {
+			m.searching = true
+			m.searchQuery = ""
+			m.searchInput.SetValue("")
+			m.searchInput.Placeholder = "filter…"
+			return m.searchInput.Focus()
+		}}, "/")
+	defCommand(command{name: "rescan", title: "Rescan", desc: "rescan configs",
+		run: func(m *Model) tea.Cmd {
+			m.refreshing = true
+			return tea.Batch(scanCmd(), spinCmd())
+		}}, "r")
+	defCommand(command{name: "toggle.enter", title: "Toggle (enter)", desc: "toggle (confirm with y)",
+		run: func(m *Model) tea.Cmd { m.requestToggle(false); return nil }}, "enter")
+	defCommand(command{name: "toggle.space", title: "Toggle (space)", desc: "toggle (confirm with y)",
+		run: func(m *Model) tea.Cmd { m.requestToggle(true); return nil }}, "space")
+	defCommand(command{name: "toggle.all", title: "Toggle all listed", desc: "toggle all listed MCP servers",
+		tabs: []Tab{TabMCPs},
+		run: func(m *Model) tea.Cmd {
+			if m.activeTab == TabMCPs {
+				m.buildToggleAll()
+			}
+			return nil
+		}}, "a")
+	defCommand(command{name: "undo", title: "Undo", desc: "undo last change (restores backup)",
+		run: func(m *Model) tea.Cmd {
+			if desc, ok := m.sc.HistoryTopDesc(); ok {
+				m.pending = pendingAction{kind: confirmUndo, label: desc, undoDesc: desc}
+				m.openOverlay(overlayConfirm)
+			} else {
+				m.statusMsg = "Nothing to undo yet"
+			}
+			return nil
+		}}, "u")
+	defCommand(command{name: "health", title: "Health check", desc: "health check selected server (confirm; runs its command)",
+		tabs: []Tab{TabMCPs},
+		run:  func(m *Model) tea.Cmd { m.requestHealth(); return nil }}, "H")
+	defCommand(command{name: "sync.dry", title: "Canonical sync dry-run", desc: "canonical sync dry-run / apply",
+		run: func(m *Model) tea.Cmd { m.syncDryRun(); return nil }}, "S")
+	defCommand(command{name: "sync.apply", title: "Canonical sync apply", desc: "canonical sync dry-run / apply",
+		run: func(m *Model) tea.Cmd { return m.syncApply() }}, "ctrl+s")
+	defCommand(command{name: "inspect", title: "Inspect", desc: "inspect selected item (full details)",
+		run: func(m *Model) tea.Cmd {
+			if m.listLen() > 0 {
+				m.openInspect()
+				m.openOverlay(overlayDetail)
+			}
+			return nil
+		}}, "i")
+	defCommand(command{name: "market", title: "Marketplace", desc: "search skills.sh marketplace",
+		run: func(m *Model) tea.Cmd {
+			m.activeTab = TabSkills
+			m.marketMode = true
+			m.searching = true
+			m.searchQuery = ""
+			m.searchInput.SetValue("")
+			m.searchInput.Placeholder = "skills.sh query…"
+			m.statusMsg = "Marketplace: type query, Enter searches skills.sh, esc cancels"
+			return m.searchInput.Focus()
+		}}, "B")
+	defCommand(command{name: "edit", title: "Edit error path", desc: "open error path in $EDITOR (Errors tab)",
+		tabs: []Tab{TabErrors},
+		run:  func(m *Model) tea.Cmd { return m.requestEdit() }}, "e")
+	defCommand(command{name: "clear", title: "Clear messages", desc: "dismiss status/error",
+		run: func(m *Model) tea.Cmd { m.errorMsg = ""; m.statusMsg = ""; return nil }}, "esc", "escape")
+
+	// --- search layer ---
+	searchBindings = []keyBinding{
+		{key: "esc", cmd: "search.cancel"},
+		{key: "escape", cmd: "search.cancel"},
+		{key: "enter", cmd: "search.submit"},
+	}
+	appCommands["search.cancel"] = command{name: "search.cancel", hidden: true, title: "Cancel search", desc: "filter live · backspace deletes · esc clears",
+		run: func(m *Model) tea.Cmd {
+			m.searching = false
+			m.searchQuery = ""
+			m.searchInput.SetValue("")
+			m.searchInput.Blur()
+			m.marketMode = false
+			m.clampSelections()
+			return nil
+		}}
+	appCommands["search.submit"] = command{name: "search.submit", hidden: true, title: "Submit search", desc: "filter live · backspace deletes · esc clears",
+		run: func(m *Model) tea.Cmd {
+			if m.marketMode {
+				q := strings.TrimSpace(m.searchQuery)
+				m.marketMode = false
+				m.searching = false
+				m.searchQuery = ""
+				m.searchInput.SetValue("")
+				m.searchInput.Blur()
+				m.marketLoading = true
+				m.showMarket = false
+				m.statusMsg = "Searching skills.sh for \"" + q + "\"…"
+				return searchMarketplaceCmd(q)
+			}
+			return nil
+		}}
+
+	// --- overlay layer: esc closes the top overlay (any other key
+	// falls through to the overlay's own handler: dismiss, or the
+	// huh form for confirmations).
+	overlayBindings = []keyBinding{
+		{key: "esc", cmd: "overlay.close"},
+		{key: "escape", cmd: "overlay.close"},
+	}
+	appCommands["overlay.close"] = command{name: "overlay.close", hidden: true, title: "Close overlay", desc: "? / esc closes",
+		run: func(m *Model) tea.Cmd { m.closeTopOverlay(); return nil }}
+}
+
+// lookupKey resolves a raw key to its command in the given layer.
+func lookupKey(bindings []keyBinding, key string) *command {
+	for _, b := range bindings {
+		if b.key == key {
+			if c, ok := appCommands[b.cmd]; ok {
+				return &c
+			}
+		}
+	}
+	return nil
+}
+
+// commandsForTab lists base-layer commands visible on a tab: globals
+// plus tab-scoped ones. Powers help and (later) a command palette.
+func commandsForTab(tab Tab) []command {
+	out := make([]command, 0, len(appCommands))
+	for _, c := range appCommands {
+		if c.hidden {
+			continue // layer-internal helper, not a user command
+		}
+		if len(c.tabs) == 0 {
+			out = append(out, c) // global: visible everywhere
+			continue
+		}
+		for _, t := range c.tabs {
+			if t == tab {
+				out = append(out, c)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// handleKey routes a key press through the layer stack: L1 globals
+// (ctrl+c always quits), then the owning layer's registry, then the
+// L2 component fallback (search field, huh form, any-key dismiss).
+func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	key := msg.String()
+
+	// L1: global exit key, before any layer.
+	if key == "ctrl+c" {
+		return m, tea.Quit
+	}
+
+	if m.searching {
+		if c := lookupKey(searchBindings, key); c != nil {
+			return m, c.run(&m)
+		}
+		// L2: the text field owns all other keys: real cursor
+		// movement, unicode, paste, in-place scrolling.
+		var cmd tea.Cmd
+		m.searchInput, cmd = m.searchInput.Update(msg)
+		m.searchQuery = m.searchInput.Value()
+		m.clampSelections()
+		return m, cmd
+	}
+
+	if m.overlayOpen() {
+		if c := lookupKey(overlayBindings, key); c != nil {
+			return m, c.run(&m)
+		}
+		return m.overlayFallback(msg)
+	}
+
+	if c := lookupKey(baseBindings, key); c != nil {
+		return m, c.run(&m)
+	}
+	return m, nil
+}
+
+// requestToggle builds the pending toggle for enter/space. Space
+// reports when there is nothing to toggle; enter stays silent.
+func (m *Model) requestToggle(notice bool) {
+	m.buildPending()
+	if m.pending.kind != confirmNone {
+		m.openOverlay(overlayConfirm)
+	} else if notice {
+		m.statusMsg = "Nothing to toggle here"
+	}
+}
+
+// requestHealth arms the MCP health-check confirmation (MCPs tab only).
+func (m *Model) requestHealth() {
+	if m.activeTab != TabMCPs {
+		m.statusMsg = "Health check: switch to MCPs tab (m) then press H"
+		return
+	}
+	refs := m.filteredMCPRefs()
+	if len(refs) == 0 || m.sel[TabMCPs] >= len(refs) {
+		m.statusMsg = "No MCP selected"
+		return
+	}
+	srv := m.sc.MCPServers()[refs[m.sel[TabMCPs]].idx]
+	// Probing a stdio server executes its command: confirm first.
+	label := "Check health of MCP server " + srv.Name + " (" + srv.Tool + ")?"
+	if srv.Command != "" {
+		label += " Runs: " + strings.Join(append([]string{srv.Command}, srv.Args...), " ")
+	}
+	m.pending = pendingAction{
+		kind:  confirmHealth,
+		mcp:   refs[m.sel[TabMCPs]],
+		label: label,
+	}
+	m.openOverlay(overlayConfirm)
+}
+
+// syncDryRun previews canonical → tools without writing.
+func (m *Model) syncDryRun() {
+	res, err := m.sc.SyncCanonical(nil, true)
+	if err != nil {
+		m.errorMsg = err.Error()
+		return
+	}
+	total := 0
+	for _, c := range res {
+		total += c
+	}
+	if total == 0 {
+		m.statusMsg = "Canonical sync: nothing to do (all tools up to date)"
+	} else {
+		m.statusMsg = fmt.Sprintf("Canonical sync dry-run: %d servers would change (press Ctrl+S to apply)", total)
+	}
+}
+
+// syncApply pushes canonical → tools and rescans.
+func (m *Model) syncApply() tea.Cmd {
+	res, err := m.sc.SyncCanonical(nil, false)
+	if err != nil {
+		m.errorMsg = err.Error()
+		return nil
+	}
+	total := 0
+	for _, c := range res {
+		total += c
+	}
+	m.statusMsg = fmt.Sprintf("Synced canonical → %d servers", total)
+	m.refreshing = true
+	return tea.Batch(scanCmd(), spinCmd())
+}
+
+// requestEdit opens the selected error's path in $EDITOR, or explains
+// what `e` does outside the Errors tab.
+func (m *Model) requestEdit() tea.Cmd {
+	if m.activeTab == TabErrors {
+		if cmd, err := m.editorCmd(); err != nil {
+			m.errorMsg = err.Error()
+		} else if cmd != nil {
+			return cmd
+		}
+		return nil
+	}
+	if m.errorMsg != "" {
+		// generic 'e' opens failing config (if path present in errorMsg)
+		m.errorMsg = humanizeErr(scanner.ErrCommentedConfig) + " (press e in Errors tab)"
+	} else {
+		m.statusMsg = "Nothing to edit here (switch to Errors tab with 'E')"
+	}
+	return nil
+}

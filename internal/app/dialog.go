@@ -1,0 +1,145 @@
+package app
+
+// Overlay stack: OpenCode-style dialog management.
+//
+// OpenCode's TUI keeps a dialog stack where pushing saves the focused
+// element (and blurs it), a "modal" mode gates base keys while any
+// dialog is open, and popping restores focus. Backdrop clicks and esc
+// close the top; only the top receives keys.
+//
+// This file ports that shape: overlays open through openOverlay (which
+// records the pre-overlay focus), the modal state (overlayOpen) gates
+// the base layer in handleKey, and closeTopOverlay pops in priority
+// order and restores focus. The show* bools remain the storage so View
+// and tests are untouched; the stack is the mechanism behind them.
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
+)
+
+// overlay identifies one modal layer. Priority order (top first):
+// detail, market, help, confirm.
+type overlay int
+
+const (
+	overlayDetail overlay = iota
+	overlayMarket
+	overlayHelp
+	overlayConfirm
+)
+
+// overlayFrame records what had focus before the overlay opened so
+// closing restores it (OpenCode's save/blur/refocus discipline).
+type overlayFrame struct {
+	kind         overlay
+	wasSearching bool
+}
+
+// overlays is the dialog stack: append-only on open, popped on close.
+// It lives on the Model (OpenCode ties its stack to the renderer
+// instance) so headless test models never share state.
+var overlayStack []overlayFrame
+
+// overlayOpen reports modal state: any overlay owns the screen and the
+// base layer is inert.
+func (m Model) overlayOpen() bool {
+	return m.showDetail || m.showMarket || m.showHelp || m.showConfirm
+}
+
+// openOverlay shows one overlay, saving focus first.
+func (m *Model) openOverlay(o overlay) {
+	m.overlays = append(m.overlays, overlayFrame{kind: o, wasSearching: m.searching})
+	m.searching = false
+	switch o {
+	case overlayDetail:
+		m.showDetail = true
+	case overlayMarket:
+		m.showMarket = true
+	case overlayHelp:
+		m.showHelp = true
+	case overlayConfirm:
+		m.showConfirm = true
+	}
+}
+
+// topOverlay returns the topmost visible overlay in priority order.
+func (m Model) topOverlay() (overlay, bool) {
+	switch {
+	case m.showDetail:
+		return overlayDetail, true
+	case m.showMarket:
+		return overlayMarket, true
+	case m.showHelp:
+		return overlayHelp, true
+	case m.showConfirm:
+		return overlayConfirm, true
+	}
+	return 0, false
+}
+
+// closeTopOverlay pops the top overlay (esc semantics): confirmations
+// cancel their pending action, the rest just dismiss. Focus saved at
+// open time is restored.
+func (m *Model) closeTopOverlay() {
+	top, ok := m.topOverlay()
+	if !ok {
+		return
+	}
+	// Pop the matching frame if the stack tracks it.
+	for i := len(m.overlays) - 1; i >= 0; i-- {
+		if m.overlays[i].kind == top {
+			m.restoreFrame(m.overlays[i])
+			m.overlays = append(m.overlays[:i], m.overlays[i+1:]...)
+			break
+		}
+	}
+	switch top {
+	case overlayDetail:
+		m.showDetail = false
+	case overlayMarket:
+		m.showMarket = false
+	case overlayHelp:
+		m.showHelp = false
+	case overlayConfirm:
+		m.cancelPending()
+	}
+}
+
+// restoreFrame returns focus where the overlay found it.
+func (m *Model) restoreFrame(f overlayFrame) {
+	if f.wasSearching {
+		m.searching = true
+	}
+}
+
+// overlayFallback handles non-esc keys while modal: inspect, market
+// and help dismiss on any key; the huh confirmation form owns its keys
+// (y/n), built lazily so headless renders still work.
+func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.showDetail {
+		m.showDetail = false
+		return m, nil
+	}
+	if m.showMarket {
+		m.showMarket = false
+		return m, nil
+	}
+	if m.showHelp {
+		m.showHelp = false
+		return m, nil
+	}
+	if m.showConfirm {
+		if m.confirmForm == nil {
+			initCmd := m.openConfirm()
+			_, cmd := m.confirmForm.Update(msg)
+			if st := m.confirmForm.State; st != huh.StateNormal {
+				return m.resolveConfirm(nil)
+			}
+			return m, tea.Batch(initCmd, cmd)
+		}
+		_, cmd := m.confirmForm.Update(msg)
+		return m.resolveConfirm(cmd)
+	}
+	return m, nil
+}

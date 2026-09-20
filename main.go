@@ -47,6 +47,7 @@ TTY fallback:
 
 Env:
   NO_COLOR=1              disable colors (respects lipgloss)
+  TOOLKITBOX_THEME=name   palette: storm (default), catppuccin-mocha, tokyonight, nord
   EDITOR                  used with 'e' in Errors tab to open failing config
   TOOLKITBOX_ALLOW_COMMENT_STRIP=1  allow stripping // comments on toggle (unsafe)
 
