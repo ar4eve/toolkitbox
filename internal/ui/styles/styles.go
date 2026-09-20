@@ -7,11 +7,13 @@ import (
 	"charm.land/lipgloss/v2/compat"
 )
 
-// Palette: "Storm & Signal" — deep storm base, lifted panel surfaces,
-// one teal brand accent, semantic status colors. Researched from the
+// Palette: "Storm & Signal" — deep storm base, one teal brand accent,
+// semantic status colors, single flat surface. Researched from the
 // Lazygit/k9s/btop design systems: color carries meaning (status,
-// focus, selection) instead of decorating every label, panels float
-// on the base as cards, and the list panel owns the focus border.
+// focus, selection) instead of decorating labels; the layout is
+// borderless (hairline rules separate chrome from content, never
+// boxes), so sparse lists read clean instead of unfinished; the
+// selection bar owns the accent, Lazygit-style.
 var (
 	Accent = lipgloss.Color("#2DD4BF")
 
@@ -40,9 +42,10 @@ var (
 	HeaderGood   lipgloss.Style
 	HeaderWarn   lipgloss.Style
 
-	TabActive   lipgloss.Style
-	TabInactive lipgloss.Style
-	TabCount    lipgloss.Style
+	TabActive      lipgloss.Style
+	TabActiveCount lipgloss.Style
+	TabInactive    lipgloss.Style
+	TabCount       lipgloss.Style
 
 	Panel       lipgloss.Style
 	PanelActive lipgloss.Style
@@ -207,8 +210,14 @@ func buildStyles() {
 		Bold(true)
 
 	TabActive = lipgloss.NewStyle().
-		Foreground(BgBase).
-		Background(Accent).
+		Foreground(Text).
+		Bold(true)
+
+	// TabActiveCount lights the active tab's count in the brand
+	// accent: the eye lands on "where am I + how much" with no
+	// solid blocks (borderless chrome reads modern, not legacy).
+	TabActiveCount = lipgloss.NewStyle().
+		Foreground(Accent).
 		Bold(true)
 
 	TabInactive = lipgloss.NewStyle().
@@ -239,8 +248,7 @@ func buildStyles() {
 		Foreground(TextMuted)
 
 	TableHeader = lipgloss.NewStyle().
-		Foreground(TextSubtle).
-		Bold(true)
+		Foreground(TextMuted)
 
 	RowName = lipgloss.NewStyle().
 		Foreground(Text).

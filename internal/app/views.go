@@ -20,8 +20,9 @@ const (
 	tabErrorsLabel = "Errors"
 )
 
-// chromeHeight: header + tabs + status + footer, plus the search line
-// while a search is active.
+// chromeHeight: header + tabs + top rule + section title — the lines
+// above the table header — plus the search line while searching. Mouse
+// clicks subtract exactly this to reach the first data row.
 func (m Model) chromeHeight() int {
 	c := 4
 	if m.searching {
@@ -30,7 +31,9 @@ func (m Model) chromeHeight() int {
 	return c
 }
 
-// panelRows is the number of text lines inside the list panel borders.
+// panelRows is the number of text lines in the borderless section block:
+// title + table window + blank fill. The two hairline rules, status and
+// footer take the remaining 6 lines (7 while searching).
 func (m Model) panelRows() int {
 	rows := m.height - m.chromeHeight() - 2
 	if rows < 1 {
@@ -40,10 +43,9 @@ func (m Model) panelRows() int {
 }
 
 func (m Model) innerWidth() int {
-	// v2 Width() spans border + padding + content, and content that
-	// exceeds the inner area word-wraps: the content budget is the
-	// panel width minus 2 (borders) minus 2 (horizontal padding).
-	w := m.width - 6 // panel borders + horizontal padding
+	// No panel boxes anymore: one gutter column on the left, content
+	// fills the rest. Tables size their columns from this budget.
+	w := m.width - 2 // left gutter + right edge
 	if w < 10 {
 		return 10
 	}
@@ -75,7 +77,7 @@ func (m Model) View() tea.View {
 		if m.searching {
 			lines = append(lines, m.renderSearchLine())
 		}
-		lines = append(lines, m.renderActivePanel(), m.renderStatusLine(), m.renderFooter())
+		lines = append(lines, m.renderRule(), m.renderActivePanel(), m.renderRule(), m.renderStatusLine(), m.renderFooter())
 		body := strings.Join(lines, "\n")
 		content = styles.AppStyle.Width(m.width).Render(body)
 	}
@@ -207,7 +209,11 @@ func (m Model) renderTabs() string {
 	parts := make([]string, 0, len(tabs))
 	for _, t := range tabs {
 		if t.active {
-			parts = append(parts, styles.TabActive.Render(fmt.Sprintf(" %s %d ", t.label, t.count)))
+			// Active tab: bright label + accent count, no block.
+			// Borderless navigation reads as tabs, not buttons.
+			parts = append(parts,
+				styles.TabActive.Render(" "+t.label+" ")+
+					styles.TabActiveCount.Render(fmt.Sprintf("%d ", t.count)))
 		} else {
 			// Inactive tabs split name/count brightness so the bar
 			// reads as navigation, not one gray block.
@@ -268,26 +274,52 @@ func (m Model) unfilteredTotal() int {
 	}
 }
 
+// renderRule is the full-width hairline dividing chrome from content.
+// Borderless sections read as one surface; rules do the separating.
+func (m Model) renderRule() string {
+	return styles.Rule.Render(strings.Repeat("─", m.width))
+}
+
+// fitLine left-gutters a styled content line and pads it to exactly the
+// block width so selection bars and rules span edge to edge.
+func fitLine(s string, blockW int) string {
+	vw := lipgloss.Width(s)
+	avail := blockW - 1 - vw
+	if avail < 0 {
+		return " " + s
+	}
+	return " " + s + strings.Repeat(" ", avail)
+}
+
 func (m Model) renderActivePanel() string {
-	list := m.renderListOnly()
-	if !m.sidePane() {
-		return list
-	}
-	// Wide + tall terminals: live master-detail. The list keeps ~62% on
-	// the left; the selected item's full details fill the right pane
-	// instead of dead space (the `i` overlay remains for small screens).
-	listW := m.width * 62 / 100
-	if listW < 50 {
-		listW = 50
-	}
-	detailW := m.width - listW
-	if detailW < 30 {
-		return list
+	listW := m.width
+	detailW := 0
+	if m.sidePane() {
+		// Wide + tall terminals: live master-detail. The list keeps ~62%
+		// on the left; the selected item's full details fill the right
+		// side instead of dead space (the `i` overlay remains for small
+		// screens). A single hairline column separates the panes.
+		listW = m.width * 62 / 100
+		if listW < 50 {
+			listW = 50
+		}
+		detailW = m.width - listW - 3
+		if detailW < 30 {
+			listW, detailW = m.width, 0
+		}
 	}
 	lm := m
 	lm.width = listW
+	list := lm.renderListOnly()
+	if detailW <= 0 {
+		return list
+	}
+	sep := make([]string, 0, m.panelRows())
+	for range m.panelRows() {
+		sep = append(sep, styles.Rule.Render(" │ "))
+	}
 	detail := m.renderSidePanel(detailW)
-	return lipgloss.JoinHorizontal(lipgloss.Top, lm.renderListOnly(), detail)
+	return lipgloss.JoinHorizontal(lipgloss.Top, list, strings.Join(sep, "\n"), detail)
 }
 
 // sidePane reports whether the terminal is large enough for the live
@@ -296,10 +328,11 @@ func (m Model) sidePane() bool {
 	return m.width >= 130 && m.height >= 34
 }
 
-// renderSidePanel draws the bordered detail pane for the current
-// selection at the given total width.
+// renderSidePanel draws the borderless detail column for the current
+// selection at the given total width: title line, detail lines, blank
+// fill, and a wayfinding hint pinned to the bottom row.
 func (m Model) renderSidePanel(w int) string {
-	innerW := w - 6 // panel borders + horizontal padding (see innerWidth)
+	innerW := w - 2 // left gutter + right edge
 	if innerW < 10 {
 		innerW = 10
 	}
@@ -308,7 +341,7 @@ func (m Model) renderSidePanel(w int) string {
 		styles.PanelMeta.Render("i for full"), "i for full",
 		innerW,
 	)
-	rows := []string{titleLine}
+	rows := []string{fitLine(titleLine, w)}
 	lines := m.detailLines(innerW)
 	maxLines := m.panelRows() - 1
 	if maxLines < 1 {
@@ -319,26 +352,24 @@ func (m Model) renderSidePanel(w int) string {
 		overflow = len(lines) - maxLines
 		lines = lines[:maxLines]
 	}
-	rows = append(rows, lines...)
+	for _, ln := range lines {
+		rows = append(rows, fitLine(ln, w))
+	}
 	if overflow > 0 {
-		rows = append(rows, styles.PanelMeta.Render(fmt.Sprintf("… +%d more (i)", overflow)))
+		rows = append(rows, fitLine(styles.PanelMeta.Render(fmt.Sprintf("… +%d more (i)", overflow)), w))
 	}
 	for len(rows) < m.panelRows() {
-		rows = append(rows, "")
+		rows = append(rows, fitLine("", w))
 	}
 	rows = rows[:m.panelRows()]
 	// When the selection's details are shorter than the pane, pin a
 	// wayfinding hint to the bottom row instead of trailing blanks —
 	// the pane never reads as dead space.
 	if len(lines)+1 < m.panelRows() && overflow == 0 {
-		hint := truncatePlain("i full details · space toggle · H health (MCPs)", innerW)
-		rows[m.panelRows()-1] = styles.PanelMeta.Render(hint)
+		hint := truncatePlain("i details · space toggle · H health", innerW)
+		rows[m.panelRows()-1] = fitLine(styles.PanelMeta.Render(hint), w)
 	}
-	return styles.Panel.
-		Width(w-2).
-		Height(m.panelRows()).
-		Padding(0, 1).
-		Render(strings.Join(rows, "\n"))
+	return strings.Join(rows, "\n")
 }
 
 func (m Model) renderListOnly() string {
@@ -358,10 +389,13 @@ func (m Model) renderListOnly() string {
 	}
 }
 
-// renderListPanel draws the bordered panel: a title line with scroll
+// renderListPanel draws the borderless section: a title line with scroll
 // metadata, then the visible window rendered as a real table (column
-// headers + truncation + selection highlight from bubbles/table).
+// headers + truncation + selection highlight from bubbles/table), blank
+// fill below. No boxes: the hairline rules above and below do the
+// framing, so short lists leave clean surface, not empty cards.
 func (m Model) renderListPanel(title string, refs []ref, tab Tab) string {
+	blockW := m.width
 	innerW := m.innerWidth()
 	total := len(refs)
 	visible := m.visibleItems()
@@ -389,13 +423,13 @@ func (m Model) renderListPanel(title string, refs []ref, tab Tab) string {
 	)
 
 	rows := make([]string, 0, m.panelRows())
-	rows = append(rows, titleLine)
+	rows = append(rows, fitLine(titleLine, blockW))
 
 	if total == 0 {
 		msg, hint := m.emptyStateText(tab)
-		rows = append(rows, "", m.centeredInWidth(styles.EmptyTitle.Render(msg), innerW))
+		rows = append(rows, fitLine("", blockW), fitLine(m.centeredInWidth(styles.EmptyTitle.Render(msg), innerW), blockW))
 		if hint != "" {
-			rows = append(rows, m.centeredInWidth(styles.EmptyHint.Render(hint), innerW))
+			rows = append(rows, fitLine(m.centeredInWidth(styles.EmptyHint.Render(hint), innerW), blockW))
 		}
 	} else {
 		// The table stays blurred: our sel[]/scroll[] remain the single
@@ -412,20 +446,17 @@ func (m Model) renderListPanel(title string, refs []ref, tab Tab) string {
 		tbl.SetHeight(m.panelRows() - 1)
 		tbl.SetRows(m.tableRows(tab, refs, start, end))
 		tbl.SetCursor(m.sel[tab] - start)
-		rows = append(rows, strings.Split(tbl.View(), "\n")...)
+		for _, r := range strings.Split(tbl.View(), "\n") {
+			rows = append(rows, fitLine(r, blockW))
+		}
 	}
 
 	for len(rows) < m.panelRows() {
-		rows = append(rows, "")
+		rows = append(rows, fitLine("", blockW))
 	}
 	rows = rows[:m.panelRows()]
 
-	// The list owns the interaction focus: teal border, Lazygit-style.
-	return styles.PanelActive.
-		Width(m.width-2).
-		Height(m.panelRows()).
-		Padding(0, 1).
-		Render(strings.Join(rows, "\n"))
+	return strings.Join(rows, "\n")
 }
 
 // tabStateMeta is the per-tab enable-state summary shown next to the
