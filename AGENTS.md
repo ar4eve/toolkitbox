@@ -53,12 +53,16 @@ internal/
 │   ├── parse.go           # JSON/JSONC/YAML/TOML decoding, safe coercion
 │   └── write.go           # Backup + atomic writes, format-aware toggle writers
 ├── app/
-│   ├── model.go           # Bubble Tea v2 model, key handling, actions
+│   ├── model.go           # Bubble Tea v2 model, Update, pending actions, exec
+│   ├── command.go         # Named command registry + layered key dispatch (base/search/overlay)
+│   ├── dialog.go          # Overlay stack: open/close, focus save/restore, modal gate
 │   ├── views.go           # Rendering: tables, dialogs, status bar, help
 │   ├── table.go           # bubbles/table columns + cell builders per tab
 │   ├── detail.go          # Inspect content, kv wrap, glamour previews
 │   └── list.go            # Filtering refs + scroll windowing
-└── ui/styles/styles.go    # Teal/mint theme, dark/light via SetDark
+└── ui/styles/
+    ├── styles.go          # Style vars, dark/light via SetDark, buildStyles
+    └── themes.go          # Named theme registry (storm/catppuccin-mocha/tokyonight/nord)
 ```
 
 ## Layout

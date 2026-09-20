@@ -122,57 +122,19 @@ func Init() {
 	if !mono && stdoutIsTTY() && !compat.HasDarkBackground {
 		dark = false
 	}
-	SetDark(dark)
+	themeName = "storm"
+	darkMode = dark
+	themeFromEnv() // TOOLKITBOX_THEME picks the family; default storm
+	applyPalette()
 }
 
-// SetDark applies the dark (true) or light (false) palette and rebuilds
-// every style. NO_COLOR / TERM=dumb always wins (monochrome).
+// SetDark applies the dark (true) or light (false) palette variant and
+// rebuilds every style. NO_COLOR / TERM=dumb always wins (monochrome).
 func SetDark(dark bool) {
+	// Idempotent: may run more than once per process (Init,
+	// background-color updates); applyPalette fully resolves.
 	darkMode = dark
-	// Reset to the dark defaults first so SetDark is idempotent: it may
-	// run more than once per process (Init, background-color updates)
-	// and branches below must not compound across calls.
-	Accent = lipgloss.Color("#2DD4BF")
-	BgBase = lipgloss.Color("#0A101D")
-	BgSurface = lipgloss.Color("#131C30")
-	BgOverlay = lipgloss.Color("#1E2A44")
-	Text = lipgloss.Color("#E8EEF7")
-	TextSubtle = lipgloss.Color("#9AA8C0")
-	TextMuted = lipgloss.Color("#5F6E89")
-	Border = lipgloss.Color("#2C3E5E")
-	BorderFocus = lipgloss.Color("#2DD4BF")
-	Good = lipgloss.Color("#4ADE80")
-	Warn = lipgloss.Color("#FBBF24")
-	Bad = lipgloss.Color("#F87171")
-	// NO_COLOR / TERM=dumb: disable palette, render monochrome (WCAG + piped).
-	// v2 expresses "no color" as lipgloss.NoColor, not an empty string.
-	if mono {
-		BgBase = lipgloss.NoColor{}
-		BgSurface = lipgloss.NoColor{}
-		BgOverlay = lipgloss.NoColor{}
-		Border = lipgloss.NoColor{}
-		BorderFocus = lipgloss.NoColor{}
-		Accent = lipgloss.NoColor{}
-		Text = lipgloss.NoColor{}
-		TextSubtle = lipgloss.NoColor{}
-		TextMuted = lipgloss.NoColor{}
-		Good = lipgloss.NoColor{}
-		Warn = lipgloss.NoColor{}
-		Bad = lipgloss.NoColor{}
-	} else if !darkMode {
-		// Light-background adapt: panels stay white cards on a soft
-		// gray canvas so the layered-surface system survives.
-		BgBase = lipgloss.Color("#E8EDF4")
-		BgSurface = lipgloss.Color("#FFFFFF")
-		BgOverlay = lipgloss.Color("#DCE4EF")
-		Text = lipgloss.Color("#0F172A")
-		TextSubtle = lipgloss.Color("#3B4A63")
-		TextMuted = lipgloss.Color("#64748B")
-		Border = lipgloss.Color("#C3CEDD")
-		BorderFocus = lipgloss.Color("#0F766E")
-		Accent = lipgloss.Color("#0F766E")
-	}
-	buildStyles()
+	applyPalette()
 }
 
 // IsDark reports the active palette (tests, component defaults).
