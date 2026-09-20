@@ -327,8 +327,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			// Absolute Y → row index: above the first data row sit the
-			// top chrome (header + tabs [+ search]) plus the panel's
-			// border-top and title line — exactly chromeHeight() lines.
+			// top chrome (header + tabs [+ search] + rule) plus the
+			// section title line — exactly chromeHeight() lines.
 			clickRow := msg.Y - m.chromeHeight()
 			visible := m.visibleItems()
 			if clickRow >= 0 && clickRow < visible {

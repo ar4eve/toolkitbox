@@ -15,8 +15,10 @@ import (
 // detail column instead of switching row modes.
 
 // tableStyles maps our palette onto the table component. Cells carry
-// their own ANSI (dots, badges); the Cell style stays unpadded so
-// column widths are exact.
+// their own ANSI (dots, badges); the Cell style stays unpadded and
+// background-free so column widths are exact and the Selected style
+// owns the whole line. (The layout is a single BgBase surface, so
+// unpainted gaps are invisible — no floating-card effect.)
 func tableStyles() table.Styles {
 	return table.Styles{
 		Header:   styles.TableHeader,
