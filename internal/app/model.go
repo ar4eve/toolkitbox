@@ -116,6 +116,19 @@ type Model struct {
 	statusMsg string
 	errorMsg  string
 
+	// toast is the transient overlay (see toast.go): variant-tagged
+	// feedback with a TTL. statusMsg/errorMsg stay the storage.
+	toast    *toast
+	toastSeq int
+
+	// palette is the OpenCode-style command palette (see palette.go):
+	// one filterable list over the command registry.
+	showPalette      bool
+	paletteQuery     string
+	paletteSel       int
+	paletteInput     textinput.Model
+	paletteInputInit bool
+
 	width  int
 	height int
 }
@@ -177,6 +190,9 @@ func footerHelpStyles() help.Styles {
 // so they need nothing here).
 func (m *Model) refreshComponentStyles() {
 	m.searchInput.SetStyles(searchFieldStyles())
+	if m.paletteInputInit {
+		m.paletteInput.SetStyles(searchFieldStyles())
+	}
 	m.helpM.Styles = footerHelpStyles()
 	m.spin.Style = styles.StatusHint
 }
@@ -191,19 +207,25 @@ func New() Model {
 	input.Prompt = "/ "
 	input.Placeholder = "filter…"
 	input.SetStyles(searchFieldStyles())
+	palette := textinput.New()
+	palette.Prompt = ": "
+	palette.Placeholder = "command…"
+	palette.SetStyles(searchFieldStyles())
 	hm := help.New()
 	hm.ShortSeparator = " · "
 	hm.Styles = footerHelpStyles()
 	m := Model{
-		sc:          scanner.New(),
-		loading:     true,
-		width:       80,
-		height:      24,
-		spin:        spin,
-		searchInput: input,
-		helpM:       hm,
-		inspectVP:   viewport.New(),
-		helpVP:      viewport.New(),
+		sc:               scanner.New(),
+		loading:          true,
+		width:            80,
+		height:           24,
+		spin:             spin,
+		searchInput:      input,
+		paletteInput:     palette,
+		paletteInputInit: true,
+		helpM:            hm,
+		inspectVP:        viewport.New(),
+		helpVP:           viewport.New(),
 	}
 	return m
 }
@@ -230,6 +252,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		styles.SetDark(msg.IsDark())
 		m.refreshComponentStyles()
 		return m, nil
+	case MsgNavigate:
+		if msg.Route.Kind == routeMissing {
+			m.errorMsg = "Unknown route: " + msg.Route.Missing
+			return m, nil
+		}
+		m.navigate(msg.Route.Tab)
+		return m, nil
+	case toastShowMsg, toastExpireMsg:
+		m.applyToastMsg(msg)
+		return m, nil
 	case scanDoneMsg:
 		m.sc = msg.sc
 		m.loading = false
@@ -241,7 +273,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loading = false
 		m.refreshing = false
 		m.errorMsg = "Scan failed: " + msg.err.Error()
-		return m, nil
+		return m, m.showToast("", m.errorMsg, toastErr, 0)
 
 	case healthDoneMsg:
 		m.sc.SetHealth(msg.tool, msg.name, msg.health, msg.msg)
@@ -249,12 +281,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.healthTarget = ""
 		if msg.health == "ok" {
 			m.statusMsg = "✓ " + msg.name + " healthy: " + msg.msg
+			return m, m.showToast("", m.statusMsg, toastOk, 0)
 		} else if msg.health == "fail" {
 			m.errorMsg = "✘ " + msg.name + " unhealthy: " + msg.msg
+			return m, m.showToast("", m.errorMsg, toastErr, 0)
 		} else {
 			m.statusMsg = msg.name + " health unknown: " + msg.msg
+			return m, m.showToast("", m.statusMsg, toastInfo, 0)
 		}
-		return m, nil
 
 	case marketDoneMsg:
 		m.marketLoading = false
@@ -272,12 +306,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case editorDoneMsg:
 		if msg.err != nil {
 			m.errorMsg = "Editor exited with error: " + msg.err.Error()
+			return m, m.showToast("", m.errorMsg, toastErr, 0)
 		} else {
 			m.statusMsg = "Editor closed — rescanning…"
 			m.refreshing = true
 			return m, tea.Batch(scanCmd(), spinCmd())
 		}
-		return m, nil
 
 	case spinner.TickMsg:
 		var cmd tea.Cmd
@@ -307,7 +341,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.helpVP, cmd = m.helpVP.Update(msg)
 			return m, cmd
 		}
-		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.marketLoading {
+		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.marketLoading || m.showPalette {
 			return m, nil
 		}
 		if msg.Button == tea.MouseWheelUp {
@@ -321,7 +355,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.MouseClickMsg:
-		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.marketLoading || m.showDetail {
+		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.marketLoading || m.showDetail || m.showPalette {
 			return m, nil
 		}
 		if msg.Button == tea.MouseLeft {

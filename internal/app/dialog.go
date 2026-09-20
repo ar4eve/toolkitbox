@@ -19,11 +19,12 @@ import (
 )
 
 // overlay identifies one modal layer. Priority order (top first):
-// detail, market, help, confirm.
+// palette, detail, market, help, confirm.
 type overlay int
 
 const (
-	overlayDetail overlay = iota
+	overlayPalette overlay = iota
+	overlayDetail
 	overlayMarket
 	overlayHelp
 	overlayConfirm
@@ -44,7 +45,7 @@ var overlayStack []overlayFrame
 // overlayOpen reports modal state: any overlay owns the screen and the
 // base layer is inert.
 func (m Model) overlayOpen() bool {
-	return m.showDetail || m.showMarket || m.showHelp || m.showConfirm
+	return m.showPalette || m.showDetail || m.showMarket || m.showHelp || m.showConfirm
 }
 
 // openOverlay shows one overlay, saving focus first.
@@ -52,6 +53,8 @@ func (m *Model) openOverlay(o overlay) {
 	m.overlays = append(m.overlays, overlayFrame{kind: o, wasSearching: m.searching})
 	m.searching = false
 	switch o {
+	case overlayPalette:
+		m.showPalette = true
 	case overlayDetail:
 		m.showDetail = true
 	case overlayMarket:
@@ -66,6 +69,8 @@ func (m *Model) openOverlay(o overlay) {
 // topOverlay returns the topmost visible overlay in priority order.
 func (m Model) topOverlay() (overlay, bool) {
 	switch {
+	case m.showPalette:
+		return overlayPalette, true
 	case m.showDetail:
 		return overlayDetail, true
 	case m.showMarket:
@@ -95,6 +100,8 @@ func (m *Model) closeTopOverlay() {
 		}
 	}
 	switch top {
+	case overlayPalette:
+		m.closePalette()
 	case overlayDetail:
 		m.showDetail = false
 	case overlayMarket:
@@ -113,10 +120,14 @@ func (m *Model) restoreFrame(f overlayFrame) {
 	}
 }
 
-// overlayFallback handles non-esc keys while modal: inspect, market
-// and help dismiss on any key; the huh confirmation form owns its keys
+// overlayFallback handles non-esc keys while modal: the palette owns
+// its own key handling (handled before this), inspect, market and
+// help dismiss on any key; the huh confirmation form owns its keys
 // (y/n), built lazily so headless renders still work.
 func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.showPalette {
+		return m.paletteKey(msg)
+	}
 	if m.showDetail {
 		m.showDetail = false
 		return m, nil

@@ -81,13 +81,10 @@ func init() {
 	defCommand(command{name: "nav.bottom", title: "Jump to bottom", desc: "jump to top / bottom",
 		run: func(m *Model) tea.Cmd { m.setSelection(maxInt(0, m.listLen()-1)); return nil }}, "G", "end")
 
-	// --- tabs ---
+	// --- tabs (single funnel: navigate resets cursor+scroll) ---
 	switchTab := func(tab Tab) func(m *Model) tea.Cmd {
 		return func(m *Model) tea.Cmd {
-			m.activeTab = tab
-			m.sel[tab] = 0
-			m.scroll[tab] = 0
-			m.clampSelections()
+			m.navigate(tab)
 			return nil
 		}
 	}
@@ -166,8 +163,10 @@ func init() {
 	defCommand(command{name: "edit", title: "Edit error path", desc: "open error path in $EDITOR (Errors tab)",
 		tabs: []Tab{TabErrors},
 		run:  func(m *Model) tea.Cmd { return m.requestEdit() }}, "e")
+	defCommand(command{name: "palette", title: "Command palette", desc: "command palette (all actions)",
+		run: func(m *Model) tea.Cmd { return m.openPalette() }}, ":", "ctrl+k")
 	defCommand(command{name: "clear", title: "Clear messages", desc: "dismiss status/error",
-		run: func(m *Model) tea.Cmd { m.errorMsg = ""; m.statusMsg = ""; return nil }}, "esc", "escape")
+		run: func(m *Model) tea.Cmd { m.errorMsg = ""; m.statusMsg = ""; m.clearToast(); return nil }}, "esc", "escape")
 
 	// --- search layer ---
 	searchBindings = []keyBinding{
@@ -271,6 +270,11 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 
+	// Palette owns its input while open (filter + navigate + run).
+	if m.showPalette {
+		return m.paletteKey(msg)
+	}
+
 	if m.overlayOpen() {
 		if c := lookupKey(overlayBindings, key); c != nil {
 			return m, c.run(&m)
@@ -343,7 +347,7 @@ func (m *Model) syncApply() tea.Cmd {
 	res, err := m.sc.SyncCanonical(nil, false)
 	if err != nil {
 		m.errorMsg = err.Error()
-		return nil
+		return m.showToast("", m.errorMsg, toastErr, 0)
 	}
 	total := 0
 	for _, c := range res {
@@ -351,7 +355,8 @@ func (m *Model) syncApply() tea.Cmd {
 	}
 	m.statusMsg = fmt.Sprintf("Synced canonical → %d servers", total)
 	m.refreshing = true
-	return tea.Batch(scanCmd(), spinCmd())
+	toastCmd := m.showToast("", m.statusMsg, toastOk, 0)
+	return tea.Batch(scanCmd(), spinCmd(), toastCmd)
 }
 
 // requestEdit opens the selected error's path in $EDITOR, or explains

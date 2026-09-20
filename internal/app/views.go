@@ -64,6 +64,8 @@ func (m Model) View() tea.View {
 	switch {
 	case m.loading && len(m.sc.Tools()) == 0:
 		content = m.centered(m.loadingView())
+	case m.showPalette:
+		content = m.centered(m.paletteView())
 	case m.showHelp:
 		content = m.centered(m.helpView())
 	case m.showConfirm:
@@ -543,6 +545,15 @@ func (m Model) toolErrCount(toolName string) int {
 
 func (m Model) renderStatusLine() string {
 	const prefix = " "
+	// Transient toast first (OpenCode toast priority), then sticky
+	// messages, spinners, undo hint, idle context.
+	if text, isErr := m.toastText(); text != "" {
+		msg := truncatePlain(text, m.width-4)
+		if isErr {
+			return padFull(prefix+styles.StatusErr.Render("✘ "+msg), m.width)
+		}
+		return padFull(prefix+styles.StatusOk.Render("✔ "+msg), m.width)
+	}
 	switch {
 	case m.errorMsg != "":
 		msg := truncatePlain(m.errorMsg, m.width-4)
