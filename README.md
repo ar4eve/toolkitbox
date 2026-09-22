@@ -85,17 +85,18 @@ go run main.go
 |-----|--------|
 | `j` / `k` or `↑` / `↓` | Navigate up/down |
 | `g` / `G` | Jump to top/bottom |
-| `t` | Tools tab |
-| `m` | MCPs tab |
-| `s` | Skills tab |
-| `A` | Agents tab |
-| `E` | Errors tab |
-| `/` | Search |
+| `1`-`5` or `t` | Tools tab |
+| `2` or `m` | MCPs tab |
+| `3` or `s` | Skills tab |
+| `4` or `A` | Agents tab |
+| `5` or `E` | Errors tab |
+| `/` | Filter (always-visible bar) |
+| `x` / `X` | Mark row / clear marks (MCP bulk) |
 | `Space` | Toggle (requires Y confirmation) |
-| `i` | Inspect selected row (full details) |
-| `a` | Toggle all MCPs |
+| `i` | Inspect selected row (full details; live pane at ≥100×24) |
+| `a` | Toggle marked MCPs, else all listed |
 | `H` | Health check selected server (MCPs tab, Y confirms) |
-| `S` / `ctrl+s` | Canonical sync dry-run / apply |
+| `S` / `ctrl+s` | Canonical sync preview / apply |
 | `B` | Search skills.sh marketplace |
 | `e` | Open error path in `$EDITOR` (Errors tab) |
 | `r` | Refresh |

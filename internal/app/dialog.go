@@ -19,13 +19,14 @@ import (
 )
 
 // overlay identifies one modal layer. Priority order (top first):
-// palette, detail, market, help, confirm.
+// palette, detail, market, sync, help, confirm.
 type overlay int
 
 const (
 	overlayPalette overlay = iota
 	overlayDetail
 	overlayMarket
+	overlaySync
 	overlayHelp
 	overlayConfirm
 )
@@ -45,7 +46,7 @@ var overlayStack []overlayFrame
 // overlayOpen reports modal state: any overlay owns the screen and the
 // base layer is inert.
 func (m Model) overlayOpen() bool {
-	return m.showPalette || m.showDetail || m.showMarket || m.showHelp || m.showConfirm
+	return m.showPalette || m.showDetail || m.showMarket || m.showSync || m.showHelp || m.showConfirm
 }
 
 // openOverlay shows one overlay, saving focus first.
@@ -59,6 +60,8 @@ func (m *Model) openOverlay(o overlay) {
 		m.showDetail = true
 	case overlayMarket:
 		m.showMarket = true
+	case overlaySync:
+		m.showSync = true
 	case overlayHelp:
 		m.showHelp = true
 	case overlayConfirm:
@@ -75,6 +78,8 @@ func (m Model) topOverlay() (overlay, bool) {
 		return overlayDetail, true
 	case m.showMarket:
 		return overlayMarket, true
+	case m.showSync:
+		return overlaySync, true
 	case m.showHelp:
 		return overlayHelp, true
 	case m.showConfirm:
@@ -106,6 +111,8 @@ func (m *Model) closeTopOverlay() {
 		m.showDetail = false
 	case overlayMarket:
 		m.showMarket = false
+	case overlaySync:
+		m.showSync = false
 	case overlayHelp:
 		m.showHelp = false
 	case overlayConfirm:
@@ -134,6 +141,10 @@ func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.showMarket {
 		m.showMarket = false
+		return m, nil
+	}
+	if m.showSync {
+		m.showSync = false
 		return m, nil
 	}
 	if m.showHelp {

@@ -95,17 +95,17 @@ func TestClampSelectionsBounds(t *testing.T) {
 func TestVisibleItemsAndScroll(t *testing.T) {
 	m := newScannedModel(t, nil)
 
-	// height 20: chrome(4) + panel borders(2) -> 14 panel rows,
-	// minus the title line -> 13 visible single-line rows.
+	// height 20: chrome(5: header+nav+filter+rule+title) + status/footer(2)
+	// -> 13 panel rows, minus title + table header -> 11 visible rows.
 	m.height = 20
-	if got := m.visibleItems(); got != 13 {
-		t.Errorf("height budget mismatch: want 13, got %d", got)
+	if got := m.visibleItems(); got != 11 {
+		t.Errorf("height budget mismatch: want 11, got %d", got)
 	}
 
-	// height 10: 4 panel rows -> 3 visible after the title line.
+	// height 10: 3 panel rows -> 1 visible after title + table header.
 	m.height = 10
-	if got := m.visibleItems(); got != 3 {
-		t.Errorf("small height budget mismatch: want 3, got %d", got)
+	if got := m.visibleItems(); got != 1 {
+		t.Errorf("small height budget mismatch: want 1, got %d", got)
 	}
 
 	m.height = 20

@@ -25,14 +25,15 @@ make fmt      # go fmt
 |-----|--------|
 | `j/k` or `↑/↓` | Navigate list |
 | `g` / `G` | Jump to top/bottom |
-| `t/m/s/A/E` | Switch tabs (Tools/MCPs/Skills/Agents/Errors) |
-| `/` | Search — type to filter live, backspace deletes, esc closes |
+| `1-5` or `t/m/s/A/E` | Switch tabs (Tools/MCPs/Skills/Agents/Errors); sidebar click also switches |
+| `/` | Filter — always-visible bar, type to filter live, esc clears |
+| `x` / `X` | Mark row / clear marks (MCPs bulk selection) |
 | `Space` | Toggle (requires Y confirmation) |
 | | Tools tab: all MCPs of that tool |
-| | MCPs tab: single server |
+| | MCPs tab: single server (or marked set via `a`) |
 | | Skills tab: rename SKILL.md ↔ SKILL.md.disabled |
-| `i` | Inspect selected row (full command/env/URL/path; any key closes) |
-| `a` | Toggle ALL listed MCPs (MCPs tab) |
+| `i` | Inspect selected row (full command/env/URL/path; any key closes; live pane at ≥100×24) |
+| `a` | Toggle marked MCPs, else ALL listed (MCPs tab) |
 | `H` | Health check selected server (MCPs tab, Y confirms; runs its command) |
 | `S` / `ctrl+s` | Canonical sync dry-run / apply (`~/.toolkitbox/canonical.json` → tools) |
 | `B` | Search skills.sh marketplace (Enter runs query) |
@@ -60,7 +61,9 @@ internal/
 │   ├── focus.go           # Single focus owner + mode stack (list/search/dialog)
 │   ├── toast.go           # Transient toast with TTL + generation-safe expiry
 │   ├── palette.go         # Command palette over the registry (: filterable list)
-│   ├── views.go           # Rendering: tables, dialogs, status bar, help
+│   ├── ux.go              # Bulk marks (x/X, marked-scope a) + sync diff overlay
+│   ├── ux_test.go         # Marks/bulk, sync preview, sidebar+filter coverage
+│   ├── views.go           # Rendering: sidebar/list/detail, filter bar, status, help
 │   ├── table.go           # bubbles/table columns + cell builders per tab
 │   ├── detail.go          # Inspect content, kv wrap, glamour previews
 │   └── list.go            # Filtering refs + scroll windowing
@@ -71,15 +74,17 @@ internal/
 
 ## Layout
 
-Exact line accounting (no scroll drift): header (1) + tabs (1) + search line
-(only while searching) + bordered list panel (fills remaining height) + status
-line (1) + key-hint footer (1). Lists render as real tables (bubbles/table):
-status + name + tool + detail columns with headers; narrow terminals drop
-the detail column instead of switching row modes. Every rendered line is
-kept within its panel's content budget (v2 `Width()` spans border+padding
-and word-wraps overflow), so geometry holds at any size.
-At ≥130×34 a live Details pane docks right of the list (selection follows;
-`i` overlay remains for small screens; mouse clicks in the pane are ignored).
+Exact line accounting (no scroll drift): header (1) + nav (1) + filter (1,
+always visible) + list panel (fills remaining height) + status line (1) +
+key-hint footer (1), with hairline rules above/below the panel. Lists render
+as real tables (bubbles/table): status + name + tool + detail columns with
+headers; narrow terminals drop the detail column instead of switching row
+modes. Every rendered line is kept within its panel's content budget, so
+geometry holds at any size.
+At ≥110 wide a persistent Sections sidebar docks left (1-5/click to jump,
+drift/error badges, marks + sync wayfinding); at ≥100×24 a live Details
+pane docks right of the list (selection follows; `i` overlay remains for
+small screens; mouse clicks in the pane are ignored).
 The status line is a dynamic bar: transient messages take priority, then
 spinner states, then undo hint, otherwise persistent per-tab context left
 (`12/15 on · 1 drift`) + undo depth right (`u undo (2)` / `↶ clean`).
