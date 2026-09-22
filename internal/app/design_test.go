@@ -196,7 +196,12 @@ func TestSidePane(t *testing.T) {
 	if out := m.View().Content; !strings.Contains(out, "Details") {
 		t.Error("wide+tall terminal should show the live detail pane")
 	}
+	// Lowered threshold (100×24): mainstream terminals get master-detail.
 	m.width, m.height = 100, 40
+	if out := m.View().Content; !strings.Contains(out, "Details") {
+		t.Error("100-wide terminal should now show the side pane")
+	}
+	m.width, m.height = 80, 40
 	if out := m.View().Content; strings.Contains(out, "Details") {
 		t.Error("narrow terminal must not show the side pane")
 	}

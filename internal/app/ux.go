@@ -1,0 +1,121 @@
+package app
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
+)
+
+// markKey is the stable identity for an MCP server across rescans.
+func markKey(tool, name string) string { return tool + "\x00" + name }
+
+func (m Model) markCount() int {
+	n := 0
+	for _, v := range m.marks {
+		if v {
+			n++
+		}
+	}
+	return n
+}
+
+func (m *Model) toggleMark() {
+	if m.marks == nil {
+		m.marks = map[string]bool{}
+	}
+	refs := m.filteredMCPRefs()
+	if m.activeTab != TabMCPs || len(refs) == 0 || m.sel[TabMCPs] >= len(refs) {
+		m.statusMsg = "Marks are for MCP rows (switch with m, x to mark)"
+		return
+	}
+	srv := m.sc.MCPServers()[refs[m.sel[TabMCPs]].idx]
+	k := markKey(srv.Tool, srv.Name)
+	if m.marks[k] {
+		delete(m.marks, k)
+		m.statusMsg = "Unmarked " + srv.Name
+	} else {
+		m.marks[k] = true
+		m.statusMsg = fmt.Sprintf("Marked %s (%d marked — a applies to marks)", srv.Name, m.markCount())
+	}
+}
+
+func (m *Model) clearMarks() {
+	m.marks = map[string]bool{}
+}
+
+// markedRefs resolves live marks to current snapshot refs (skips
+// servers that vanished since marking).
+func (m Model) markedRefs() []ref {
+	if m.markCount() == 0 {
+		return nil
+	}
+	servers := m.sc.MCPServers()
+	idx := map[string]int{}
+	for i := range servers {
+		idx[markKey(servers[i].Tool, servers[i].Name)] = i
+	}
+	var out []ref
+	for k := range m.marks {
+		if i, ok := idx[k]; ok {
+			out = append(out, ref{idx: i})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := servers[out[i].idx], servers[out[j].idx]
+		if a.Tool != b.Tool {
+			return a.Tool < b.Tool
+		}
+		return a.Name < b.Name
+	})
+	return out
+}
+
+// syncView is the canonical-sync diff overlay: per-tool change counts,
+// undo note, and apply/cancel wayfinding. Built from syncDryRun so S
+// previews instead of only status-lining.
+func (m Model) syncView() string {
+	title := styles.DialogTitle.Render("Canonical sync — preview")
+	var body string
+	switch {
+	case m.syncErr != "":
+		body = styles.StatusErr.Render("✘ " + truncatePlain(m.syncErr, 64))
+	default:
+		total := 0
+		for _, c := range m.syncRes {
+			total += c
+		}
+		if total == 0 {
+			body = styles.DialogContent.Render("Nothing to do — all tools match canonical.")
+		} else {
+			keys := make([]string, 0, len(m.syncRes))
+			for k := range m.syncRes {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			rows := make([]string, 0, len(keys)+2)
+			for _, k := range keys {
+				n := m.syncRes[k]
+				if n == 0 {
+					continue
+				}
+				rows = append(rows, fmt.Sprintf("• %s: %d server%s", k, n, plural(n)))
+			}
+			rows = append(rows, "", fmt.Sprintf("%d server%s would change", total, plural(total)))
+			body = styles.DialogContent.Render(strings.Join(rows, "\n"))
+			if len(m.syncLines) > 0 {
+				body += "\n" + styles.PanelMeta.Render(strings.Join(m.syncLines, "\n"))
+			}
+		}
+	}
+	hint := styles.EmptyHint.Render("ctrl+s apply · esc cancel · every write is backed up")
+	return styles.DialogBox.Render(title + "\n\n" + body + "\n\n" + hint)
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
+}

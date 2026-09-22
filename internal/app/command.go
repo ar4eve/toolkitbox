@@ -88,11 +88,11 @@ func init() {
 			return nil
 		}
 	}
-	defCommand(command{name: "tab.tools", title: "Tools tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabTools)}, "t")
-	defCommand(command{name: "tab.mcps", title: "MCPs tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabMCPs)}, "m")
-	defCommand(command{name: "tab.skills", title: "Skills tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabSkills)}, "s")
-	defCommand(command{name: "tab.agents", title: "Agents tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabAgents)}, "A")
-	defCommand(command{name: "tab.errors", title: "Errors tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabErrors)}, "E")
+	defCommand(command{name: "tab.tools", title: "Tools tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabTools)}, "t", "1")
+	defCommand(command{name: "tab.mcps", title: "MCPs tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabMCPs)}, "m", "2")
+	defCommand(command{name: "tab.skills", title: "Skills tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabSkills)}, "s", "3")
+	defCommand(command{name: "tab.agents", title: "Agents tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabAgents)}, "A", "4")
+	defCommand(command{name: "tab.errors", title: "Errors tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabErrors)}, "E", "5")
 
 	// --- actions ---
 	defCommand(command{name: "quit", title: "Quit", desc: "quit",
@@ -116,14 +116,22 @@ func init() {
 		run: func(m *Model) tea.Cmd { m.requestToggle(false); return nil }}, "enter")
 	defCommand(command{name: "toggle.space", title: "Toggle (space)", desc: "toggle (confirm with y)",
 		run: func(m *Model) tea.Cmd { m.requestToggle(true); return nil }}, "space")
-	defCommand(command{name: "toggle.all", title: "Toggle all listed", desc: "toggle all listed MCP servers",
+	defCommand(command{name: "toggle.all", title: "Toggle all listed", desc: "toggle all listed MCP servers (or marked)",
 		tabs: []Tab{TabMCPs},
 		run: func(m *Model) tea.Cmd {
 			if m.activeTab == TabMCPs {
 				m.buildToggleAll()
+				if m.pending.kind != confirmNone {
+					m.openOverlay(overlayConfirm)
+				}
 			}
 			return nil
 		}}, "a")
+	defCommand(command{name: "mark", title: "Mark row", desc: "mark/unmark MCP row for bulk toggle",
+		tabs: []Tab{TabMCPs},
+		run:  func(m *Model) tea.Cmd { m.toggleMark(); return nil }}, "x")
+	defCommand(command{name: "marks.clear", title: "Clear marks", desc: "clear all MCP marks",
+		run: func(m *Model) tea.Cmd { m.clearMarks(); m.statusMsg = "Cleared marks"; return nil }}, "X")
 	defCommand(command{name: "undo", title: "Undo", desc: "undo last change (restores backup)",
 		run: func(m *Model) tea.Cmd {
 			if desc, ok := m.sc.HistoryTopDesc(); ok {
@@ -324,13 +332,19 @@ func (m *Model) requestHealth() {
 	m.openOverlay(overlayConfirm)
 }
 
-// syncDryRun previews canonical → tools without writing.
+// syncDryRun previews canonical → tools in the diff overlay.
 func (m *Model) syncDryRun() {
 	res, err := m.sc.SyncCanonical(nil, true)
 	if err != nil {
-		m.errorMsg = err.Error()
+		m.syncErr = err.Error()
+		m.syncRes = nil
+		m.syncLines = nil
+		m.showSync = true
 		return
 	}
+	m.syncErr = ""
+	m.syncRes = res
+	m.syncLines = nil
 	total := 0
 	for _, c := range res {
 		total += c
@@ -340,12 +354,14 @@ func (m *Model) syncDryRun() {
 	} else {
 		m.statusMsg = fmt.Sprintf("Canonical sync dry-run: %d servers would change (press Ctrl+S to apply)", total)
 	}
+	m.showSync = true
 }
 
 // syncApply pushes canonical → tools and rescans.
 func (m *Model) syncApply() tea.Cmd {
 	res, err := m.sc.SyncCanonical(nil, false)
 	if err != nil {
+		m.showSync = false
 		m.errorMsg = err.Error()
 		return m.showToast("", m.errorMsg, toastErr, 0)
 	}
@@ -354,6 +370,7 @@ func (m *Model) syncApply() tea.Cmd {
 		total += c
 	}
 	m.statusMsg = fmt.Sprintf("Synced canonical → %d servers", total)
+	m.showSync = false
 	m.refreshing = true
 	toastCmd := m.showToast("", m.statusMsg, toastOk, 0)
 	return tea.Batch(scanCmd(), spinCmd(), toastCmd)

@@ -41,6 +41,8 @@ build-all:
 	GOOS=darwin GOARCH=amd64 go build -o toolkitbox-darwin-amd64 .
 	GOOS=linux GOARCH=arm64 go build -o toolkitbox-linux-arm64 .
 	GOOS=linux GOARCH=amd64 go build -o toolkitbox-linux-amd64 .
+	GOOS=windows GOARCH=amd64 go build -o toolkitbox-windows-amd64.exe .
+	GOOS=windows GOARCH=arm64 go build -o toolkitbox-windows-arm64.exe .
 	@echo "Built binaries:"
 	@ls -lh toolkitbox-*
 

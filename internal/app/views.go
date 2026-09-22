@@ -20,22 +20,38 @@ const (
 	tabErrorsLabel = "Errors"
 )
 
-// chromeHeight: header + tabs + top rule + section title — the lines
-// above the table header — plus the search line while searching. Mouse
-// clicks subtract exactly this to reach the first data row.
+// chromeHeight: header + nav + filter + top rule + section title —
+// the lines above the table header. The filter bar is now always
+// visible (persistent wayfinding, not a modal line), so chrome is
+// stable and mouse clicks never shift. Sidebar mode (width>=110)
+// folds nav into the left column, saving one vertical line.
 func (m Model) chromeHeight() int {
-	c := 4
-	if m.searching {
-		c++
+	if m.sidebarMode() {
+		return 4
 	}
-	return c
+	return 5
 }
 
-// panelRows is the number of text lines in the borderless section block:
-// title + table window + blank fill. The two hairline rules, status and
-// footer take the remaining 6 lines (7 while searching).
+// sidebarMode reports wide-terminal IDE layout: persistent left nav
+// instead of top tabs. Threshold 110 keeps 80-col terminals on the
+// classic layout while most modern terminals get the sidebar.
+func (m Model) sidebarMode() bool {
+	return m.width >= 110
+}
+
+// panelRows is the number of text lines in the list block:
+// title + table window + blank fill. Rules, status and footer take
+// the rest: header(1)+nav?(1)+filter(1)+2 rules+status(1)+footer(1).
 func (m Model) panelRows() int {
-	rows := m.height - m.chromeHeight() - 2
+	chrome := m.chromeHeight()
+	rows := m.height - chrome - 2
+	if m.sidebarMode() {
+		rows = m.height - chrome - 3
+		if rows < 1 {
+			return 1
+		}
+		return rows
+	}
 	if rows < 1 {
 		return 1
 	}
@@ -74,11 +90,10 @@ func (m Model) View() tea.View {
 		content = m.centered(m.detailView())
 	case m.showMarket || m.marketLoading:
 		content = m.centered(m.marketView())
+	case m.showSync:
+		content = m.centered(m.syncView())
 	default:
-		lines := []string{m.renderHeader(), m.renderTabs()}
-		if m.searching {
-			lines = append(lines, m.renderSearchLine())
-		}
+		lines := []string{m.renderHeader(), m.renderNav(), m.renderFilterBar()}
 		lines = append(lines, m.renderRule(), m.renderActivePanel(), m.renderRule(), m.renderStatusLine(), m.renderFooter())
 		body := strings.Join(lines, "\n")
 		content = styles.AppStyle.Width(m.width).Render(body)
@@ -227,6 +242,62 @@ func (m Model) renderTabs() string {
 	return padFull(" "+strings.Join(parts, " "), m.width)
 }
 
+// renderNav picks the navigation chrome: persistent left sidebar is
+// drawn inside the panel (see renderActivePanel); the top line only
+// exists in narrow mode. Sidebar mode returns an empty line slot
+// filled by the panel — here we return a compact context line so
+// vertical accounting stays exact.
+func (m Model) renderNav() string {
+	if m.sidebarMode() {
+		return m.renderContextLine()
+	}
+	return m.renderTabs()
+}
+
+// renderContextLine is the slim breadcrumb shown above the filter in
+// sidebar mode: current section + state meta + marks. Keeps one
+// vertical slot so panel math holds while nav lives on the left.
+func (m Model) renderContextLine() string {
+	names := map[Tab]string{TabTools: "Tools", TabMCPs: "MCPs", TabSkills: "Skills", TabAgents: "Agents", TabErrors: "Errors"}
+	cur := names[m.activeTab]
+	meta := m.tabStateMeta(m.activeTab, m.currentRefs())
+	left := " " + cur
+	if meta != "" {
+		left += "  ·  " + meta
+	}
+	if n := m.markCount(); n > 0 {
+		left += fmt.Sprintf("  ·  %d marked", n)
+	}
+	return padFull(styles.PanelTitle.Render(left), m.width)
+}
+
+// renderFilterBar is always visible: while searching it hosts the
+// live text field; idle it shows the query (or hint) + match counts.
+// Persistent wayfinding beats a modal line that shifts layout.
+func (m Model) renderFilterBar() string {
+	count := fmt.Sprintf("%d/%d", len(m.currentRefs()), m.unfilteredTotal())
+	if m.searching {
+		return m.renderSearchLine()
+	}
+	q := strings.TrimSpace(m.searchQuery)
+	hint := "/ filter"
+	if q != "" {
+		hint = "/" + truncatePlain(q, 28)
+	}
+	left := " " + styles.PanelMeta.Render("Filter ") + styles.DialogContent.Render(hint)
+	right := count
+	if n := m.markCount(); n > 0 && m.activeTab == TabMCPs {
+		right += fmt.Sprintf(" · %d marked (a applies)", n)
+	}
+	w := m.width
+	gap := w - lipgloss.Width(left) - utf8.RuneCountInString(right) - 1
+	if gap < 1 {
+		gap = 1
+	}
+	line := left + strings.Repeat(" ", gap) + styles.SearchCount.Render(right)
+	return padFull(line, w)
+}
+
 func (m Model) renderSearchLine() string {
 	count := fmt.Sprintf("%d/%d", len(m.currentRefs()), m.unfilteredTotal())
 	// Render the text field on a copy: width depends on the count label
@@ -294,13 +365,14 @@ func fitLine(s string, blockW int) string {
 }
 
 func (m Model) renderActivePanel() string {
+	// Sidebar IDE layout: nav | list | detail. Narrow keeps the
+	// classic single-column list (+ detail when room).
+	if m.sidebarMode() {
+		return m.renderSidebarPanel()
+	}
 	listW := m.width
 	detailW := 0
 	if m.sidePane() {
-		// Wide + tall terminals: live master-detail. The list keeps ~62%
-		// on the left; the selected item's full details fill the right
-		// side instead of dead space (the `i` overlay remains for small
-		// screens). A single hairline column separates the panes.
 		listW = m.width * 62 / 100
 		if listW < 50 {
 			listW = 50
@@ -324,10 +396,128 @@ func (m Model) renderActivePanel() string {
 	return lipgloss.JoinHorizontal(lipgloss.Top, list, strings.Join(sep, "\n"), detail)
 }
 
-// sidePane reports whether the terminal is large enough for the live
-// detail pane beside the list.
+// renderSidebarPanel draws nav | list | detail in one row. Widths:
+// nav 22, detail ~38% when sidePane, list gets the rest. Every
+// column is padded to panelRows so the rules above/below stay exact.
+func (m Model) renderSidebarPanel() string {
+	navW := 22
+	detailW := 0
+	if m.sidePane() {
+		detailW = m.width * 36 / 100
+		if detailW < 32 {
+			detailW = 32
+		}
+		if detailW > 52 {
+			detailW = 52
+		}
+	}
+	listW := m.width - navW - 3
+	if detailW > 0 {
+		listW -= detailW + 3
+	}
+	if listW < 40 {
+		// Fall back gracefully: squeeze detail first, then nav.
+		if detailW > 0 {
+			detailW = 0
+			listW = m.width - navW - 3
+		}
+		if listW < 40 {
+			return m.renderListOnly()
+		}
+	}
+	nm := m
+	nm.width = navW
+	nav := nm.renderSidebar(navW)
+	lm := m
+	lm.width = listW
+	list := lm.renderListOnly()
+	sep := make([]string, 0, m.panelRows())
+	for range m.panelRows() {
+		sep = append(sep, styles.Rule.Render(" │ "))
+	}
+	sepStr := strings.Join(sep, "\n")
+	if detailW <= 0 {
+		return lipgloss.JoinHorizontal(lipgloss.Top, nav, sepStr, list)
+	}
+	detail := m.renderSidePanel(detailW)
+	return lipgloss.JoinHorizontal(lipgloss.Top, nav, sepStr, list, sepStr, detail)
+}
+
+// renderSidebar is the persistent section nav: icon + label + count,
+// active row highlighted, drift/error badges inline. Numbers 1-5
+// jump directly (see command.go).
+func (m Model) renderSidebar(w int) string {
+	type item struct {
+		tab   Tab
+		key   string
+		label string
+		count int
+		badge string
+	}
+	drift := 0
+	for _, s := range m.sc.MCPServers() {
+		if s.Drift {
+			drift++
+		}
+	}
+	items := []item{
+		{TabTools, "1", "Tools", len(m.sc.Tools()), ""},
+		{TabMCPs, "2", "MCPs", len(m.sc.MCPServers()), ""},
+		{TabSkills, "3", "Skills", len(m.sc.Skills()), ""},
+		{TabAgents, "4", "Agents", len(m.sc.Agents()), ""},
+		{TabErrors, "5", "Errors", len(m.sc.Errors()), ""},
+	}
+	if drift > 0 {
+		items[1].badge = fmt.Sprintf("⚠%d", drift)
+	}
+	if n := len(m.sc.Errors()); n > 0 {
+		items[4].badge = fmt.Sprintf("✘%d", n)
+	}
+	rows := []string{fitLine(styles.PanelTitle.Render("Sections"), w)}
+	for _, it := range items {
+		label := fmt.Sprintf("%s %s", it.key, it.label)
+		count := fmt.Sprintf("%d", it.count)
+		if it.badge != "" {
+			count += " " + it.badge
+		}
+		plain := label + " " + count
+		// plain-width pad first, then style (ANSI escapes break width).
+		inner := w - 2
+		gap := inner - utf8.RuneCountInString(label) - utf8.RuneCountInString(count)
+		if gap < 1 {
+			gap = 1
+		}
+		row := label + strings.Repeat(" ", gap) + count
+		_ = plain
+		if it.tab == m.activeTab {
+			rows = append(rows, fitLine(styles.SelRow.Render(padOrTruncate(row, inner)), w))
+		} else if it.tab == TabErrors && it.count > 0 {
+			rows = append(rows, fitLine(styles.BadgeError.Render(padOrTruncate(row, inner)), w))
+		} else {
+			rows = append(rows, fitLine(styles.RowDetail.Render(padOrTruncate(row, inner)), w))
+		}
+	}
+	// Marks + sync wayfinding pinned near the bottom.
+	for len(rows) < m.panelRows()-2 {
+		rows = append(rows, fitLine("", w))
+	}
+	if n := m.markCount(); n > 0 {
+		rows = append(rows, fitLine(styles.PanelMeta.Render(fmt.Sprintf("%d marked", n)), w))
+	} else {
+		rows = append(rows, fitLine(styles.PanelMeta.Render("x mark · a all"), w))
+	}
+	rows = append(rows, fitLine(styles.PanelMeta.Render("S sync · : cmds"), w))
+	for len(rows) < m.panelRows() {
+		rows = append(rows, fitLine("", w))
+	}
+	return strings.Join(rows[:m.panelRows()], "\n")
+}
+
+// sidePane reports whether the terminal fits the live detail pane.
+// Lowered from 130×34 → 100×24 so most real terminals get
+// master-detail instead of an inspect-only workflow.
 func (m Model) sidePane() bool {
-	return m.width >= 130 && m.height >= 34
+	return m.width >= 100 && m.height >= 24
 }
 
 // renderSidePanel draws the borderless detail column for the current

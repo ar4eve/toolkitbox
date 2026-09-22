@@ -116,6 +116,19 @@ type Model struct {
 	statusMsg string
 	errorMsg  string
 
+	// marks is the bulk-selection set for MCPs (keyed by tool+chr(0)+name
+	// so it survives rescans). `x` toggles the cursor row, `a` acts on
+	// marks when non-empty else on the listed filter.
+	marks map[string]bool
+
+	// sync preview: S builds a dry-run diff overlay instead of only a
+	// status line. showSync owns the screen; syncRes holds per-tool
+	// change counts and syncLines the human diff.
+	showSync  bool
+	syncRes   map[string]int
+	syncLines []string
+	syncErr   string
+
 	// toast is the transient overlay (see toast.go): variant-tagged
 	// feedback with a TTL. statusMsg/errorMsg stay the storage.
 	toast    *toast
@@ -226,6 +239,7 @@ func New() Model {
 		helpM:            hm,
 		inspectVP:        viewport.New(),
 		helpVP:           viewport.New(),
+		marks:            map[string]bool{},
 	}
 	return m
 }
@@ -341,7 +355,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.helpVP, cmd = m.helpVP.Update(msg)
 			return m, cmd
 		}
-		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.marketLoading || m.showPalette {
+		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.showSync || m.marketLoading || m.showPalette {
 			return m, nil
 		}
 		if msg.Button == tea.MouseWheelUp {
@@ -355,19 +369,45 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.MouseClickMsg:
-		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.marketLoading || m.showDetail || m.showPalette {
+		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.showSync || m.marketLoading || m.showDetail || m.showPalette {
 			return m, nil
 		}
 		if msg.Button == tea.MouseLeft {
-			// With the side detail pane open, clicks landing in the
-			// right pane select nothing.
-			if m.sidePane() && msg.X >= m.width*62/100 {
+			// Sidebar nav: left 22 cols switch sections.
+			if m.sidebarMode() && msg.X < 22 {
+				if row := msg.Y - m.chromeHeight(); row >= 1 && row <= 5 {
+					m.navigate(Tab(row - 1))
+					return m, nil
+				}
 				return m, nil
 			}
-			// Absolute Y → row index: above the first data row sit the
-			// top chrome (header + tabs [+ search] + rule) plus the
-			// section title line — exactly chromeHeight() lines.
-			clickRow := msg.Y - m.chromeHeight()
+			// Detail pane clicks select nothing.
+			if m.sidePane() {
+				if m.sidebarMode() {
+					// nav(22)+sep(3)+list computed in renderSidebarPanel;
+					// recompute the list/detail boundary the same way.
+					detailW := m.width * 36 / 100
+					if detailW < 32 {
+						detailW = 32
+					}
+					if detailW > 52 {
+						detailW = 52
+					}
+					listW := m.width - 22 - 3
+					if detailW > 0 {
+						listW -= detailW + 3
+					}
+					if listW >= 40 && msg.X >= 22+3+listW {
+						return m, nil
+					}
+				} else if msg.X >= m.width*62/100 {
+					return m, nil
+				}
+			}
+			// Absolute Y → row index: top chrome (header+nav+filter
+			// +rule) plus the section title line = chromeHeight().
+			// The table header consumes one more row.
+			clickRow := msg.Y - m.chromeHeight() - 1
 			visible := m.visibleItems()
 			if clickRow >= 0 && clickRow < visible {
 				m.setSelection(m.scroll[m.activeTab] + clickRow)
@@ -533,8 +573,11 @@ func (m *Model) buildPending() {
 
 func (m *Model) buildToggleAll() {
 	refs := m.filteredMCPRefs()
+	if marks := m.markedRefs(); len(marks) > 0 {
+		refs = marks
+	}
 	if len(refs) == 0 {
-		m.statusMsg = "No MCP servers listed"
+		m.statusMsg = "No MCP servers listed (x to mark, a applies)"
 		return
 	}
 	anyDisabled := false
@@ -548,11 +591,15 @@ func (m *Model) buildToggleAll() {
 	if anyDisabled {
 		verb = "Enable ALL"
 	}
+	scope := "listed MCP servers"
+	if m.markCount() > 0 {
+		scope = fmt.Sprintf("%d marked MCP servers", len(refs))
+	}
 	m.pending = pendingAction{
 		kind:   confirmToolWide,
 		tool:   "__all__",
 		enable: anyDisabled,
-		label:  verb + " listed MCP servers?",
+		label:  verb + " " + scope + "?",
 	}
 }
 
@@ -656,6 +703,9 @@ func (m Model) execPending() (tea.Model, tea.Cmd) {
 
 func (m *Model) toggleAllListed(enable bool) (int, error) {
 	refs := m.filteredMCPRefs()
+	if marks := m.markedRefs(); len(marks) > 0 {
+		refs = marks
+	}
 	servers := make([]config.MCPServer, 0, len(refs))
 	for _, r := range refs {
 		srv := m.sc.MCPServers()[r.idx]

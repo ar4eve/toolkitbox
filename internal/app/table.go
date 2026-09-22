@@ -211,6 +211,15 @@ func (m Model) mcpCells(r ref, selected bool) table.Row {
 	showDetail := m.innerWidth() >= 100
 
 	dot := statusCell(server.Enabled, "○", selected)
+	// Bulk mark prefix: [x] survives selection inversion via plain text.
+	mark := "  "
+	if m.marks != nil && m.marks[markKey(server.Tool, server.Name)] {
+		if selected {
+			mark = "▣ "
+		} else {
+			mark = styles.StatusWarn.Render("▣ ")
+		}
+	}
 	name := server.Name
 	plain := name
 	var badges []string
@@ -224,9 +233,15 @@ func (m Model) mcpCells(r ref, selected bool) table.Row {
 	}
 	flagBadges(&name, &plain, badges...)
 	if selected {
-		name = plain
+		name = mark + plain
 	} else {
-		name = styles.RowName.Render(name)
+		name = mark + styles.RowName.Render(name)
+		// mark prefix already styled; plain needs the glyph too.
+		if m.marks != nil && m.marks[markKey(server.Tool, server.Name)] {
+			plain = "▣ " + plain
+		} else {
+			plain = "  " + plain
+		}
 	}
 
 	tool := server.Tool

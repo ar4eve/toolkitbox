@@ -18,7 +18,9 @@ var keyRegistry = []keyDef{
 
 	{Keys: "space/enter", Desc: "toggle (confirm with y)", Section: "Actions"},
 	{Keys: "i", Desc: "inspect selected item (full details)", Section: "Actions"},
-	{Keys: "a", Desc: "toggle all listed MCP servers", Section: "Actions", Tabs: []Tab{TabMCPs}},
+	{Keys: "x / X", Desc: "mark row / clear marks (MCP bulk)", Section: "Actions", Tabs: []Tab{TabMCPs}},
+	{Keys: "a", Desc: "toggle marked (or all listed) MCP servers", Section: "Actions", Tabs: []Tab{TabMCPs}},
+	{Keys: "1-5", Desc: "jump to Tools/MCPs/Skills/Agents/Errors", Section: "Navigation"},
 	{Keys: "H", Desc: "health check selected server (confirm; runs its command)", Section: "Actions", Tabs: []Tab{TabMCPs}},
 	{Keys: "e", Desc: "open error path in $EDITOR (Errors tab)", Section: "Actions", Tabs: []Tab{TabErrors}},
 	{Keys: "S / ctrl+s", Desc: "canonical sync dry-run / apply", Section: "Actions"},
@@ -78,6 +80,7 @@ func keyHintsFor(tab Tab, width int) []keyDef {
 			toggle,
 			inspect,
 			find,
+			{Keys: "x", Desc: "mark"},
 			{Keys: "a", Desc: "all"},
 			{Keys: "H", Desc: "health"},
 			{Keys: ":", Desc: "palette"},
