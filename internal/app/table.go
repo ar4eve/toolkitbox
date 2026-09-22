@@ -14,15 +14,14 @@ import (
 // branch, and all manual truncation — narrow terminals simply drop the
 // detail column instead of switching row modes.
 
-// tableStyles maps our palette onto the table component. Cells carry
-// their own ANSI (dots, badges); the Cell style stays unpadded and owns
-// the BgBase background explicitly so Warp-style terminals (themed,
-// transparent or blurred backgrounds) can never bleed through the gaps
-// — the Selected style owns the whole line on selection.
+// tableStyles maps our palette onto the table component. Cells stay
+// transparent (no background) so the terminal owns the surface —
+// Warp / themed / blurred terminals render uniformly with no black
+// boxes behind text. Only the Selected row owns a solid background.
 func tableStyles() table.Styles {
 	return table.Styles{
 		Header:   styles.TableHeader,
-		Cell:     styles.RowDetail.Copy().Padding(0).Background(styles.BgBase).UnsetForeground(),
+		Cell:     styles.RowDetail.Copy().Padding(0).UnsetBackground().UnsetForeground(),
 		Selected: styles.SelRow,
 	}
 }

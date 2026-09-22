@@ -143,12 +143,17 @@ func IsDark() bool {
 }
 
 func buildStyles() {
+	// Warp-proof rule: the terminal owns the background. All chrome
+	// styles are transparent (foreground only) so Warp / themed /
+	// blurred terminals render one uniform surface. Only selection
+	// elements (SelRow, LogoBadge, ButtonActive) and the floating
+	// DialogBox carry a solid background — and dialog innards stay
+	// transparent so they inherit the dialog surface instead of
+	// punching black boxes into it.
 	AppStyle = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Text)
 
 	AppTitle = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Accent).
 		Bold(true)
 
@@ -158,26 +163,21 @@ func buildStyles() {
 		Bold(true)
 
 	HeaderTotals = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextMuted)
 
 	HeaderNum = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Text).
 		Bold(true)
 
 	HeaderGood = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Good).
 		Bold(true)
 
 	HeaderWarn = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Warn).
 		Bold(true)
 
 	TabActive = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Text).
 		Bold(true)
 
@@ -185,60 +185,48 @@ func buildStyles() {
 	// accent: the eye lands on "where am I + how much" with no
 	// solid blocks (borderless chrome reads modern, not legacy).
 	TabActiveCount = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Accent).
 		Bold(true)
 
 	TabInactive = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextSubtle)
 
 	TabCount = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextMuted)
 
 	Panel = lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(Border).
-		Background(BgSurface)
+		BorderForeground(Border)
 
 	// PanelActive marks the interaction focus (the list): a teal
-	// border on the same lifted surface, Lazygit-style.
+	// border on the same terminal surface, Lazygit-style.
 	PanelActive = lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
-		BorderForeground(BorderFocus).
-		Background(BgSurface)
+		BorderForeground(BorderFocus)
 
 	// Panel titles are near-white, not accent: teal is reserved for
 	// focus, selection, and status so it keeps meaning.
 	PanelTitle = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Text).
 		Bold(true)
 
 	PanelMeta = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextMuted)
 
 	TableHeader = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextMuted)
 
 	RowName = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Text).
 		Bold(true)
 
 	RowNameDim = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextSubtle)
 
 	RowDetail = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextSubtle)
 
 	RowDim = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextMuted)
 
 	SelRow = lipgloss.NewStyle().
@@ -250,101 +238,78 @@ func buildStyles() {
 	// panes show a key on nearly every line, and an accent on each
 	// one floods the pane. Values carry the brightness instead.
 	DetailKey = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextSubtle)
 
 	SectionHead = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Text).
 		Bold(true)
 
 	Rule = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Border)
 
 	DotOn = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Good)
 
 	DotOff = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextMuted)
 
 	CountGood = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Good)
 
 	CountPart = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextSubtle)
 
 	BadgeDrift = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Warn).
 		Bold(true)
 
 	BadgeError = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Bad)
 
 	TagOff = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextMuted)
 
-	SearchBar = lipgloss.NewStyle().
-		Background(BgOverlay)
+	SearchBar = lipgloss.NewStyle()
 
 	SearchCount = lipgloss.NewStyle().
-		Foreground(TextMuted).
-		Background(BgOverlay)
+		Foreground(TextMuted)
 
 	SearchPrompt = lipgloss.NewStyle().
-		Background(BgOverlay).
 		Foreground(Accent).
 		Bold(true)
 
 	StatusOk = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Good)
 
 	StatusErr = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Bad).
 		Bold(true)
 
 	StatusWarn = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Warn).
 		Bold(true)
 
 	StatusHint = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextMuted)
 
 	FooterKey = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Accent).
 		Bold(true)
 
 	FooterLabel = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextMuted)
 
 	EmptyTitle = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextSubtle)
 
 	EmptyHint = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(TextMuted)
 
 	DialogTitle = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Text).
 		Bold(true)
 
 	DialogContent = lipgloss.NewStyle().
-		Background(BgBase).
 		Foreground(Text)
 
 	DialogBox = lipgloss.NewStyle().

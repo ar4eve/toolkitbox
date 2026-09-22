@@ -176,9 +176,8 @@ func padRight(s string, w int) string {
 }
 
 // padFull pads a styled chrome line with plain spaces to exactly w
-// visual cells so header/tabs/status/footer are full-bleed: the outer
-// AppStyle background then fills the whole row instead of leaving the
-// terminal default after short content (e.g. a truncated help bar).
+// visual cells so header/tabs/status/footer are full-bleed: trailing
+// spaces stay transparent so the terminal paints one uniform surface.
 func padFull(s string, w int) string {
 	vw := lipgloss.Width(s)
 	if vw >= w {
