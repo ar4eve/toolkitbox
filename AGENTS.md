@@ -96,6 +96,12 @@ runs a real JSON-RPC handshake (stdio: initialize + tools/list with
 early-kill, tool count, config env passthrough; remote: POST initialize
 with stored headers, GET fallback) instead of a process-exists probe.
 Skill/agent inspect renders a cached glamour preview of the markdown body.
+Every style carries an explicit background (opaque BgBase surface), so
+themed/transparent terminals (e.g. Warp) can never bleed through gaps;
+all width math is cell-based (`lipgloss.Width`, never rune count) and
+width-critical glyphs are ASCII (`!`/`x`/`+`), so lines never wrap and
+scramble sections. `TOOLKITBOX_FOLLOW_BG=0` pins the startup palette
+when the terminal's OSC 11 probe contradicts the theme.
 
 ## Supported Tools (17)
 

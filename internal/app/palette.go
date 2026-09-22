@@ -15,10 +15,10 @@ package app
 import (
 	"sort"
 	"strings"
-	"unicode/utf8"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
 )
 
@@ -188,7 +188,7 @@ func (m Model) paletteView() string {
 		keys := truncatePlain(e.keys, 10)
 		// Pad in plain cells, then style: measuring styled strings
 		// would count ANSI escapes as width and chop the row.
-		gap := w - utf8.RuneCountInString(label) - utf8.RuneCountInString(keys)
+		gap := w - lipgloss.Width(label) - lipgloss.Width(keys)
 		if gap < 1 {
 			gap = 1
 		}
