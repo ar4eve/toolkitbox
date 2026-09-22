@@ -15,14 +15,14 @@ import (
 // detail column instead of switching row modes.
 
 // tableStyles maps our palette onto the table component. Cells carry
-// their own ANSI (dots, badges); the Cell style stays unpadded and
-// background-free so column widths are exact and the Selected style
-// owns the whole line. (The layout is a single BgBase surface, so
-// unpainted gaps are invisible — no floating-card effect.)
+// their own ANSI (dots, badges); the Cell style stays unpadded and owns
+// the BgBase background explicitly so Warp-style terminals (themed,
+// transparent or blurred backgrounds) can never bleed through the gaps
+// — the Selected style owns the whole line on selection.
 func tableStyles() table.Styles {
 	return table.Styles{
 		Header:   styles.TableHeader,
-		Cell:     styles.RowDetail.Copy().Padding(0).UnsetBackground().UnsetForeground(),
+		Cell:     styles.RowDetail.Copy().Padding(0).Background(styles.BgBase).UnsetForeground(),
 		Selected: styles.SelRow,
 	}
 }
@@ -211,13 +211,16 @@ func (m Model) mcpCells(r ref, selected bool) table.Row {
 	showDetail := m.innerWidth() >= 100
 
 	dot := statusCell(server.Enabled, "○", selected)
-	// Bulk mark prefix: [x] survives selection inversion via plain text.
+	// Bulk mark prefix: ASCII "+ " keeps a constant 2-cell width on
+	// every terminal (Warp renders ▣/emoji glyphs double-wide, which
+	// broke column math and wrapped lines). Survives selection
+	// inversion via plain text.
 	mark := "  "
 	if m.marks != nil && m.marks[markKey(server.Tool, server.Name)] {
 		if selected {
-			mark = "▣ "
+			mark = "+ "
 		} else {
-			mark = styles.StatusWarn.Render("▣ ")
+			mark = styles.StatusWarn.Render("+ ")
 		}
 	}
 	name := server.Name
@@ -238,7 +241,7 @@ func (m Model) mcpCells(r ref, selected bool) table.Row {
 		name = mark + styles.RowName.Render(name)
 		// mark prefix already styled; plain needs the glyph too.
 		if m.marks != nil && m.marks[markKey(server.Tool, server.Name)] {
-			plain = "▣ " + plain
+			plain = "+ " + plain
 		} else {
 			plain = "  " + plain
 		}

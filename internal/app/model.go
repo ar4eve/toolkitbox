@@ -263,8 +263,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.BackgroundColorMsg:
 		// Live theme follow: rebuild the palette and refresh the
 		// stateful components (tables re-style on every render).
-		styles.SetDark(msg.IsDark())
-		m.refreshComponentStyles()
+		// Warp answers the OSC 11 probe with its own theme color, which
+		// can contradict the app palette mid-session — pin with
+		// TOOLKITBOX_FOLLOW_BG=0 to keep the startup theme.
+		if os.Getenv("TOOLKITBOX_FOLLOW_BG") != "0" {
+			styles.SetDark(msg.IsDark())
+			m.refreshComponentStyles()
+		}
 		return m, nil
 	case MsgNavigate:
 		if msg.Route.Kind == routeMissing {

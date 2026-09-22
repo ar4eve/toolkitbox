@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/table"
@@ -112,18 +111,21 @@ func (m Model) centered(content string) string {
 }
 
 // padTwoZone places a right-aligned zone on the same line as left,
-// filling the middle with spaces. Total width is returned exactly w.
+// filling the middle with spaces. Total width is exactly w CELLS:
+// measured with lipgloss.Width, not rune count, because Warp and other
+// terminals render some glyphs (· │ ─ ◆ …) at widths rune math misses —
+// rune math overflows the line, wraps, and scrambles the sections.
 func padTwoZone(leftStyled, leftPlain, rightStyled, rightPlain string, w int) string {
-	lw := utf8.RuneCountInString(leftPlain)
-	rw := utf8.RuneCountInString(rightPlain)
+	lw := lipgloss.Width(leftPlain)
+	rw := lipgloss.Width(rightPlain)
 	avail := w - lw - 1
 	if avail < 0 {
-		return truncatePlain(leftPlain, w)
+		return truncateCells(leftPlain, w)
 	}
 	if rw > avail {
-		rightPlain = truncatePlain(rightPlain, avail)
+		rightPlain = truncateCells(rightPlain, avail)
 		rightStyled = styles.HeaderTotals.Render(rightPlain)
-		rw = utf8.RuneCountInString(rightPlain)
+		rw = lipgloss.Width(rightPlain)
 	}
 	gap := w - lw - rw
 	if gap < 0 {
@@ -132,22 +134,41 @@ func padTwoZone(leftStyled, leftPlain, rightStyled, rightPlain string, w int) st
 	return leftStyled + strings.Repeat(" ", gap) + rightStyled
 }
 
-func truncatePlain(s string, w int) string {
+// truncateCells shortens s to at most w CELLS, ending with … when cut.
+// Cell-aware: wide glyphs count their display width so the result never
+// overflows the terminal and wraps (the Warp scramble).
+func truncateCells(s string, w int) string {
 	if w <= 0 {
 		return ""
 	}
-	runes := []rune(s)
-	if len(runes) <= w {
+	if lipgloss.Width(s) <= w {
 		return s
 	}
 	if w == 1 {
 		return "…"
 	}
-	return string(runes[:w-1]) + "…"
+	var b strings.Builder
+	used := 0
+	for _, r := range s {
+		cw := lipgloss.Width(string(r))
+		if cw < 1 {
+			cw = 1
+		}
+		if used+cw > w-1 {
+			break
+		}
+		b.WriteRune(r)
+		used += cw
+	}
+	return b.String() + "…"
+}
+
+func truncatePlain(s string, w int) string {
+	return truncateCells(s, w)
 }
 
 func padRight(s string, w int) string {
-	n := utf8.RuneCountInString(s)
+	n := lipgloss.Width(s)
 	if n >= w {
 		return s
 	}
@@ -167,12 +188,12 @@ func padFull(s string, w int) string {
 }
 
 func padOrTruncate(s string, w int) string {
-	runes := []rune(s)
-	if len(runes) > w {
+	if lipgloss.Width(s) > w {
 		if w <= 1 {
-			return string(runes[:w])
+			rs := []rune(s)
+			return string(rs[:w])
 		}
-		return string(runes[:w-1]) + "…"
+		return truncateCells(s, w)
 	}
 	return padRight(s, w)
 }
@@ -290,7 +311,7 @@ func (m Model) renderFilterBar() string {
 		right += fmt.Sprintf(" · %d marked (a applies)", n)
 	}
 	w := m.width
-	gap := w - lipgloss.Width(left) - utf8.RuneCountInString(right) - 1
+	gap := w - lipgloss.Width(left) - lipgloss.Width(right) - 1
 	if gap < 1 {
 		gap = 1
 	}
@@ -305,7 +326,7 @@ func (m Model) renderSearchLine() string {
 	inp := m.searchInput
 	// SetWidth sizes the text area only: the rendered field adds
 	// the 2-rune prompt plus the cursor cell on top.
-	avail := m.width - 2 - utf8.RuneCountInString(count) - 1 - 3
+	avail := m.width - 2 - lipgloss.Width(count) - 1 - 3
 	if avail < 10 {
 		avail = 10
 	}
@@ -314,7 +335,7 @@ func (m Model) renderSearchLine() string {
 	// The field's cursor sequences can make width engines disagree
 	// by a column or two: shrink the gap until the assembled line
 	// provably fits, so the AppStyle Width never word-wraps it.
-	gap := m.width - 2 - lipgloss.Width(field) - utf8.RuneCountInString(count)
+	gap := m.width - 2 - lipgloss.Width(field) - lipgloss.Width(count)
 	for gap > 1 {
 		line := " " + field + strings.Repeat(" ", gap) + count
 		if lipgloss.Width(line) <= m.width {
@@ -468,10 +489,10 @@ func (m Model) renderSidebar(w int) string {
 		{TabErrors, "5", "Errors", len(m.sc.Errors()), ""},
 	}
 	if drift > 0 {
-		items[1].badge = fmt.Sprintf("⚠%d", drift)
+		items[1].badge = fmt.Sprintf("!%d", drift)
 	}
 	if n := len(m.sc.Errors()); n > 0 {
-		items[4].badge = fmt.Sprintf("✘%d", n)
+		items[4].badge = fmt.Sprintf("x%d", n)
 	}
 	rows := []string{fitLine(styles.PanelTitle.Render("Sections"), w)}
 	for _, it := range items {
@@ -481,9 +502,10 @@ func (m Model) renderSidebar(w int) string {
 			count += " " + it.badge
 		}
 		plain := label + " " + count
-		// plain-width pad first, then style (ANSI escapes break width).
+		// Cell-width pad first (ANSI escapes break width): Warp renders
+		// some glyphs wider than their rune count, so rune math wraps.
 		inner := w - 2
-		gap := inner - utf8.RuneCountInString(label) - utf8.RuneCountInString(count)
+		gap := inner - lipgloss.Width(label) - lipgloss.Width(count)
 		if gap < 1 {
 			gap = 1
 		}

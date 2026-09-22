@@ -48,6 +48,7 @@ TTY fallback:
 Env:
   NO_COLOR=1              disable colors (respects lipgloss)
   TOOLKITBOX_THEME=name   palette: storm (default), catppuccin-mocha, tokyonight, nord
+  TOOLKITBOX_FOLLOW_BG=0  pin startup palette (ignore live terminal bg probes: Warp)
   EDITOR                  used with 'e' in Errors tab to open failing config
   TOOLKITBOX_ALLOW_COMMENT_STRIP=1  allow stripping // comments on toggle (unsafe)
 

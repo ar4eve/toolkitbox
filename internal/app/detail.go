@@ -4,19 +4,19 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
+	"charm.land/lipgloss/v2"
 	"github.com/toolkitbox/toolkitbox/internal/config"
 	"github.com/toolkitbox/toolkitbox/internal/scanner"
 	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
 )
 
 // titleLine renders a detail header ("name  (tool)") truncated to w
-// runes so panels never word-wrap it onto a second line.
+// CELLS so panels never word-wrap it onto a second line.
 func titleLine(name, tool string, w int) string {
 	suffix := "  (" + tool + ")"
-	if n := utf8.RuneCountInString(name) + utf8.RuneCountInString(suffix); n > w {
-		name = truncatePlain(name, w-utf8.RuneCountInString(suffix))
+	if n := lipgloss.Width(name) + lipgloss.Width(suffix); n > w {
+		name = truncateCells(name, w-lipgloss.Width(suffix))
 	}
 	return styles.DialogTitle.Render(name + "  " + styles.PanelMeta.Render("("+tool+")"))
 }
