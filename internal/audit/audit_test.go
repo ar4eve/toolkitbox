@@ -1,0 +1,199 @@
+package audit
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/scanner"
+)
+
+func emptySnapshot() scanner.Snapshot {
+	return scanner.Snapshot{
+		Tools:      []config.Tool{},
+		MCPServers: []config.MCPServer{},
+		Skills:     []config.Skill{},
+		Agents:     []config.Agent{},
+		Errors:     []scanner.ScanError{},
+	}
+}
+
+func TestBuildEmptySnapshotIsClean(t *testing.T) {
+	r := Build(emptySnapshot(), Options{})
+
+	if len(r.Findings) != 0 {
+		t.Fatalf("expected no findings, got %+v", r.Findings)
+	}
+	if r.SchemaVersion != 1 {
+		t.Errorf("schema version = %d, want 1", r.SchemaVersion)
+	}
+	if r.GeneratedAt.IsZero() {
+		t.Error("generated_at should be set")
+	}
+	if r.ExitCode(false) != 0 || r.ExitCode(true) != 0 {
+		t.Error("clean report should exit 0 in both modes")
+	}
+}
+
+func TestBuildReportsScanErrorsAndDrift(t *testing.T) {
+	snap := emptySnapshot()
+	snap.Errors = append(snap.Errors, scanner.ScanError{
+		Tool: "cursor", Path: "/home/u/.cursor/mcp.json", Err: errors.New("permission denied"),
+	})
+	snap.MCPServers = append(snap.MCPServers, config.MCPServer{
+		Name: "github", Tool: "claude", Drift: true,
+	})
+
+	r := Build(snap, Options{})
+
+	if len(r.Findings) != 2 {
+		t.Fatalf("expected 2 findings, got %d: %+v", len(r.Findings), r.Findings)
+	}
+	first := r.Findings[0]
+	if first.Kind != "scan_error" || first.Severity != "error" || first.Tool != "cursor" {
+		t.Errorf("scan error finding wrong: %+v", first)
+	}
+	if !strings.Contains(first.Message, "permission denied") {
+		t.Errorf("scan error message should include cause: %+v", first)
+	}
+	second := r.Findings[1]
+	if second.Kind != "drift" || second.Severity != "warning" || second.Name != "github" {
+		t.Errorf("drift finding wrong: %+v", second)
+	}
+	if r.Summary.ScanErrors != 1 || r.Summary.Drifted != 1 {
+		t.Errorf("summary counts wrong: %+v", r.Summary)
+	}
+}
+
+func TestBuildCountsInventoryAndDoesNotProbeWithoutHealth(t *testing.T) {
+	snap := emptySnapshot()
+	snap.Tools = append(snap.Tools,
+		config.Tool{Name: "claude", Installed: true, EnabledMCPCount: 1},
+		config.Tool{Name: "zed", Installed: false},
+	)
+	snap.MCPServers = append(snap.MCPServers,
+		config.MCPServer{Name: "a", Tool: "claude", Enabled: true},
+		config.MCPServer{Name: "b", Tool: "claude", Enabled: false},
+	)
+	snap.Skills = append(snap.Skills, config.Skill{Name: "s"})
+	snap.Agents = append(snap.Agents, config.Agent{Name: "ag"})
+
+	called := false
+	r := Build(snap, Options{Probe: func(config.MCPServer) (string, string) {
+		called = true
+		return "fail", "should not run"
+	}})
+
+	if called {
+		t.Error("probe must not run unless Health is enabled")
+	}
+	if r.Summary.ToolsInstalled != 1 || r.Summary.ToolsTotal != 2 {
+		t.Errorf("tool counts wrong: %+v", r.Summary)
+	}
+	if r.Summary.MCPServers != 2 || r.Summary.MCPEnabled != 1 {
+		t.Errorf("mcp counts wrong: %+v", r.Summary)
+	}
+	if r.Summary.Skills != 1 || r.Summary.Agents != 1 {
+		t.Errorf("skill/agent counts wrong: %+v", r.Summary)
+	}
+	if r.Summary.HealthChecked != 0 {
+		t.Errorf("no health checks should be recorded: %+v", r.Summary)
+	}
+}
+
+func TestBuildHealthFailuresBecomeFindings(t *testing.T) {
+	snap := emptySnapshot()
+	snap.MCPServers = append(snap.MCPServers,
+		config.MCPServer{Name: "good", Tool: "claude"},
+		config.MCPServer{Name: "bad", Tool: "cursor"},
+	)
+
+	r := Build(snap, Options{
+		Health: true,
+		Probe: func(m config.MCPServer) (string, string) {
+			if m.Name == "good" {
+				return "ok", "3 tools"
+			}
+			return "fail", "spawn npx ENOENT"
+		},
+	})
+
+	if r.Summary.HealthChecked != 2 || r.Summary.HealthFailed != 1 {
+		t.Errorf("health counts wrong: %+v", r.Summary)
+	}
+	if len(r.Findings) != 1 {
+		t.Fatalf("expected only the failure as a finding, got %+v", r.Findings)
+	}
+	f := r.Findings[0]
+	if f.Kind != "health" || f.Severity != "error" || f.Name != "bad" || f.Tool != "cursor" {
+		t.Errorf("health finding wrong: %+v", f)
+	}
+	if !strings.Contains(f.Message, "spawn npx ENOENT") {
+		t.Errorf("health message should include probe output: %+v", f)
+	}
+}
+
+func TestBuildHealthOKProducesNoFinding(t *testing.T) {
+	snap := emptySnapshot()
+	snap.MCPServers = append(snap.MCPServers, config.MCPServer{Name: "good", Tool: "claude"})
+
+	r := Build(snap, Options{
+		Health: true,
+		Probe:  func(config.MCPServer) (string, string) { return "ok", "1 tool" },
+	})
+
+	if len(r.Findings) != 0 {
+		t.Errorf("healthy server should not create a finding: %+v", r.Findings)
+	}
+	if r.Summary.HealthChecked != 1 || r.Summary.HealthFailed != 0 {
+		t.Errorf("health counts wrong: %+v", r.Summary)
+	}
+}
+
+func TestExitCodeStrict(t *testing.T) {
+	snap := emptySnapshot()
+	snap.Errors = append(snap.Errors, scanner.ScanError{Tool: "x", Err: errors.New("bad")})
+	r := Build(snap, Options{})
+
+	if r.ExitCode(false) != 0 {
+		t.Error("findings should not fail by default")
+	}
+	if r.ExitCode(true) != 1 {
+		t.Error("--strict should fail when findings exist")
+	}
+}
+
+func TestReportJSONShape(t *testing.T) {
+	snap := emptySnapshot()
+	snap.MCPServers = append(snap.MCPServers, config.MCPServer{Name: "x", Tool: "y", Drift: true})
+	r := Build(snap, Options{})
+
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"schema_version", "generated_at", "summary", "findings"} {
+		if _, ok := got[key]; !ok {
+			t.Errorf("JSON missing %q: %s", key, b)
+		}
+	}
+	findings, ok := got["findings"].([]any)
+	if !ok || len(findings) != 1 {
+		t.Fatalf("findings should be an array with one item: %s", b)
+	}
+	f, ok := findings[0].(map[string]any)
+	if !ok {
+		t.Fatalf("finding should be an object: %s", b)
+	}
+	for _, key := range []string{"severity", "kind", "message"} {
+		if _, ok := f[key]; !ok {
+			t.Errorf("finding JSON missing %q: %s", key, b)
+		}
+	}
+}

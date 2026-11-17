@@ -46,8 +46,9 @@ make fmt      # go fmt
 ## Architecture
 
 ```
-main.go                    # Entry point (alt-screen program)
+main.go                    # Entry point (alt-screen program + CLI flags/audit)
 internal/
+├── audit/audit.go         # Read-only findings report builder (drift/errors/health)
 ├── config/types.go        # Tool definitions (17 AI tools), formats, path helpers
 ├── scanner/
 │   ├── scanner.go         # Snapshot scanning, drift detection, toggles, undo stack
@@ -172,5 +173,9 @@ Shipped (see the corresponding source files):
 - Protocol health checks (JSON-RPC handshake + tools/list per server) — `internal/scanner/health.go`
 - skills.sh marketplace browsing inside the Skills tab — `internal/scanner/marketplace.go`
 
-Not yet implemented:
-- `--json` output mode for scripting/agents
+Also shipped:
+- `--json` snapshot dump in `main.go` (`dumpJSON()`), including automatic JSON
+  fallback when stdout is not a TTY.
+- `toolkitbox audit` (`--audit`, `--health`, `--strict`, `--json`): curated,
+  read-only findings report built by `internal/audit`. Health probing is
+  opt-in because it executes commands from MCP configs.

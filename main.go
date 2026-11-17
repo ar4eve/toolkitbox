@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
 	"github.com/ar4eve/toolkitbox/internal/app"
+	"github.com/ar4eve/toolkitbox/internal/audit"
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
 )
@@ -23,13 +26,17 @@ func printHelp() {
 
 Usage:
   toolkitbox              launch TUI (requires TTY)
-  toolkitbox --json       dump snapshot as JSON (works piped)
+  toolkitbox --audit      report drift, scan errors and health findings
+  toolkitbox --json       dump full snapshot as JSON (works piped)
   toolkitbox --export-canonical   seed ~/.toolkitbox/canonical.json from current snapshot
   toolkitbox --sync-canonical [--dry-run]  push canonical → all tools
   toolkitbox --help       show this help
   toolkitbox --version    show version
 
 Flags:
+  --audit, audit          read-only findings report (human text; --json for JSON)
+  --health                with --audit: probe every MCP server (runs commands / HTTP)
+  --strict                with --audit: exit 1 when findings exist (for CI)
   --json, -j              JSON output to stdout (Snapshot: tools/mcpServers/skills/errors)
   --export-canonical      create canonical.json (fails if exists; use --force)
   --sync-canonical        push canonical to tool configs
@@ -85,7 +92,82 @@ func hasArg(name string) bool {
 	return false
 }
 
+// renderAuditText is intentionally plain ASCII: audit output is piped and
+// logged, so it must not depend on terminal width or font support.
+func renderAuditText(r audit.Report) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "toolkitbox audit - %s\n\n", r.GeneratedAt.Format(time.RFC3339))
+	s := r.Summary
+	fmt.Fprintf(&b, "  %d/%d tools installed | %d MCP servers (%d enabled) | %d skills | %d agents\n",
+		s.ToolsInstalled, s.ToolsTotal, s.MCPServers, s.MCPEnabled, s.Skills, s.Agents)
+	fmt.Fprintf(&b, "  drift: %d | scan errors: %d | health: %d checked, %d failed\n\n",
+		s.Drifted, s.ScanErrors, s.HealthChecked, s.HealthFailed)
+
+	if len(r.Findings) == 0 {
+		b.WriteString("No findings.\n")
+		return b.String()
+	}
+
+	b.WriteString("FINDINGS\n")
+	for _, f := range r.Findings {
+		target := f.Tool
+		if f.Name != "" {
+			if target != "" {
+				target += "/"
+			}
+			target += f.Name
+		}
+		if target == "" {
+			target = "-"
+		}
+		fmt.Fprintf(&b, "  %-8s %-11s %s\n", f.Severity, f.Kind, target)
+		if f.Path != "" {
+			fmt.Fprintf(&b, "             %s\n", f.Path)
+		}
+		fmt.Fprintf(&b, "             %s\n", f.Message)
+	}
+	fmt.Fprintf(&b, "\n%d finding(s).\n", len(r.Findings))
+	return b.String()
+}
+
+func runAudit() int {
+	sc := scanner.New()
+	if err := sc.ScanAll(); err != nil {
+		fmt.Fprintf(os.Stderr, "audit scan error: %v\n", err)
+		return 1
+	}
+	snap := sc.Snapshot()
+	for _, se := range snap.Errors {
+		fmt.Fprintf(os.Stderr, "scan warning [%s] %s: %v\n", se.Tool, se.Path, se.Err)
+	}
+
+	opts := audit.Options{}
+	if hasArg("--health") {
+		opts.Health = true
+		opts.Probe = scanner.ProbeServer
+	}
+	r := audit.Build(snap, opts)
+
+	if hasArg("--json") || hasArg("-j") || hasArg("--jsonl") {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(r); err != nil {
+			fmt.Fprintf(os.Stderr, "encode error: %v\n", err)
+			return 1
+		}
+	} else {
+		fmt.Print(renderAuditText(r))
+	}
+	return r.ExitCode(hasArg("--strict"))
+}
+
 func main() {
+	// Audit is checked before the other flags so `toolkitbox --json --audit`
+	// still produces the audit report rather than the full snapshot.
+	if hasArg("--audit") || hasArg("audit") {
+		os.Exit(runAudit())
+	}
 	// pre-parse flags before Bubble Tea (avoid flag pkg confusions with TUI keys)
 	for _, a := range os.Args[1:] {
 		switch a {
