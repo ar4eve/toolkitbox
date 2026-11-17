@@ -50,6 +50,7 @@ main.go                    # Entry point (alt-screen program + CLI flags/audit)
 internal/
 ├── audit/audit.go         # Read-only findings report builder (drift/errors/health)
 ├── config/types.go        # Tool definitions (17 AI tools), formats, path helpers
+├── secrets/secrets.go     # Plaintext-credential detection + masking helper
 ├── scanner/
 │   ├── scanner.go         # Snapshot scanning, drift detection, toggles, undo stack
 │   ├── parse.go           # JSON/JSONC/YAML/TOML decoding, safe coercion

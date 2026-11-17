@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
+	"github.com/ar4eve/toolkitbox/internal/secrets"
 	"github.com/ar4eve/toolkitbox/internal/ui/styles"
 )
 
@@ -362,6 +363,13 @@ func detailMCP(m Model, idx, w int) []string {
 	sort.Strings(envKeys)
 	for _, k := range envKeys {
 		v := s.Env[k]
+		// Plaintext credentials stay masked. The full value remains one
+		// editor away in the config file; env var references are shown
+		// as-is because seeing the indirection is useful.
+		if secrets.LooksLikeSecret(k, v) {
+			lines = append(lines, kv("Env "+k, secrets.Mask(v), w)...)
+			continue
+		}
 		if len([]rune(v)) > 60 {
 			v = string([]rune(v)[:57]) + "…"
 		}

@@ -91,7 +91,11 @@ toolkitbox audit --strict        # exit 1 when findings exist (CI)
 ```
 
 Findings are `scan_error` (unreadable config), `drift` (a server defined
-differently across tools), and `health` (failed probe, only with `--health`).
+differently across tools), `secret` (a plaintext credential in `env` or
+`headers`, reported by key name only), and `health` (failed probe, only with
+`--health`). Secret values are never printed; environment variable references
+like `${GITHUB_TOKEN}` are the correct pattern and are not flagged.
+
 Health probing is opt-in because it executes the commands stored in your MCP
 configs. Without `--health`, audit never runs configured commands or makes
 network requests.

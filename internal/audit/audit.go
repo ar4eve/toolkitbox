@@ -4,10 +4,12 @@
 package audit
 
 import (
+	"sort"
 	"time"
 
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
+	"github.com/ar4eve/toolkitbox/internal/secrets"
 )
 
 const SchemaVersion = 1
@@ -30,6 +32,7 @@ type Summary struct {
 	ScanErrors     int `json:"scan_errors"`
 	HealthChecked  int `json:"health_checked"`
 	HealthFailed   int `json:"health_failed"`
+	Secrets        int `json:"secrets"`
 }
 
 type Finding struct {
@@ -37,6 +40,7 @@ type Finding struct {
 	Kind     string `json:"kind"`
 	Tool     string `json:"tool,omitempty"`
 	Name     string `json:"name,omitempty"`
+	Key      string `json:"key,omitempty"`
 	Path     string `json:"path,omitempty"`
 	Message  string `json:"message"`
 }
@@ -109,6 +113,33 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 			Path:     m.SourcePath,
 			Message:  "server definition differs across tools",
 		})
+	}
+
+	// Report key names only. Values never enter the report, JSON or logs.
+	addSecrets := func(tool, name, source string, values map[string]string) {
+		keys := make([]string, 0, len(values))
+		for k := range values {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			if !secrets.LooksLikeSecret(k, values[k]) {
+				continue
+			}
+			r.Summary.Secrets++
+			r.Findings = append(r.Findings, Finding{
+				Severity: "error",
+				Kind:     "secret",
+				Tool:     tool,
+				Name:     name,
+				Key:      k,
+				Message:  "plaintext credential in " + source + " " + k + " - use an environment variable reference",
+			})
+		}
+	}
+	for _, m := range snap.MCPServers {
+		addSecrets(m.Tool, m.Name, "env", m.Env)
+		addSecrets(m.Tool, m.Name, "headers", m.Headers)
 	}
 
 	if opts.Health && opts.Probe != nil {
