@@ -81,9 +81,9 @@ func TestBuildCountsInventoryAndDoesNotProbeWithoutHealth(t *testing.T) {
 	snap.Agents = append(snap.Agents, config.Agent{Name: "ag"})
 
 	called := false
-	r := Build(snap, Options{Probe: func(config.MCPServer) (string, string) {
+	r := Build(snap, Options{Probe: func(config.MCPServer) scanner.ProbeResult {
 		called = true
-		return "fail", "should not run"
+		return scanner.ProbeResult{Status: "fail", Message: "should not run"}
 	}})
 
 	if called {
@@ -112,11 +112,11 @@ func TestBuildHealthFailuresBecomeFindings(t *testing.T) {
 
 	r := Build(snap, Options{
 		Health: true,
-		Probe: func(m config.MCPServer) (string, string) {
+		Probe: func(m config.MCPServer) scanner.ProbeResult {
 			if m.Name == "good" {
-				return "ok", "3 tools"
+				return scanner.ProbeResult{Status: "ok", Message: "3 tools", Tools: 3}
 			}
-			return "fail", "spawn npx ENOENT"
+			return scanner.ProbeResult{Status: "fail", Message: "spawn npx ENOENT"}
 		},
 	})
 
@@ -141,7 +141,7 @@ func TestBuildHealthOKProducesNoFinding(t *testing.T) {
 
 	r := Build(snap, Options{
 		Health: true,
-		Probe:  func(config.MCPServer) (string, string) { return "ok", "1 tool" },
+		Probe:  func(config.MCPServer) scanner.ProbeResult { return scanner.ProbeResult{Status: "ok", Message: "1 tool", Tools: 1} },
 	})
 
 	if len(r.Findings) != 0 {
@@ -202,6 +202,70 @@ func TestBuildDoesNotFlagEnvPlaceholders(t *testing.T) {
 
 	if len(r.Findings) != 0 || r.Summary.Secrets != 0 {
 		t.Errorf("env var references are the correct pattern: %+v / %+v", r.Findings, r.Summary)
+	}
+}
+
+func TestBuildToolBudgetFindings(t *testing.T) {
+	snap := emptySnapshot()
+	snap.MCPServers = append(snap.MCPServers,
+		config.MCPServer{Name: "github", Tool: "claude"},
+		config.MCPServer{Name: "small", Tool: "claude"},
+		config.MCPServer{Name: "other", Tool: "cursor"},
+	)
+
+	r := Build(snap, Options{
+		Health:     true,
+		ToolBudget: 5,
+		Probe: func(m config.MCPServer) scanner.ProbeResult {
+			switch m.Name {
+			case "github":
+				return scanner.ProbeResult{Status: "ok", Message: "93 tools", Tools: 93}
+			case "small":
+				return scanner.ProbeResult{Status: "ok", Message: "2 tools", Tools: 2}
+			default:
+				return scanner.ProbeResult{Status: "ok", Message: "1 tools", Tools: 1}
+			}
+		},
+	})
+
+	if r.Summary.ToolsLoaded != 96 {
+		t.Errorf("tools loaded = %d, want 96", r.Summary.ToolsLoaded)
+	}
+	if r.Summary.OverBudgetAgents != 1 {
+		t.Errorf("over-budget agents = %d, want 1", r.Summary.OverBudgetAgents)
+	}
+	var found *Finding
+	for i := range r.Findings {
+		if r.Findings[i].Kind == "tool_budget" {
+			found = &r.Findings[i]
+		}
+	}
+	if found == nil {
+		t.Fatalf("expected a tool_budget finding: %+v", r.Findings)
+	}
+	if found.Tool != "claude" || found.Severity != "warning" {
+		t.Errorf("finding should target claude as a warning: %+v", found)
+	}
+	for _, want := range []string{"95", "github", "budget 5"} {
+		if !strings.Contains(found.Message, want) {
+			t.Errorf("finding message missing %q: %s", want, found.Message)
+		}
+	}
+}
+
+func TestBuildNoToolBudgetWithoutHealth(t *testing.T) {
+	snap := emptySnapshot()
+	snap.MCPServers = append(snap.MCPServers, config.MCPServer{Name: "x", Tool: "claude"})
+
+	r := Build(snap, Options{ToolBudget: 1})
+
+	if r.Summary.ToolsLoaded != 0 || r.Summary.OverBudgetAgents != 0 {
+		t.Errorf("no health probe means no tool data: %+v", r.Summary)
+	}
+	for _, f := range r.Findings {
+		if f.Kind == "tool_budget" {
+			t.Errorf("unexpected tool_budget finding: %+v", f)
+		}
 	}
 }
 

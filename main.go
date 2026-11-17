@@ -35,7 +35,7 @@ Usage:
 
 Flags:
   --audit, audit          read-only findings report (human text; --json for JSON)
-  --health                with --audit: probe every MCP server (runs commands / HTTP)
+  --health                with --audit: probe every MCP server and report tool budget (runs commands / HTTP)
   --strict                with --audit: exit 1 when findings exist (for CI)
   --json, -j              JSON output to stdout (Snapshot: tools/mcpServers/skills/errors)
   --export-canonical      create canonical.json (fails if exists; use --force)
@@ -100,8 +100,12 @@ func renderAuditText(r audit.Report) string {
 	s := r.Summary
 	fmt.Fprintf(&b, "  %d/%d tools installed | %d MCP servers (%d enabled) | %d skills | %d agents\n",
 		s.ToolsInstalled, s.ToolsTotal, s.MCPServers, s.MCPEnabled, s.Skills, s.Agents)
-	fmt.Fprintf(&b, "  drift: %d | scan errors: %d | health: %d checked, %d failed\n\n",
+	fmt.Fprintf(&b, "  drift: %d | scan errors: %d | health: %d checked, %d failed",
 		s.Drifted, s.ScanErrors, s.HealthChecked, s.HealthFailed)
+	if s.HealthChecked > 0 {
+		fmt.Fprintf(&b, " | tools: %d loaded, %d agent(s) over budget", s.ToolsLoaded, s.OverBudgetAgents)
+	}
+	b.WriteString("\n\n")
 
 	if len(r.Findings) == 0 {
 		b.WriteString("No findings.\n")
@@ -144,7 +148,7 @@ func runAudit() int {
 	opts := audit.Options{}
 	if hasArg("--health") {
 		opts.Health = true
-		opts.Probe = scanner.ProbeServer
+		opts.Probe = scanner.ProbeServerDetailed
 	}
 	r := audit.Build(snap, opts)
 

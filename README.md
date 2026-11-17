@@ -86,15 +86,20 @@ One read-only command that scans every tool and reports what is wrong:
 ```bash
 toolkitbox audit                 # human-readable summary
 toolkitbox audit --json          # machine-readable report (schema_version: 1)
-toolkitbox audit --health        # also probe every MCP server (runs commands / HTTP)
+toolkitbox audit --health        # probe servers + report tool budget (runs commands / HTTP)
 toolkitbox audit --strict        # exit 1 when findings exist (CI)
 ```
 
 Findings are `scan_error` (unreadable config), `drift` (a server defined
 differently across tools), `secret` (a plaintext credential in `env` or
-`headers`, reported by key name only), and `health` (failed probe, only with
+`headers`, reported by key name only), `health` (failed probe), and
+`tool_budget` (an agent loading more than 15 tool definitions, only with
 `--health`). Secret values are never printed; environment variable references
 like `${GITHUB_TOKEN}` are the correct pattern and are not flagged.
+
+The tool-budget finding names the worst-offending servers. Fewer tools in
+context means better tool selection and more room for actual work; use the
+existing MCP toggles to trim the ones you do not need everywhere.
 
 Health probing is opt-in because it executes the commands stored in your MCP
 configs. Without `--health`, audit never runs configured commands or makes
