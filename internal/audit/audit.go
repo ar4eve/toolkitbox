@@ -40,6 +40,7 @@ type Summary struct {
 	ScanErrors     int `json:"scan_errors"`
 	HealthChecked    int `json:"health_checked"`
 	HealthFailed     int `json:"health_failed"`
+	AuthRequired     int `json:"auth_required"`
 	Secrets          int `json:"secrets"`
 	ToolsLoaded      int `json:"tools_loaded"`
 	OverBudgetAgents int `json:"over_budget_agents"`
@@ -174,6 +175,17 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 					loadsByAgent[m.Tool] = append(loadsByAgent[m.Tool],
 						serverToolLoad{name: m.Name, tools: res.Tools})
 				}
+				continue
+			}
+			if res.Status == "auth" {
+				r.Summary.AuthRequired++
+				r.Findings = append(r.Findings, Finding{
+					Severity: "info",
+					Kind:     "auth_required",
+					Tool:     m.Tool,
+					Name:     m.Name,
+					Message:  res.Message,
+				})
 				continue
 			}
 			msg := res.Message

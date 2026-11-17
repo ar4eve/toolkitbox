@@ -54,6 +54,15 @@ func healthCheckRemote(url string, headers map[string]string) (string, string, i
 	case resp.StatusCode == 404 || resp.StatusCode == 405:
 		// Not a POST endpoint: fall back to the legacy GET liveness.
 		return healthCheckRemoteGet(url)
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		// RFC 9728 protected-resource challenge. These servers need an
+		// OAuth browser flow that toolkitbox cannot perform; a static
+		// token from config is not enough. Report it as unverified, not
+		// as a broken server.
+		if challenge := resp.Header.Get("WWW-Authenticate"); strings.Contains(strings.ToLower(challenge), "bearer") {
+			return "auth", "OAuth authorization required - toolkitbox cannot complete browser sign-in", 0
+		}
+		return "fail", fmt.Sprintf("HTTP %d", resp.StatusCode), 0
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
 		// Count before the generic handshake branch: a tools/list response
 		// also contains "result", which used to hide the real tool count.

@@ -179,6 +179,9 @@ Also shipped:
   fallback when stdout is not a TTY.
 - `toolkitbox audit` (`--audit`, `--health`, `--strict`, `--json`): curated,
   read-only findings report built by `internal/audit` (errors, drift, secrets,
-  tool budget, health). `scanner.ProbeServerDetailed` returns tool counts from
-  `tools/list`; `audit` aggregates them per agent and flags agents over 15
-  tools. Health probing is opt-in because it executes commands from MCP configs.
+  tool budget, health, OAuth-required notices). `scanner.ProbeServerDetailed`
+  returns tool counts from `tools/list`; `audit` aggregates them per agent and
+  flags agents over 15 tools. A 401/403 with an RFC 9728 Bearer challenge
+  becomes status `auth` / finding `auth_required` (info, not failure): those
+  endpoints need a browser OAuth flow toolkitbox cannot perform. Health
+  probing is opt-in because it executes commands from MCP configs.

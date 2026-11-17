@@ -253,6 +253,40 @@ func TestBuildToolBudgetFindings(t *testing.T) {
 	}
 }
 
+func TestBuildReportsAuthRequiredSeparately(t *testing.T) {
+	snap := emptySnapshot()
+	snap.MCPServers = append(snap.MCPServers, config.MCPServer{Name: "fly", Tool: "claude"})
+
+	r := Build(snap, Options{
+		Health: true,
+		Probe: func(config.MCPServer) scanner.ProbeResult {
+			return scanner.ProbeResult{Status: "auth", Message: "OAuth authorization required"}
+		},
+	})
+
+	if r.Summary.AuthRequired != 1 {
+		t.Errorf("auth required = %d, want 1", r.Summary.AuthRequired)
+	}
+	if r.Summary.HealthFailed != 0 {
+		t.Errorf("auth is not a health failure: %+v", r.Summary)
+	}
+	var found *Finding
+	for i := range r.Findings {
+		if r.Findings[i].Kind == "auth_required" {
+			found = &r.Findings[i]
+		}
+	}
+	if found == nil {
+		t.Fatalf("expected auth_required finding: %+v", r.Findings)
+	}
+	if found.Severity != "info" || found.Name != "fly" || found.Tool != "claude" {
+		t.Errorf("auth finding wrong: %+v", found)
+	}
+	if !strings.Contains(found.Message, "OAuth") {
+		t.Errorf("message should explain OAuth: %s", found.Message)
+	}
+}
+
 func TestBuildNoToolBudgetWithoutHealth(t *testing.T) {
 	snap := emptySnapshot()
 	snap.MCPServers = append(snap.MCPServers, config.MCPServer{Name: "x", Tool: "claude"})

@@ -152,6 +152,9 @@ func flagBadges(styled, plain *string, badges ...string) {
 		case "fail":
 			*styled += "  " + styles.BadgeError.Render("✘ fail")
 			*plain += "  ✘ fail"
+		case "auth":
+			*styled += "  " + styles.PanelMeta.Render("oauth")
+			*plain += "  oauth"
 		}
 	}
 }
@@ -232,6 +235,8 @@ func (m Model) mcpCells(r ref, selected bool) table.Row {
 		badges = append(badges, "live")
 	} else if server.Health == "fail" {
 		badges = append(badges, "fail")
+	} else if server.Health == "auth" {
+		badges = append(badges, "auth")
 	}
 	flagBadges(&name, &plain, badges...)
 	if selected {

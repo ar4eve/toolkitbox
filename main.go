@@ -105,6 +105,9 @@ func renderAuditText(r audit.Report) string {
 	if s.HealthChecked > 0 {
 		fmt.Fprintf(&b, " | tools: %d loaded, %d agent(s) over budget", s.ToolsLoaded, s.OverBudgetAgents)
 	}
+	if s.AuthRequired > 0 {
+		fmt.Fprintf(&b, " | oauth required: %d", s.AuthRequired)
+	}
 	b.WriteString("\n\n")
 
 	if len(r.Findings) == 0 {

@@ -331,6 +331,8 @@ func detailMCP(m Model, idx, w int) []string {
 		status += " · ✓ live"
 	case "fail":
 		status += " · ✘ unhealthy"
+	case "auth":
+		status += " · oauth required"
 	}
 	lines := []string{titleLine(s.Name, s.Tool, w)}
 	lines = append(lines, kvStatus("Status", status, w)...)

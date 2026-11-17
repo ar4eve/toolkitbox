@@ -92,10 +92,12 @@ toolkitbox audit --strict        # exit 1 when findings exist (CI)
 
 Findings are `scan_error` (unreadable config), `drift` (a server defined
 differently across tools), `secret` (a plaintext credential in `env` or
-`headers`, reported by key name only), `health` (failed probe), and
-`tool_budget` (an agent loading more than 15 tool definitions, only with
-`--health`). Secret values are never printed; environment variable references
-like `${GITHUB_TOKEN}` are the correct pattern and are not flagged.
+`headers`, reported by key name only), `health` (failed probe),
+`auth_required` (server needs an OAuth browser sign-in that toolkitbox cannot
+perform, reported as informational rather than a failure), and `tool_budget`
+(an agent loading more than 15 tool definitions, only with `--health`). Secret
+values are never printed; environment variable references like
+`${GITHUB_TOKEN}` are the correct pattern and are not flagged.
 
 The tool-budget finding names the worst-offending servers. Fewer tools in
 context means better tool selection and more room for actual work; use the
