@@ -53,6 +53,17 @@ func TestLooksLikeSecretIgnoresPlaceholders(t *testing.T) {
 	}
 }
 
+func TestLooksLikeSecretIgnoresSecretFileReferences(t *testing.T) {
+	for _, v := range []string{
+		"{file:~/.config/opencode/secrets/mcp-github-Authorization.txt}",
+		"{env:GITHUB_TOKEN}",
+	} {
+		if LooksLikeSecret("Authorization", v) {
+			t.Errorf("secret-file reference should not be flagged: %q", v)
+		}
+	}
+}
+
 func TestLooksLikeSecretIgnoresBenignValues(t *testing.T) {
 	for _, tc := range []struct{ key, value string }{
 		{"NODE_ENV", "production"},
