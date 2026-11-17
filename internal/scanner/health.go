@@ -20,7 +20,7 @@ import (
 // after a check. Scanner holds no extra state; Update writes directly into
 // snap.MCPServers slice.
 
-func healthCheckRemote(url string, headers map[string]string) (string, string) {
+func healthCheckRemote(url string, headers map[string]string) (string, string, int) {
 	// Streamable-HTTP style: POST a JSON-RPC initialize. The stored
 	// headers (the server's own auth, parsed from the user's config)
 	// are sent back to that same endpoint — never anywhere else.
@@ -45,7 +45,7 @@ func healthCheckRemote(url string, headers map[string]string) (string, string) {
 	}
 	resp, err := http.DefaultClient.Do(post)
 	if err != nil {
-		return "fail", firstLine(err.Error())
+		return "fail", firstLine(err.Error()), 0
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 65536))
@@ -55,34 +55,36 @@ func healthCheckRemote(url string, headers map[string]string) (string, string) {
 		// Not a POST endpoint: fall back to the legacy GET liveness.
 		return healthCheckRemoteGet(url)
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
-		if strings.Contains(text, "\"tools\"") || strings.Contains(text, "\"result\"") || strings.Contains(text, "\"capabilities\"") {
-			return "ok", "handshake ok"
-		}
+		// Count before the generic handshake branch: a tools/list response
+		// also contains "result", which used to hide the real tool count.
 		if n := countToolsJSON(text); n > 0 {
-			return "ok", fmt.Sprintf("%d tools", n)
+			return "ok", fmt.Sprintf("%d tools", n), n
 		}
-		return "ok", fmt.Sprintf("HTTP %d", resp.StatusCode)
+		if strings.Contains(text, "\"tools\"") || strings.Contains(text, "\"result\"") || strings.Contains(text, "\"capabilities\"") {
+			return "ok", "handshake ok", 0
+		}
+		return "ok", fmt.Sprintf("HTTP %d", resp.StatusCode), 0
 	default:
-		return "fail", fmt.Sprintf("HTTP %d", resp.StatusCode)
+		return "fail", fmt.Sprintf("HTTP %d", resp.StatusCode), 0
 	}
 }
 
 // healthCheckRemoteGet is the legacy liveness fallback for endpoints
 // that don't accept POST initialize (plain SSE/GET servers).
-func healthCheckRemoteGet(url string) (string, string) {
+func healthCheckRemoteGet(url string) (string, string, int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
 	req.Header.Set("Accept", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return "fail", firstLine(err.Error())
+		return "fail", firstLine(err.Error()), 0
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 200 && resp.StatusCode < 400 {
-		return "ok", fmt.Sprintf("HTTP %d", resp.StatusCode)
+		return "ok", fmt.Sprintf("HTTP %d", resp.StatusCode), 0
 	}
-	return "fail", fmt.Sprintf("HTTP %d", resp.StatusCode)
+	return "fail", fmt.Sprintf("HTTP %d", resp.StatusCode), 0
 }
 
 // countToolsJSON counts tools in a tools/list-shaped payload without a
@@ -114,9 +116,9 @@ func countToolsJSON(text string) int {
 	return 0
 }
 
-func healthCheckStdio(cmd string, args []string, env map[string]string) (string, string) {
+func healthCheckStdio(cmd string, args []string, env map[string]string) (string, string, int) {
 	if cmd == "" {
-		return "", "no command"
+		return "", "no command", 0
 	}
 	// JSON-RPC initialize + tools/list over stdin/stdout. Note: this
 	// speaks newline-delimited JSON-RPC only; servers using
@@ -158,16 +160,16 @@ func healthCheckStdio(cmd string, args []string, env map[string]string) (string,
 	}
 	stdin, err := hsCmd.StdinPipe()
 	if err != nil {
-		return "fail", err.Error()
+		return "fail", err.Error(), 0
 	}
 	stdout, err := hsCmd.StdoutPipe()
 	if err != nil {
-		return "fail", err.Error()
+		return "fail", err.Error(), 0
 	}
 	var errBuf bytes.Buffer
 	hsCmd.Stderr = &errBuf
 	if err := hsCmd.Start(); err != nil {
-		return "fail", err.Error()
+		return "fail", err.Error(), 0
 	}
 	go func() {
 		_, _ = stdin.Write(combined)
@@ -182,20 +184,20 @@ func healthCheckStdio(cmd string, args []string, env map[string]string) (string,
 		if serverName != "" {
 			msg += " · " + serverName
 		}
-		return "ok", msg
+		return "ok", msg, tools
 	}
 	if rawBytes > 0 {
 		// Responded but no parseable tools/list (framing mismatch,
 		// --help-style CLI): alive, but not confirmed MCP.
-		return "ok", fmt.Sprintf("%d bytes", rawBytes)
+		return "ok", fmt.Sprintf("%d bytes", rawBytes), 0
 	}
 	if ctx.Err() == context.DeadlineExceeded {
-		return "fail", "timeout"
+		return "fail", "timeout", 0
 	}
 	if s := strings.TrimSpace(errBuf.String()); s != "" {
-		return "fail", firstLine(s)
+		return "fail", firstLine(s), 0
 	}
-	return "fail", "no tools response"
+	return "fail", "no tools response", 0
 }
 
 // handshakeLine is the subset of JSON-RPC we need from a probe.
@@ -273,14 +275,29 @@ func firstLine(s string) string {
 	return strings.TrimSpace(s)
 }
 
-// ProbeServer runs the health probe for a server copy WITHOUT mutating the
-// snapshot, so it is safe to call from a background tea.Cmd goroutine.
-// The caller applies the result on the main thread via SetHealth.
-func ProbeServer(m config.MCPServer) (string, string) {
+// ProbeResult is the structured outcome of a health probe. Tools is the
+// number of tool definitions the server exposed via tools/list.
+type ProbeResult struct {
+	Status  string // "ok", "fail", or "" when there is nothing to probe
+	Message string
+	Tools   int
+}
+
+// ProbeServerDetailed runs the health probe for a server copy WITHOUT
+// mutating the snapshot, so it is safe from a background tea.Cmd goroutine.
+func ProbeServerDetailed(m config.MCPServer) ProbeResult {
 	if m.URL != "" {
-		return healthCheckRemote(m.URL, m.Headers)
+		status, msg, tools := healthCheckRemote(m.URL, m.Headers)
+		return ProbeResult{Status: status, Message: msg, Tools: tools}
 	}
-	return healthCheckStdio(m.Command, m.Args, m.Env)
+	status, msg, tools := healthCheckStdio(m.Command, m.Args, m.Env)
+	return ProbeResult{Status: status, Message: msg, Tools: tools}
+}
+
+// ProbeServer keeps the original two-value API for the TUI and older callers.
+func ProbeServer(m config.MCPServer) (string, string) {
+	r := ProbeServerDetailed(m)
+	return r.Status, r.Message
 }
 
 // SetHealth records a probe result in both the global list and the

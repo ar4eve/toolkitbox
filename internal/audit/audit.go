@@ -4,7 +4,9 @@
 package audit
 
 import (
+	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/ar4eve/toolkitbox/internal/config"
@@ -14,11 +16,17 @@ import (
 
 const SchemaVersion = 1
 
+// DefaultToolBudget is a practical ceiling on tool definitions in one
+// agent's context. Practitioners recommend 10-15; above that, tool selection
+// degrades and context fills before any work begins.
+const DefaultToolBudget = 15
+
 // Options controls report construction. Health is opt-in because probing
 // executes configured commands and can make network requests.
 type Options struct {
-	Health bool
-	Probe  func(config.MCPServer) (string, string)
+	Health     bool
+	Probe      func(config.MCPServer) scanner.ProbeResult
+	ToolBudget int // 0 means DefaultToolBudget
 }
 
 type Summary struct {
@@ -30,9 +38,16 @@ type Summary struct {
 	Agents         int `json:"agents"`
 	Drifted        int `json:"drifted"`
 	ScanErrors     int `json:"scan_errors"`
-	HealthChecked  int `json:"health_checked"`
-	HealthFailed   int `json:"health_failed"`
-	Secrets        int `json:"secrets"`
+	HealthChecked    int `json:"health_checked"`
+	HealthFailed     int `json:"health_failed"`
+	Secrets          int `json:"secrets"`
+	ToolsLoaded      int `json:"tools_loaded"`
+	OverBudgetAgents int `json:"over_budget_agents"`
+}
+
+type serverToolLoad struct {
+	name  string
+	tools int
 }
 
 type Finding struct {
@@ -142,15 +157,28 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 		addSecrets(m.Tool, m.Name, "headers", m.Headers)
 	}
 
+	budget := opts.ToolBudget
+	if budget <= 0 {
+		budget = DefaultToolBudget
+	}
+	toolsByAgent := map[string]int{}
+	loadsByAgent := map[string][]serverToolLoad{}
+
 	if opts.Health && opts.Probe != nil {
 		for _, m := range snap.MCPServers {
-			h, msg := opts.Probe(m)
+			res := opts.Probe(m)
 			r.Summary.HealthChecked++
-			if h == "ok" {
+			if res.Status == "ok" {
+				if res.Tools > 0 {
+					toolsByAgent[m.Tool] += res.Tools
+					loadsByAgent[m.Tool] = append(loadsByAgent[m.Tool],
+						serverToolLoad{name: m.Name, tools: res.Tools})
+				}
 				continue
 			}
+			msg := res.Message
 			if msg == "" {
-				msg = "health check returned " + h
+				msg = "health check returned " + res.Status
 			}
 			r.Summary.HealthFailed++
 			r.Findings = append(r.Findings, Finding{
@@ -161,6 +189,41 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 				Message:  msg,
 			})
 		}
+	}
+
+	agents := make([]string, 0, len(toolsByAgent))
+	for name := range toolsByAgent {
+		agents = append(agents, name)
+	}
+	sort.Strings(agents)
+	for _, name := range agents {
+		count := toolsByAgent[name]
+		r.Summary.ToolsLoaded += count
+		if count <= budget {
+			continue
+		}
+		r.Summary.OverBudgetAgents++
+		loads := loadsByAgent[name]
+		sort.Slice(loads, func(i, j int) bool {
+			if loads[i].tools != loads[j].tools {
+				return loads[i].tools > loads[j].tools
+			}
+			return loads[i].name < loads[j].name
+		})
+		top := make([]string, 0, 3)
+		for i, l := range loads {
+			if i == 3 {
+				break
+			}
+			top = append(top, fmt.Sprintf("%s (%d)", l.name, l.tools))
+		}
+		r.Findings = append(r.Findings, Finding{
+			Severity: "warning",
+			Kind:     "tool_budget",
+			Tool:     name,
+			Message: fmt.Sprintf("%d tools loaded across %d servers (budget %d); largest: %s",
+				count, len(loads), budget, strings.Join(top, ", ")),
+		})
 	}
 
 	return r

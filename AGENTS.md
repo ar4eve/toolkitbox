@@ -178,5 +178,7 @@ Also shipped:
 - `--json` snapshot dump in `main.go` (`dumpJSON()`), including automatic JSON
   fallback when stdout is not a TTY.
 - `toolkitbox audit` (`--audit`, `--health`, `--strict`, `--json`): curated,
-  read-only findings report built by `internal/audit`. Health probing is
-  opt-in because it executes commands from MCP configs.
+  read-only findings report built by `internal/audit` (errors, drift, secrets,
+  tool budget, health). `scanner.ProbeServerDetailed` returns tool counts from
+  `tools/list`; `audit` aggregates them per agent and flags agents over 15
+  tools. Health probing is opt-in because it executes commands from MCP configs.

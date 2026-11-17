@@ -35,7 +35,7 @@ func TestRenderAuditTextFindings(t *testing.T) {
 		GeneratedAt: fixedTime,
 		Summary: audit.Summary{
 			ToolsTotal: 17, ToolsInstalled: 3, Drifted: 1, ScanErrors: 1,
-			HealthChecked: 2, HealthFailed: 1,
+			HealthChecked: 2, HealthFailed: 1, ToolsLoaded: 95, OverBudgetAgents: 1,
 		},
 		Findings: []audit.Finding{
 			{Severity: "error", Kind: "scan_error", Tool: "cursor", Path: "/tmp/mcp.json", Message: "permission denied"},
@@ -49,7 +49,7 @@ func TestRenderAuditTextFindings(t *testing.T) {
 	for _, want := range []string{
 		"2026-11-17T12:00:00Z",
 		"3/17 tools installed",
-		"drift: 1 | scan errors: 1 | health: 2 checked, 1 failed",
+		"drift: 1 | scan errors: 1 | health: 2 checked, 1 failed | tools: 95 loaded, 1 agent(s) over budget",
 		"FINDINGS",
 		"scan_error  cursor",
 		"/tmp/mcp.json",
