@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"path/filepath"
 	"testing"
 	"unicode/utf8"
 
@@ -107,6 +108,39 @@ func TestDecodeConfigFormats(t *testing.T) {
 
 	if _, _, err := decodeConfig([]byte("not json"), config.FormatJSON); err == nil {
 		t.Fatal("expected json decode error")
+	}
+}
+
+func TestDecodeJSONEmptyContentIsEmptyObject(t *testing.T) {
+	for _, input := range []string{"", "   \n\t"} {
+		data, _, err := decodeJSON([]byte(input), false)
+		if err != nil {
+			t.Errorf("empty JSON %q should not error: %v", input, err)
+			continue
+		}
+		if data == nil || len(data) != 0 {
+			t.Errorf("empty JSON %q should decode to an empty object, got %v", input, data)
+		}
+	}
+}
+
+func TestEmptyConfigFileIsNotAScanError(t *testing.T) {
+	home := t.TempDir()
+	writeTestFile(t, filepath.Join(home, ".cursor", "mcp.json"), "")
+
+	sc := NewWithHome(home)
+	if err := sc.ScanAll(); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range sc.Errors() {
+		if e.Tool == "cursor" {
+			t.Errorf("empty config should not produce a scan error: %v", e.Err)
+		}
+	}
+	for _, tool := range sc.Tools() {
+		if tool.Name == "cursor" && len(tool.MCPServers) != 0 {
+			t.Errorf("empty config should yield no servers, got %+v", tool.MCPServers)
+		}
 	}
 }
 
