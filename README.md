@@ -79,6 +79,26 @@ go run main.go
 ./toolkitbox
 ```
 
+### Audit (piped / CI)
+
+One read-only command that scans every tool and reports what is wrong:
+
+```bash
+toolkitbox audit                 # human-readable summary
+toolkitbox audit --json          # machine-readable report (schema_version: 1)
+toolkitbox audit --health        # also probe every MCP server (runs commands / HTTP)
+toolkitbox audit --strict        # exit 1 when findings exist (CI)
+```
+
+Findings are `scan_error` (unreadable config), `drift` (a server defined
+differently across tools), and `health` (failed probe, only with `--health`).
+Health probing is opt-in because it executes the commands stored in your MCP
+configs. Without `--health`, audit never runs configured commands or makes
+network requests.
+
+`--json` on its own still dumps the full snapshot; `audit --json` emits the
+curated findings report instead.
+
 ### Keyboard Shortcuts
 
 | Key | Action |
