@@ -77,6 +77,12 @@ func decodeJSON(content []byte, allowComments bool) (map[string]any, bool, error
 	if allowComments {
 		raw, hadComments = stripJSONComments(raw)
 	}
+	// Empty (or comment-only) configs mean "no servers", matching the YAML
+	// and TOML decoders. Without this, a 0-byte config produced a scan error.
+	// hadComments is preserved so toggles still refuse to rewrite such files.
+	if strings.TrimSpace(raw) == "" {
+		return map[string]any{}, hadComments, nil
+	}
 	var data map[string]any
 	if err := json.Unmarshal([]byte(raw), &data); err != nil {
 		return nil, hadComments, err
