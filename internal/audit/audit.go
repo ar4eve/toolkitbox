@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ar4eve/toolkitbox/internal/baseline"
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
 	"github.com/ar4eve/toolkitbox/internal/secrets"
@@ -26,7 +27,9 @@ const DefaultToolBudget = 15
 type Options struct {
 	Health     bool
 	Probe      func(config.MCPServer) scanner.ProbeResult
-	ToolBudget int // 0 means DefaultToolBudget
+	ToolBudget int               // 0 means DefaultToolBudget
+	Baseline   *baseline.Baseline // optional last-known-good state; mutated in place
+	Now        time.Time         // zero means time.Now()
 }
 
 type Summary struct {
@@ -44,6 +47,7 @@ type Summary struct {
 	Secrets          int `json:"secrets"`
 	ToolsLoaded      int `json:"tools_loaded"`
 	OverBudgetAgents int `json:"over_budget_agents"`
+	Regressions      int `json:"regressions"`
 }
 
 type serverToolLoad struct {
@@ -164,11 +168,27 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 	}
 	toolsByAgent := map[string]int{}
 	loadsByAgent := map[string][]serverToolLoad{}
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
 
 	if opts.Health && opts.Probe != nil {
 		for _, m := range snap.MCPServers {
 			res := opts.Probe(m)
 			r.Summary.HealthChecked++
+			if opts.Baseline != nil {
+				if msg := opts.Baseline.Observe(m.Tool, m.Name, res, now); msg != "" {
+					r.Summary.Regressions++
+					r.Findings = append(r.Findings, Finding{
+						Severity: "warning",
+						Kind:     "health_regression",
+						Tool:     m.Tool,
+						Name:     m.Name,
+						Message:  msg,
+					})
+				}
+			}
 			if res.Status == "ok" {
 				if res.Tools > 0 {
 					toolsByAgent[m.Tool] += res.Tools

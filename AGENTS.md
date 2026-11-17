@@ -183,5 +183,9 @@ Also shipped:
   returns tool counts from `tools/list`; `audit` aggregates them per agent and
   flags agents over 15 tools. A 401/403 with an RFC 9728 Bearer challenge
   becomes status `auth` / finding `auth_required` (info, not failure): those
-  endpoints need a browser OAuth flow toolkitbox cannot perform. Health
-  probing is opt-in because it executes commands from MCP configs.
+  endpoints need a browser OAuth flow toolkitbox cannot perform.
+  `internal/baseline` stores last-known-good tool counts in
+  `~/.toolkitbox/health-baseline.json` (atomic write); `audit --health` emits
+  `health_regression` warnings on tool-count drops or 2+ consecutive failures
+  from a previously-good server. Health probing is opt-in because it executes
+  commands from MCP configs.

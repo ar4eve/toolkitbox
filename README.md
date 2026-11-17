@@ -107,6 +107,12 @@ Health probing is opt-in because it executes the commands stored in your MCP
 configs. Without `--health`, audit never runs configured commands or makes
 network requests.
 
+`--health` also records a small last-known-good baseline in
+`~/.toolkitbox/health-baseline.json`. On later runs it reports
+`health_regression` warnings when a server exposes fewer tools than before, or
+fails two checks in a row after previously being healthy. The first run only
+seeds the baseline. OAuth-required servers are excluded from this comparison.
+
 `--json` on its own still dumps the full snapshot; `audit --json` emits the
 curated findings report instead. In the full snapshot, detected plaintext
 credentials in `env` and `headers` are masked by default. Pass `--show-secrets`
