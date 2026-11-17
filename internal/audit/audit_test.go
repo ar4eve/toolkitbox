@@ -5,7 +5,9 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/ar4eve/toolkitbox/internal/baseline"
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
 )
@@ -300,6 +302,42 @@ func TestBuildNoToolBudgetWithoutHealth(t *testing.T) {
 		if f.Kind == "tool_budget" {
 			t.Errorf("unexpected tool_budget finding: %+v", f)
 		}
+	}
+}
+
+func TestBuildReportsRegression(t *testing.T) {
+	bl := baseline.New()
+	bl.Servers["claude|github"] = baseline.ServerState{
+		Tools: 25, LastGood: time.Now().Add(-24 * time.Hour),
+	}
+	snap := emptySnapshot()
+	snap.MCPServers = append(snap.MCPServers, config.MCPServer{Name: "github", Tool: "claude"})
+
+	r := Build(snap, Options{
+		Health:   true,
+		Baseline: bl,
+		Probe: func(config.MCPServer) scanner.ProbeResult {
+			return scanner.ProbeResult{Status: "ok", Message: "3 tools", Tools: 3}
+		},
+	})
+
+	if r.Summary.Regressions != 1 {
+		t.Errorf("regressions = %d, want 1", r.Summary.Regressions)
+	}
+	var found *Finding
+	for i := range r.Findings {
+		if r.Findings[i].Kind == "health_regression" {
+			found = &r.Findings[i]
+		}
+	}
+	if found == nil {
+		t.Fatalf("expected health_regression finding: %+v", r.Findings)
+	}
+	if found.Severity != "warning" || found.Name != "github" {
+		t.Errorf("regression finding wrong: %+v", found)
+	}
+	if !strings.Contains(found.Message, "25") || !strings.Contains(found.Message, "3") {
+		t.Errorf("message should name both counts: %s", found.Message)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
 	"github.com/ar4eve/toolkitbox/internal/app"
+	"github.com/ar4eve/toolkitbox/internal/baseline"
 	"github.com/ar4eve/toolkitbox/internal/audit"
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
@@ -114,6 +115,9 @@ func renderAuditText(r audit.Report) string {
 	if s.AuthRequired > 0 {
 		fmt.Fprintf(&b, " | oauth required: %d", s.AuthRequired)
 	}
+	if s.Regressions > 0 {
+		fmt.Fprintf(&b, " | regressions: %d", s.Regressions)
+	}
 	b.WriteString("\n\n")
 
 	if len(r.Findings) == 0 {
@@ -158,8 +162,19 @@ func runAudit() int {
 	if hasArg("--health") {
 		opts.Health = true
 		opts.Probe = scanner.ProbeServerDetailed
+		bl, err := baseline.Load(config.UserHome())
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "baseline load: %v\n", err)
+			bl = baseline.New()
+		}
+		opts.Baseline = bl
 	}
 	r := audit.Build(snap, opts)
+	if opts.Baseline != nil {
+		if err := baseline.Save(config.UserHome(), opts.Baseline); err != nil {
+			fmt.Fprintf(os.Stderr, "baseline save: %v\n", err)
+		}
+	}
 
 	if hasArg("--json") || hasArg("-j") || hasArg("--jsonl") {
 		enc := json.NewEncoder(os.Stdout)
