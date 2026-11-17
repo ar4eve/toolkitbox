@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/toolkitbox/toolkitbox/internal/config"
-	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
+	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/ui/styles"
 )
 
 func TestWrapText(t *testing.T) {

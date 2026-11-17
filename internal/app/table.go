@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/table"
-	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
+	"github.com/ar4eve/toolkitbox/internal/ui/styles"
 )
 
 // Tables are presentational: our sel[]/scroll[] stay authoritative (they

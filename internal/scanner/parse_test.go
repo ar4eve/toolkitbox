@@ -4,7 +4,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/toolkitbox/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/config"
 )
 
 func TestStripJSONComments(t *testing.T) {

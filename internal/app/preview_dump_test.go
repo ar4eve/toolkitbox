@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/toolkitbox/toolkitbox/internal/config"
-	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
+	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/ui/styles"
 )
 
 func TestPreviewDump(t *testing.T) {

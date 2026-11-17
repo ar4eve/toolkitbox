@@ -28,7 +28,7 @@ TUI for managing AI skills and MCPs across multiple coding agents. Built with Go
 
 ```bash
 # Via Go (recommended)
-go install github.com/ambaragrawal/toolkitbox@latest
+go install github.com/ar4eve/toolkitbox@latest
 
 # Or run directly
 go run main.go
@@ -38,7 +38,7 @@ go run main.go
 
 ```bash
 # Clone the repository
-git clone https://github.com/ambaragrawal/toolkitbox.git
+git clone https://github.com/ar4eve/toolkitbox.git
 cd toolkitbox
 
 # Build the binary
@@ -50,21 +50,21 @@ make build
 
 ### Pre-built Binaries
 
-Download the latest release from [GitHub Releases](https://github.com/ambaragrawal/toolkitbox/releases):
+Download the latest release from [GitHub Releases](https://github.com/ar4eve/toolkitbox/releases):
 
 ```bash
 # macOS (Apple Silicon)
-curl -L https://github.com/ambaragrawal/toolkitbox/releases/latest/download/toolkitbox-darwin-arm64 -o toolkitbox
+curl -L https://github.com/ar4eve/toolkitbox/releases/latest/download/toolkitbox-darwin-arm64 -o toolkitbox
 chmod +x toolkitbox
 ./toolkitbox
 
 # macOS (Intel)
-curl -L https://github.com/ambaragrawal/toolkitbox/releases/latest/download/toolkitbox-darwin-amd64 -o toolkitbox
+curl -L https://github.com/ar4eve/toolkitbox/releases/latest/download/toolkitbox-darwin-amd64 -o toolkitbox
 chmod +x toolkitbox
 ./toolkitbox
 
 # Linux
-curl -L https://github.com/ambaragrawal/toolkitbox/releases/latest/download/toolkitbox-linux-amd64 -o toolkitbox
+curl -L https://github.com/ar4eve/toolkitbox/releases/latest/download/toolkitbox-linux-amd64 -o toolkitbox
 chmod +x toolkitbox
 ./toolkitbox
 ```

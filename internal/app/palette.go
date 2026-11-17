@@ -19,7 +19,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
+	"github.com/ar4eve/toolkitbox/internal/ui/styles"
 )
 
 // labelText prefers the human title, falling back to the command name.

@@ -1,4 +1,4 @@
-module github.com/toolkitbox/toolkitbox
+module github.com/ar4eve/toolkitbox
 
 go 1.25.8
 

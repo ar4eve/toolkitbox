@@ -164,10 +164,13 @@ Notes:
 - Binary needs proper TTY - use `script -q /dev/null ./toolkitbox` if it gets killed
 - Runs in alt-screen; terminal capability queries (OSC 11 / cursor report) are answered by real terminals
 
-## Roadmap (not yet implemented)
+## Roadmap
 
-- Project-scope configs (`.mcp.json`, `.cursor/mcp.json` per repo)
-- Canonical sync engine (define once → push to N tools)
-- Protocol health checks (JSON-RPC handshake + tools/list per server)
-- skills.sh marketplace browsing inside the Skills tab
+Shipped (see the corresponding source files):
+- Project-scope configs (`.mcp.json`, `.cursor/mcp.json` per repo) — `internal/config/project.go`
+- Canonical sync engine (define once → push to N tools) — `internal/scanner/canonical.go`
+- Protocol health checks (JSON-RPC handshake + tools/list per server) — `internal/scanner/health.go`
+- skills.sh marketplace browsing inside the Skills tab — `internal/scanner/marketplace.go`
+
+Not yet implemented:
 - `--json` output mode for scripting/agents

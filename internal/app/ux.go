@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
+	"github.com/ar4eve/toolkitbox/internal/ui/styles"
 )
 
 // markKey is the stable identity for an MCP server across rescans.

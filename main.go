@@ -7,9 +7,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
-	"github.com/toolkitbox/toolkitbox/internal/app"
-	"github.com/toolkitbox/toolkitbox/internal/config"
-	"github.com/toolkitbox/toolkitbox/internal/scanner"
+	"github.com/ar4eve/toolkitbox/internal/app"
+	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/scanner"
 )
 
 var version = "dev"
