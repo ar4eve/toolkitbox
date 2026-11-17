@@ -1,4 +1,9 @@
-# Toolkitbox Implementation Plan
+# Toolkitbox Implementation Plan (historical)
+
+> **Status: superseded.** This is the original 2026-04-15 design plan for the
+> Bun/TypeScript/@opentui/react prototype. The project was migrated to
+> Go + Bubble Tea in commit `4e2815c`; do not follow the stack or file layout
+> below. The current architecture is documented in `AGENTS.md` and `SPEC.md`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 

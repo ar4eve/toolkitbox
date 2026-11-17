@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/toolkitbox/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/config"
 )
 
 func writeFakeMCPServer(t *testing.T) string {

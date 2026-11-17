@@ -15,9 +15,9 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
-	"github.com/toolkitbox/toolkitbox/internal/config"
-	"github.com/toolkitbox/toolkitbox/internal/scanner"
-	"github.com/toolkitbox/toolkitbox/internal/ui/styles"
+	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/scanner"
+	"github.com/ar4eve/toolkitbox/internal/ui/styles"
 )
 
 type Tab int

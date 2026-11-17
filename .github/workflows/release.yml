@@ -15,7 +15,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24'
+          go-version-file: go.mod
           
       - name: Install dependencies
         run: go mod download
@@ -44,6 +44,7 @@ jobs:
             toolkitbox-darwin-amd64
             toolkitbox-linux-arm64
             toolkitbox-linux-amd64
-          draft: true
+          draft: false
+          generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

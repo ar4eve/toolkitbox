@@ -12,7 +12,7 @@ import (
 
 	toml "github.com/pelletier/go-toml/v2"
 	"github.com/samber/lo"
-	"github.com/toolkitbox/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/config"
 )
 
 type ScanError struct {

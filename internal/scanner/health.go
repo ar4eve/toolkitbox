@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/toolkitbox/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/config"
 )
 
 // healthResult is transient (not persisted), stored in MCPServer.Health fields

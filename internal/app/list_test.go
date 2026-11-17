@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/toolkitbox/toolkitbox/internal/config"
-	"github.com/toolkitbox/toolkitbox/internal/scanner"
+	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/scanner"
 )
 
 func writeFile(t *testing.T, path, content string) {

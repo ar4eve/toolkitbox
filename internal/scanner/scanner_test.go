@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/toolkitbox/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/config"
 )
 
 func writeTestFile(t *testing.T, path, content string) {
@@ -402,6 +402,11 @@ func TestOpenCodeJSONCFallbackDetected(t *testing.T) {
 
 func TestSkillsFoundWithoutToolConfig(t *testing.T) {
 	home := t.TempDir()
+	// This test is about skills being found without a config file. Isolate PATH
+	// so a locally installed gemini binary can't mark the tool as installed.
+	t.Setenv("PATH", t.TempDir())
+	config.ResetPathIndex()
+	defer config.ResetPathIndex()
 	// gemini has no settings.json, but a skills dir exists
 	writeTestFile(t, filepath.Join(home, ".gemini", "skills", "helper", "SKILL.md"),
 		"# helper\nDoes small things\n")

@@ -21,7 +21,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/toolkitbox/toolkitbox/internal/scanner"
+	"github.com/ar4eve/toolkitbox/internal/scanner"
 )
 
 // inputLayer selects which binding table owns a key press, mirroring

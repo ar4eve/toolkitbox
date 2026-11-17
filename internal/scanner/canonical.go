@@ -8,7 +8,7 @@ import (
 	"sort"
 
 	toml "github.com/pelletier/go-toml/v2"
-	"github.com/toolkitbox/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/config"
 	"gopkg.in/yaml.v3"
 )
 

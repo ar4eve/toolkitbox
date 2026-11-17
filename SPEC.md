@@ -83,8 +83,8 @@
 
 | Component | Technology |
 |-----------|------------|
-| Runtime | Go 1.24 |
-| TUI Framework | Bubble Tea v1 + Lip Gloss v1 |
+| Runtime | Go 1.25 (see `go.mod`) |
+| TUI Framework | Bubble Tea v2 + Lip Gloss v2 (charm.land) |
 | Language | Go |
 | Build | Single binary (`go build`) |
 | Config Formats | JSON/JSONC + YAML (gopkg.in/yaml.v3, node editing) + TOML (pelletier/go-toml/v2) |
