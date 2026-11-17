@@ -3,7 +3,12 @@
 // variables are the correct pattern and must never be reported as leaks.
 package secrets
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/scanner"
+)
 
 var secretKeyWords = []string{
 	"TOKEN", "KEY", "SECRET", "PASSWORD", "PASSWD",
@@ -40,6 +45,9 @@ func LooksLikeSecret(key, value string) bool {
 func isPlaceholder(v string) bool {
 	if (strings.HasPrefix(v, "${") && strings.HasSuffix(v, "}")) ||
 		(strings.HasPrefix(v, "{{") && strings.HasSuffix(v, "}}")) ||
+		// OpenCode's {file:...} and {env:...} references are the correct
+		// pattern, not leaked credentials.
+		(strings.HasPrefix(v, "{") && strings.HasSuffix(v, "}")) ||
 		(strings.HasPrefix(v, "<") && strings.HasSuffix(v, ">")) {
 		return true
 	}
@@ -71,4 +79,48 @@ func keyLooksSecret(key string) bool {
 // Mask returns a display-safe replacement that never includes the value.
 func Mask(string) string {
 	return "••••••••"
+}
+
+// SanitizeSnapshot returns a copy of snap with detected credentials replaced
+// by Mask in both the global MCP list and each tool's copy. Callers that need
+// raw values for export must opt in explicitly.
+func SanitizeSnapshot(snap scanner.Snapshot) scanner.Snapshot {
+	out := snap
+	out.Tools = make([]config.Tool, len(snap.Tools))
+	copy(out.Tools, snap.Tools)
+	for i := range out.Tools {
+		out.Tools[i].MCPServers = sanitizeServers(snap.Tools[i].MCPServers)
+	}
+	out.MCPServers = sanitizeServers(snap.MCPServers)
+	return out
+}
+
+func sanitizeServers(in []config.MCPServer) []config.MCPServer {
+	out := make([]config.MCPServer, len(in))
+	copy(out, in)
+	for i, m := range out {
+		if len(m.Env) > 0 {
+			env := make(map[string]string, len(m.Env))
+			for k, v := range m.Env {
+				if LooksLikeSecret(k, v) {
+					env[k] = Mask(v)
+				} else {
+					env[k] = v
+				}
+			}
+			out[i].Env = env
+		}
+		if len(m.Headers) > 0 {
+			headers := make(map[string]string, len(m.Headers))
+			for k, v := range m.Headers {
+				if LooksLikeSecret(k, v) {
+					headers[k] = Mask(v)
+				} else {
+					headers[k] = v
+				}
+			}
+			out[i].Headers = headers
+		}
+	}
+	return out
 }

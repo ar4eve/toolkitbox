@@ -108,7 +108,9 @@ configs. Without `--health`, audit never runs configured commands or makes
 network requests.
 
 `--json` on its own still dumps the full snapshot; `audit --json` emits the
-curated findings report instead.
+curated findings report instead. In the full snapshot, detected plaintext
+credentials in `env` and `headers` are masked by default. Pass `--show-secrets`
+to include raw values; only do this when you control where the output goes.
 
 ### Keyboard Shortcuts
 

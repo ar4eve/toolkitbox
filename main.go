@@ -13,6 +13,7 @@ import (
 	"github.com/ar4eve/toolkitbox/internal/audit"
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
+	"github.com/ar4eve/toolkitbox/internal/secrets"
 )
 
 var version = "dev"
@@ -37,7 +38,9 @@ Flags:
   --audit, audit          read-only findings report (human text; --json for JSON)
   --health                with --audit: probe every MCP server and report tool budget (runs commands / HTTP)
   --strict                with --audit: exit 1 when findings exist (for CI)
+  --show-secrets          with --json: include raw env/header values (unsafe)
   --json, -j              JSON output to stdout (Snapshot: tools/mcpServers/skills/errors)
+                          secrets are masked; --show-secrets includes raw values (unsafe)
   --export-canonical      create canonical.json (fails if exists; use --force)
   --sync-canonical        push canonical to tool configs
   --dry-run               with --sync-canonical: preview only
@@ -73,6 +76,9 @@ func dumpJSON() int {
 		fmt.Fprintf(os.Stderr, "scan warning [%s] %s: %v\n", se.Tool, se.Path, se.Err)
 	}
 	snap := sc.Snapshot()
+	if !hasArg("--show-secrets") {
+		snap = secrets.SanitizeSnapshot(snap)
+	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
