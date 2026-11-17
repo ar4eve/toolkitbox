@@ -152,6 +152,59 @@ func TestBuildHealthOKProducesNoFinding(t *testing.T) {
 	}
 }
 
+func TestBuildReportsPlaintextSecretsWithoutValues(t *testing.T) {
+	const token = "ghp_abcdefghijklmnopqrstuvwxyz"
+	const apiKey = "0123456789abcdef0123456789abcdef"
+
+	snap := emptySnapshot()
+	snap.MCPServers = append(snap.MCPServers, config.MCPServer{
+		Name:    "github",
+		Tool:    "claude",
+		Env:     map[string]string{"GITHUB_TOKEN": token, "NODE_ENV": "production"},
+		Headers: map[string]string{"X-API-Key": apiKey, "Accept": "application/json"},
+	})
+
+	r := Build(snap, Options{})
+
+	if r.Summary.Secrets != 2 {
+		t.Errorf("expected 2 secret findings in summary, got %+v", r.Summary)
+	}
+	if len(r.Findings) != 2 {
+		t.Fatalf("expected 2 findings, got %+v", r.Findings)
+	}
+	keys := map[string]bool{}
+	for _, f := range r.Findings {
+		if f.Kind != "secret" || f.Severity != "error" {
+			t.Errorf("secret finding wrong: %+v", f)
+		}
+		if strings.Contains(f.Message, token) || strings.Contains(f.Message, apiKey) {
+			t.Errorf("finding message leaked a secret value: %+v", f)
+		}
+		if f.Name != "github" || f.Tool != "claude" {
+			t.Errorf("finding should identify the server: %+v", f)
+		}
+		keys[f.Key] = true
+	}
+	if !keys["GITHUB_TOKEN"] || !keys["X-API-Key"] {
+		t.Errorf("expected both key names, got %v", keys)
+	}
+}
+
+func TestBuildDoesNotFlagEnvPlaceholders(t *testing.T) {
+	snap := emptySnapshot()
+	snap.MCPServers = append(snap.MCPServers, config.MCPServer{
+		Name: "github",
+		Tool: "claude",
+		Env:  map[string]string{"GITHUB_TOKEN": "${GITHUB_TOKEN}"},
+	})
+
+	r := Build(snap, Options{})
+
+	if len(r.Findings) != 0 || r.Summary.Secrets != 0 {
+		t.Errorf("env var references are the correct pattern: %+v / %+v", r.Findings, r.Summary)
+	}
+}
+
 func TestExitCodeStrict(t *testing.T) {
 	snap := emptySnapshot()
 	snap.Errors = append(snap.Errors, scanner.ScanError{Tool: "x", Err: errors.New("bad")})
