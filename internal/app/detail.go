@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -49,12 +50,19 @@ func wrapText(s string, w int) []string {
 				if curLen > 0 {
 					lines = append(lines, strings.Join(cur, " "))
 				}
-				// hard-split overlong words
-				for len([]rune(word)) > w {
-					r := []rune(word)
-					lines = append(lines, string(r[:w]))
-					word = string(r[w:])
+				// Hard-split overlong words, but keep a few characters on
+				// the final line so no single-character orphan is emitted
+				// (e.g. ".../.claude.jso" followed by "n").
+				r := []rune(word)
+				for len(r) > w {
+					chunk := w
+					if tail := len(r) - w; tail < 3 && w > 3 {
+						chunk = w - (3 - tail)
+					}
+					lines = append(lines, string(r[:chunk]))
+					r = r[chunk:]
 				}
+				word = string(r)
 				cur = []string{word}
 				curLen = len([]rune(word))
 			}
@@ -67,6 +75,22 @@ func wrapText(s string, w int) []string {
 		return []string{""}
 	}
 	return lines
+}
+
+// displayPath shortens a path under home to ~/. This keeps long config and
+// skill paths on one line instead of wrapping into unreadable fragments.
+func displayPath(home, path string) string {
+	if home == "" || path == "" {
+		return path
+	}
+	if path == home {
+		return "~"
+	}
+	sep := string(filepath.Separator)
+	if strings.HasPrefix(path, home+sep) {
+		return "~" + strings.TrimPrefix(path, home)
+	}
+	return path
 }
 
 // kv formats a detail row: quiet key, bright full-width wrapped value.
@@ -125,6 +149,16 @@ func statusVal(val string) string {
 	}
 }
 
+// splitChunk picks a hard-split width that never leaves a 1-2 character
+// orphan on the final line when the token can be split more evenly.
+func splitChunk(remaining, w int) int {
+	chunk := w
+	if tail := remaining - w; tail < 3 && w > 3 {
+		chunk = w - (3 - tail)
+	}
+	return chunk
+}
+
 // wrapKV word-wraps s so the first line fits firstW runes and
 // continuation lines fit restW. Long words hard-split. Unlike
 // re-wrapping already-split text, it never injects spaces into
@@ -154,8 +188,9 @@ func wrapKV(s string, firstW, restW int) []string {
 		for _, word := range strings.Fields(para) {
 			for len([]rune(word)) > limit && curLen == 0 {
 				r := []rune(word)
-				lines = append(lines, string(r[:limit]))
-				word = string(r[limit:])
+				chunk := splitChunk(len(r), limit)
+				lines = append(lines, string(r[:chunk]))
+				word = string(r[chunk:])
 				limit = restW
 			}
 			wl := len([]rune(word))
@@ -172,8 +207,9 @@ func wrapKV(s string, firstW, restW int) []string {
 				flush()
 				for len([]rune(word)) > limit {
 					r := []rune(word)
-					lines = append(lines, string(r[:limit]))
-					word = string(r[limit:])
+					chunk := splitChunk(len(r), limit)
+					lines = append(lines, string(r[:chunk]))
+					word = string(r[chunk:])
 				}
 				cur, curLen = []string{word}, len([]rune(word))
 			}
@@ -257,14 +293,13 @@ func detailTool(m Model, idx, w int) []string {
 	if def := config.FindToolByName(t.Name); def != nil {
 		format = string(def.Format)
 	}
-	cfg := t.ConfigPath
+	cfg := displayPath(m.sc.Home(), t.ConfigPath)
 	lines = append(lines, kv("Config", cfg, w)...)
 	if format != "" {
 		lines = append(lines, kv("Format", format, w)...)
 	}
 	lines = append(lines, kv("Servers",
-		fmt.Sprintf("%d total · %d on · %d off · %d drift",
-			len(t.MCPServers), on, len(t.MCPServers)-on, drift), w)...)
+		fmt.Sprintf("%d on · %d off · %d drift", on, len(t.MCPServers)-on, drift), w)...)
 	if proj > 0 {
 		lines = append(lines, kv("Scope", fmt.Sprintf("%d project-scoped", proj), w)...)
 	}
@@ -337,7 +372,7 @@ func detailMCP(m Model, idx, w int) []string {
 	lines := []string{titleLine(s.Name, s.Tool, w)}
 	lines = append(lines, kvStatus("Status", status, w)...)
 	lines = append(lines, rule(w))
-	lines = append(lines, kv("Scope", s.Scope+" · "+s.SourcePath, w)...)
+	lines = append(lines, kv("Scope", s.Scope+" · "+displayPath(m.sc.Home(), s.SourcePath), w)...)
 	if s.Command != "" {
 		lines = append(lines, kv("Run", strings.Join(append([]string{s.Command}, s.Args...), " "), w)...)
 	}
@@ -431,7 +466,7 @@ func detailSkill(m Model, idx, w int) []string {
 	lines := []string{titleLine(s.Name, s.Tool, w)}
 	lines = append(lines, kvStatus("Status", status, w)...)
 	lines = append(lines, rule(w))
-	lines = append(lines, kv("Path", s.Path, w)...)
+	lines = append(lines, kv("Path", displayPath(m.sc.Home(), s.Path), w)...)
 	if s.Description != "" {
 		lines = append(lines, kv("About", s.Description, w)...)
 	} else {
@@ -451,7 +486,7 @@ func detailAgent(m Model, idx, w int) []string {
 	lines := []string{titleLine(a.Name, a.Tool, w)}
 	lines = append(lines, kvStatus("Status", status, w)...)
 	lines = append(lines, rule(w))
-	lines = append(lines, kv("File", a.Path, w)...)
+	lines = append(lines, kv("File", displayPath(m.sc.Home(), a.Path), w)...)
 	if a.Description != "" {
 		lines = append(lines, kv("About", a.Description, w)...)
 	} else {
@@ -470,7 +505,7 @@ func detailError(m Model, idx, w int) []string {
 	}
 	lines := []string{titleLine("Error", se.Tool, w)}
 	lines = append(lines, rule(w))
-	lines = append(lines, kv("Path", se.Path, w)...)
+	lines = append(lines, kv("Path", displayPath(m.sc.Home(), se.Path), w)...)
 	lines = append(lines, kv("Error", errStr, w)...)
 	lines = append(lines, kv("Fix", "e opens this path in $EDITOR, then r rescans", w)...)
 	return lines
