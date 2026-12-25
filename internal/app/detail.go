@@ -358,7 +358,7 @@ func detailTool(m Model, idx, w int) []string {
 	// Per-server roster: every definition with its own state dot, so
 	// the pane shows composition instead of trailing blank space.
 	if len(t.MCPServers) > 0 {
-		lines = append(lines, styles.SectionHead.Render("Servers"))
+		lines = append(lines, "", styles.SectionHead.Render("Servers"))
 		names := make([]struct {
 			name string
 			on   bool
@@ -493,7 +493,7 @@ func detailMCP(m Model, idx, w int) []string {
 			"defined differently across tools · S previews canonical sync", w)...)
 		// Per-tool breakdown: every definition side by side so the
 		// difference is visible without opening each config file.
-		lines = append(lines, styles.SectionHead.Render("Definitions by tool"))
+		lines = append(lines, "", styles.SectionHead.Render("Definitions by tool"))
 		for _, t := range m.sc.Tools() {
 			for _, d := range t.MCPServers {
 				if d.Name != s.Name {

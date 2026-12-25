@@ -93,3 +93,9 @@ Applied after visual review of every tab and overlay at 80x24, 100x30,
   Overlay geometry/goldens are tested at multiple breakpoints.
 - **Copy**: removed em dashes from interface copy; labels use middle dots for
   metadata separation and plain phrases for status.
+
+- **Panel header band**: every pane now has the same three-row rhythm under
+  the top rule: one breathing row, the pane title row, one breathing row, then
+  content (sidebar items, table header + rows, or detail rows). This aligns
+  titles horizontally across sidebar/list/details and removes the cramped
+  title-to-content boundary on wide screens.

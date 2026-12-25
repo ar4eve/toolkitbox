@@ -186,9 +186,9 @@ func (m *Model) clampSelections() {
 }
 
 func (m Model) visibleItems() int {
-	// Title line + table header consume 2 rows of the panel; the
-	// rest is data. Sidebar mode shares the same panel height.
-	n := m.panelRows() - 2
+	// Top breathing row, title, gap below it, and the table header
+	// consume 4 rows of the panel; the rest is data.
+	n := m.panelRows() - 4
 	if n < 1 {
 		n = 1
 	}

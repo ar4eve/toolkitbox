@@ -488,7 +488,7 @@ func (m Model) renderSidebar(w int) string {
 	if n := auditErrs + auditWarns; n > 0 {
 		items[5].badge = fmt.Sprintf("!%d", n)
 	}
-	rows := []string{fitLine(styles.PanelTitle.Render("Sections"), w), fitLine("", w)}
+	rows := []string{fitLine("", w), fitLine(styles.PanelTitle.Render("Sections"), w), fitLine("", w)}
 	for _, it := range items {
 		label := fmt.Sprintf("%s %s", it.key, it.label)
 		count := fmt.Sprintf("%d", it.count)
@@ -572,9 +572,11 @@ func (m Model) renderSidePanel(w int) string {
 		styles.PanelMeta.Render("i for full"), "i for full",
 		innerW,
 	)
-	rows := []string{fitLine(titleLine, w)}
+	// One blank row after every panel title creates a consistent header
+	// band across sidebar, list, and details before content starts.
+	rows := []string{fitLine("", w), fitLine(titleLine, w), fitLine("", w)}
 	lines := m.detailLines(innerW)
-	maxLines := m.panelRows() - 1
+	maxLines := m.panelRows() - 3
 	if maxLines < 1 {
 		maxLines = 1
 	}
@@ -596,7 +598,7 @@ func (m Model) renderSidePanel(w int) string {
 	// When the selection's details are shorter than the pane, pin a
 	// wayfinding hint to the bottom row instead of trailing blanks —
 	// the pane never reads as dead space.
-	if len(lines)+1 < m.panelRows() && overflow == 0 {
+	if len(lines)+3 < m.panelRows() && overflow == 0 {
 		hintText := "i details · space toggle"
 		switch m.activeTab {
 		case TabAudit:
@@ -663,11 +665,10 @@ func (m Model) renderListPanel(title string, refs []ref, tab Tab) string {
 	)
 
 	rows := make([]string, 0, m.panelRows())
-	rows = append(rows, fitLine(titleLine, blockW))
+	rows = append(rows, fitLine("", blockW), fitLine(titleLine, blockW), fitLine("", blockW))
 
 	if total == 0 {
 		msg, hint := m.emptyStateText(tab)
-		rows = append(rows, fitLine("", blockW))
 		wrapW := innerW - 4
 		if wrapW < 12 {
 			wrapW = 12
@@ -691,8 +692,13 @@ func (m Model) renderListPanel(title string, refs []ref, tab Tab) string {
 		)
 		tbl.SetStyles(tableStyles())
 		tbl.SetWidth(innerW)
-		// -1 for the title line: table height includes its header row.
-		tbl.SetHeight(m.panelRows() - 1)
+		// -3 for the top breathing row, title, and gap below it; table
+		// height includes its header row.
+		tableH := m.panelRows() - 3
+		if tableH < 1 {
+			tableH = 1
+		}
+		tbl.SetHeight(tableH)
 		tbl.SetRows(m.tableRows(tab, refs, start, end))
 		tbl.SetCursor(m.sel[tab] - start)
 		for _, r := range strings.Split(tbl.View(), "\n") {
