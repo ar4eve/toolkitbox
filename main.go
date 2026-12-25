@@ -33,6 +33,7 @@ Usage:
   toolkitbox --json       dump full snapshot as JSON (works piped)
   toolkitbox --export-canonical [--project]   seed canonical.json from current snapshot
   toolkitbox --sync-canonical [--dry-run] [--profile name] [--tools a,b] [--diff]  push canonical → tools
+  toolkitbox --sync-skills [--dry-run] [--project] [--tools a,b] [--json] [--force]  link canonical skills
   toolkitbox --profile-list | --profile-use name | --profile-delete name
   toolkitbox --profile-set name --servers a,b [--profile-tools claude,cursor] [--profile-desc text]
   toolkitbox --tool-filter server [--allow a,b] [--deny c,d]
@@ -55,7 +56,11 @@ Flags:
                           sync auto-detects a project canonical and targets project configs
   --project-dir path      run audit/sync/check/profile/export against another repo path
   --sync-canonical        push canonical to tool configs (honors active profile; --profile all ignores it)
-  --tools a,b             with --sync-canonical: explicit target tools (default auto)
+  --sync-skills           link ~/.toolkitbox/skills/<name> into installed clients' skill dirs
+                          (alias: skills sync; --project uses <repo>/.toolkitbox/skills)
+  --tools a,b             with sync: explicit target tools (default auto)
+  --force                 with --sync-skills: replace symlink conflicts and back up real dirs
+  --dry-run               with sync: preview only
   --diff                  with --sync-canonical: print per-server add/update/remove lines
                           (combine with --json for structured changes/notes/counts)
   --profile name          with --sync-canonical: sync a specific profile (prunes other canonical servers)
@@ -65,7 +70,6 @@ Flags:
   --profile-tools a,b     with --profile-set: restrict profile targets (default all)
   --profile-delete name   delete a profile (servers stay)
   --tool-filter server    set canonical tool allow/deny (--allow a,b --deny c,d)
-  --dry-run               with --sync-canonical: preview only
   --force                 with --export-canonical: overwrite
   --find-tool query       search cached tool names from last health probe (use --json for JSON)
   --doctor                print effective settings and state (alias: doctor)
@@ -357,6 +361,9 @@ func main() {
 	}
 	if hasArg("--find-tool") {
 		os.Exit(runFindTool(argValue("--find-tool")))
+	}
+	if hasArg("--sync-skills") || (len(os.Args) > 2 && os.Args[1] == "skills" && os.Args[2] == "sync") {
+		os.Exit(runSyncSkills())
 	}
 	// Audit is checked before the other flags so `toolkitbox --json --audit`
 	// still produces the audit report rather than the full snapshot.

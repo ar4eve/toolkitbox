@@ -200,6 +200,84 @@ func TestCLISyncToolsFlagAndValidateCanonical(t *testing.T) {
 	}
 }
 
+func TestCLISyncSkillsGlobalAndProject(t *testing.T) {
+	home := t.TempDir()
+	writeCLIFile(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{}}`)
+	source := filepath.Join(home, ".toolkitbox", "skills", "alpha")
+	writeCLIFile(t, filepath.Join(source, "SKILL.md"), "---\nname: alpha\ndescription: test\n---\n")
+
+	out, stderr, code := runCLI(t, home, home, "--sync-skills", "--tools", "claude", "--dry-run", "--json")
+	if code != 0 {
+		t.Fatalf("dry run: code=%d err=%s", code, stderr)
+	}
+	var payload struct {
+		Scope   string         `json:"scope"`
+		Source  string         `json:"source"`
+		Counts  map[string]int `json:"counts"`
+		Changes []struct {
+			Tool   string `json:"tool"`
+			Skill  string `json:"skill"`
+			Action string `json:"action"`
+		} `json:"changes"`
+	}
+	if err := json.Unmarshal([]byte(out), &payload); err != nil {
+		t.Fatalf("bad json: %v\n%s", err, out)
+	}
+	if payload.Scope != "global" || payload.Source != "~/.toolkitbox/skills" || payload.Counts["link"] != 1 {
+		t.Errorf("dry payload = %+v", payload)
+	}
+	link := filepath.Join(home, ".claude", "skills", "alpha")
+	if _, err := os.Lstat(link); !os.IsNotExist(err) {
+		t.Fatalf("dry-run created link: %v", err)
+	}
+
+	out, stderr, code = runCLI(t, home, home, "--sync-skills", "--tools", "claude")
+	if code != 0 {
+		t.Fatalf("apply: code=%d err=%s out=%s", code, stderr, out)
+	}
+	if !strings.Contains(out, "applied: 1 link") {
+		t.Errorf("apply output = %q", out)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("link missing: fi=%v err=%v", fi, err)
+	}
+	out, _, code = runCLI(t, home, home, "--sync-skills", "--tools", "claude", "--dry-run", "--json")
+	if code != 0 {
+		t.Fatalf("second dry run failed: %s", out)
+	}
+	payload.Counts = nil
+	payload.Changes = nil
+	if err := json.Unmarshal([]byte(out), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Counts["ok"] != 1 || payload.Counts["link"] != 0 {
+		t.Errorf("second dry counts = %v", payload.Counts)
+	}
+	// A canonical directory without SKILL.md is reported and exits non-zero.
+	if err := os.MkdirAll(filepath.Join(home, ".toolkitbox", "skills", "broken"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, _, code = runCLI(t, home, home, "--sync-skills", "--tools", "claude", "--dry-run", "--json")
+	if code != 1 {
+		t.Errorf("invalid canonical should exit 1, got %d", code)
+	}
+
+	// Project scope with --project-dir.
+	repo := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeCLIFile(t, filepath.Join(repo, ".toolkitbox", "skills", "proj", "SKILL.md"), "---\nname: proj\ndescription: p\n---\n")
+	out, stderr, code = runCLI(t, home, home, "--sync-skills", "--project", "--tools", "claude", "--project-dir", repo)
+	if code != 0 {
+		t.Fatalf("project sync: code=%d err=%s out=%s", code, stderr, out)
+	}
+	projLink := filepath.Join(repo, ".claude", "skills", "proj")
+	if fi, err := os.Lstat(projLink); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("project link missing: fi=%v err=%v", fi, err)
+	}
+}
+
 func TestCLIFindToolDoctorAndSettingsWarning(t *testing.T) {
 	home := t.TempDir()
 	key := "claude\x00global\x00" + filepath.Join(home, ".claude.json") + "\x00gh"
