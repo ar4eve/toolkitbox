@@ -309,9 +309,13 @@ func buildStyles() {
 	DialogContent = lipgloss.NewStyle().
 		Foreground(Text)
 
+	// DialogBox carries consistent inset padding (1 row, 2 cols) so
+	// modal content never touches the frame and all overlays share one
+	// spacing rhythm.
 	DialogBox = lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(BorderFocus).
+		Padding(1, 2).
 		Background(BgSurface)
 
 	ButtonActive = lipgloss.NewStyle().

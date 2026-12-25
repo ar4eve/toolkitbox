@@ -27,7 +27,8 @@ const (
 // folds nav into the left column, saving one vertical line.
 func (m Model) chromeHeight() int {
 	if m.sidebarMode() {
-		return 4
+		// header + filter + rule (nav lives inside the panel)
+		return 3
 	}
 	return 5
 }
@@ -107,8 +108,11 @@ func (m Model) View() tea.View {
 	case m.showConfirm:
 		content = m.centered(m.confirmView())
 	default:
-		lines := []string{m.renderHeader(), m.renderNav(), m.renderFilterBar()}
-		lines = append(lines, m.renderRule(), m.renderActivePanel(), m.renderRule(), m.renderStatusLine(), m.renderFooter())
+		lines := []string{m.renderHeader()}
+		if !m.sidebarMode() {
+			lines = append(lines, m.renderTabs())
+		}
+		lines = append(lines, m.renderFilterBar(), m.renderRule(), m.renderActivePanel(), m.renderRule(), m.renderStatusLine(), m.renderFooter())
 		body := strings.Join(lines, "\n")
 		content = styles.AppStyle.Width(m.width).Render(body)
 	}
@@ -278,35 +282,6 @@ func (m Model) renderTabs() string {
 	return padFull(" "+strings.Join(parts, " "), m.width)
 }
 
-// renderNav picks the navigation chrome: persistent left sidebar is
-// drawn inside the panel (see renderActivePanel); the top line only
-// exists in narrow mode. Sidebar mode returns an empty line slot
-// filled by the panel — here we return a compact context line so
-// vertical accounting stays exact.
-func (m Model) renderNav() string {
-	if m.sidebarMode() {
-		return m.renderContextLine()
-	}
-	return m.renderTabs()
-}
-
-// renderContextLine is the slim breadcrumb shown above the filter in
-// sidebar mode: current section + state meta + marks. Keeps one
-// vertical slot so panel math holds while nav lives on the left.
-func (m Model) renderContextLine() string {
-	names := map[Tab]string{TabTools: "Tools", TabMCPs: "MCPs", TabSkills: "Skills", TabAgents: "Agents", TabErrors: "Errors", TabAudit: "Audit"}
-	cur := names[m.activeTab]
-	meta := m.tabStateMeta(m.activeTab, m.currentRefs())
-	left := " " + cur
-	if meta != "" {
-		left += "  ·  " + meta
-	}
-	if n := m.markCount(); n > 0 {
-		left += fmt.Sprintf("  ·  %d marked", n)
-	}
-	return padFull(styles.PanelTitle.Render(left), m.width)
-}
-
 // renderFilterBar is always visible: while searching it hosts the
 // live text field; idle it shows the query (or hint) + match counts.
 // Persistent wayfinding beats a modal line that shifts layout.
@@ -316,7 +291,7 @@ func (m Model) renderFilterBar() string {
 		return m.renderSearchLine()
 	}
 	q := strings.TrimSpace(m.searchQuery)
-	hint := "/"
+	hint := "/ type to filter"
 	if q != "" {
 		hint = "/" + truncatePlain(q, 28)
 	}
@@ -513,7 +488,7 @@ func (m Model) renderSidebar(w int) string {
 	if n := auditErrs + auditWarns; n > 0 {
 		items[5].badge = fmt.Sprintf("!%d", n)
 	}
-	rows := []string{fitLine(styles.PanelTitle.Render("Sections"), w)}
+	rows := []string{fitLine(styles.PanelTitle.Render("Sections"), w), fitLine("", w)}
 	for _, it := range items {
 		label := fmt.Sprintf("%s %s", it.key, it.label)
 		count := fmt.Sprintf("%d", it.count)
@@ -538,20 +513,43 @@ func (m Model) renderSidebar(w int) string {
 			rows = append(rows, fitLine(styles.RowDetail.Render(padOrTruncate(row, inner)), w))
 		}
 	}
-	// Marks + sync wayfinding pinned near the bottom.
+	// Contextual two-line wayfinding pinned near the bottom, matching the
+	// active section instead of repeating MCP-only hints everywhere.
 	for len(rows) < m.panelRows()-2 {
 		rows = append(rows, fitLine("", w))
 	}
-	if n := m.markCount(); n > 0 {
-		rows = append(rows, fitLine(styles.PanelMeta.Render(fmt.Sprintf("%d marked", n)), w))
-	} else {
-		rows = append(rows, fitLine(styles.PanelMeta.Render("x mark · a all"), w))
+	hint1, hint2 := m.sidebarHints()
+	if n := m.markCount(); n > 0 && m.activeTab == TabMCPs {
+		hint1 = fmt.Sprintf("%d marked · a apply", n)
 	}
-	rows = append(rows, fitLine(styles.PanelMeta.Render("S sync · : cmds"), w))
+	inner := w - 2
+	rows = append(rows, fitLine(styles.PanelMeta.Render(padOrTruncate(hint1, inner)), w))
+	rows = append(rows, fitLine(styles.PanelMeta.Render(padOrTruncate(hint2, inner)), w))
 	for len(rows) < m.panelRows() {
 		rows = append(rows, fitLine("", w))
 	}
 	return strings.Join(rows[:m.panelRows()], "\n")
+}
+
+// sidebarHints returns two concise context lines for the sidebar footer,
+// tailored to the active section (no irrelevant mark/sync hints).
+func (m Model) sidebarHints() (string, string) {
+	switch m.activeTab {
+	case TabTools:
+		return "enter opens MCPs", "S sync · : cmds"
+	case TabMCPs:
+		return "x mark · a apply", "S sync · H health"
+	case TabSkills:
+		return "B browse · S sync", "R remove · U update"
+	case TabAgents:
+		return "space toggles", "r reload · : cmds"
+	case TabErrors:
+		return "e opens file", "read-only · ? keys"
+	case TabAudit:
+		return "ctrl+h probes all", "read-only · ? keys"
+	default:
+		return ": commands", "? keys · q quit"
+	}
 }
 
 // sidePane reports whether the terminal fits the live detail pane.
@@ -602,7 +600,7 @@ func (m Model) renderSidePanel(w int) string {
 		hintText := "i details · space toggle"
 		switch m.activeTab {
 		case TabAudit:
-			hintText = "i details · read-only · ctrl+h probes all · enter opens target"
+			hintText = "i details · read-only"
 		case TabErrors:
 			hintText = "i details · e edit"
 		}
@@ -669,9 +667,18 @@ func (m Model) renderListPanel(title string, refs []ref, tab Tab) string {
 
 	if total == 0 {
 		msg, hint := m.emptyStateText(tab)
-		rows = append(rows, fitLine("", blockW), fitLine(m.centeredInWidth(styles.EmptyTitle.Render(msg), innerW), blockW))
+		rows = append(rows, fitLine("", blockW))
+		wrapW := innerW - 4
+		if wrapW < 12 {
+			wrapW = 12
+		}
+		for _, ln := range wrapText(msg, wrapW) {
+			rows = append(rows, fitLine(m.centeredInWidth(styles.EmptyTitle.Render(truncatePlain(ln, wrapW)), innerW), blockW))
+		}
 		if hint != "" {
-			rows = append(rows, fitLine(m.centeredInWidth(styles.EmptyHint.Render(hint), innerW), blockW))
+			for _, ln := range wrapText(hint, wrapW) {
+				rows = append(rows, fitLine(m.centeredInWidth(styles.EmptyHint.Render(truncatePlain(ln, wrapW)), innerW), blockW))
+			}
 		}
 	} else {
 		// The table stays blurred: our sel[]/scroll[] remain the single
@@ -780,7 +787,7 @@ func (m Model) emptyStateText(tab Tab) (string, string) {
 	case TabAgents:
 		return "No custom agents defined", "agent markdown files appear here (claude, opencode, gemini, copilot, kilo)"
 	case TabErrors:
-		return "No scan errors", "every config parsed — toggles stay backed up automatically"
+		return "No scan errors", "every config parsed · toggles stay backed up automatically"
 	case TabAudit:
 		return "No audit findings", "no drift, plaintext secrets or scan errors · ctrl+h probes every server (health + budget)"
 	default:
@@ -949,7 +956,7 @@ func (m Model) statusContext() (left, right string) {
 		if n := len(m.sc.Errors()); n > 0 {
 			left = fmt.Sprintf("%d error%s · e opens in $EDITOR", n, plural(n))
 		} else {
-			left = "no errors — all configs parse"
+			left = "no errors · all configs parse"
 		}
 	case TabAudit:
 		left = m.auditSummary()
@@ -1095,7 +1102,7 @@ func (m Model) helpView() string {
 	hint := styles.EmptyHint.Render("? / esc closes · wheel scrolls")
 	lines := append(strings.Split(vp.View(), "\n"), "", hint)
 	return styles.DialogBox.Render(
-		styles.DialogTitle.Render("toolkitbox — help") + "\n\n" + strings.Join(lines, "\n"),
+		styles.DialogTitle.Render("toolkitbox help") + "\n\n" + strings.Join(lines, "\n"),
 	)
 }
 

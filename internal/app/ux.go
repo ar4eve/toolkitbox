@@ -84,7 +84,7 @@ func (m *Model) toggleMark() {
 		m.statusMsg = "Unmarked " + srv.Name
 	} else {
 		m.marks[k] = true
-		m.statusMsg = fmt.Sprintf("Marked %s (%d marked — a applies to marks)", srv.Name, m.markCount())
+		m.statusMsg = fmt.Sprintf("Marked %s (%d marked · a applies to marks)", srv.Name, m.markCount())
 	}
 }
 
@@ -124,9 +124,9 @@ func (m Model) markedRefs() []ref {
 // previews instead of only status-lining.
 func (m Model) syncView() string {
 	profile := m.sc.LastSyncProfile()
-	titleText := "Canonical sync (" + m.sc.CanonicalScope() + ") — preview · all servers"
+	titleText := "Canonical sync (" + m.sc.CanonicalScope() + ") · preview · all servers"
 	if profile != "" {
-		titleText = "Canonical sync (" + m.sc.CanonicalScope() + ") — preview · profile: " + profile
+		titleText = "Canonical sync (" + m.sc.CanonicalScope() + ") · preview · profile: " + profile
 	}
 	title := styles.DialogTitle.Render(titleText)
 	var body string
@@ -139,7 +139,7 @@ func (m Model) syncView() string {
 			total += c
 		}
 		if total == 0 {
-			body = styles.DialogContent.Render("Nothing to do — all tools match canonical.")
+			body = styles.DialogContent.Render("Nothing to do · all tools match canonical.")
 		} else {
 			keys := make([]string, 0, len(m.syncRes))
 			for k := range m.syncRes {
@@ -182,7 +182,7 @@ func (m Model) syncView() string {
 		}
 		body += "\n" + styles.PanelMeta.Render(strings.Join(rows, "\n"))
 	}
-	hint := styles.EmptyHint.Render("ctrl+s apply · d full diff · esc cancel · every write is backed up and undone as one step")
+	hint := styles.EmptyHint.Render(truncatePlain("ctrl+s apply · d full diff · esc cancel · one undoable backup-backed step", overlayBodyWidth(m)))
 	return styles.DialogBox.Render(title + "\n\n" + body + "\n\n" + hint)
 }
 

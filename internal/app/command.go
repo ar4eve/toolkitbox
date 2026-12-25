@@ -553,7 +553,7 @@ func (m *Model) validateCanonicalNow() {
 		m.statusMsg = "canonical.json valid (" + m.sc.CanonicalScope() + " scope)"
 		return
 	}
-	m.errorMsg = fmt.Sprintf("canonical.json: %d issue%s — %s", len(issues), plural(len(issues)), issues[0])
+	m.errorMsg = fmt.Sprintf("canonical.json: %d issue%s · %s", len(issues), plural(len(issues)), issues[0])
 }
 
 // requestEdit opens the selected error's path in $EDITOR, or opens the

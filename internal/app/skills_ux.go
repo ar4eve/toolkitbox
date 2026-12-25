@@ -157,7 +157,7 @@ func (m Model) installView() string {
 	if skill == "" {
 		skill = it.Name
 	}
-	title := styles.DialogTitle.Render(truncatePlain("Install skill — "+it.Name, bodyW))
+	title := styles.DialogTitle.Render(truncatePlain("Install skill · "+it.Name, bodyW))
 	lines := []string{
 		title,
 		styles.PanelMeta.Render(truncatePlain(it.Source+"  ·  skill "+skill, bodyW)),
@@ -180,12 +180,39 @@ func (m Model) installView() string {
 	}
 	lines = append(lines, row(0, scope), "")
 	lines = append(lines, styles.PanelMeta.Render("Agents (none checked = skills CLI auto-detect):"))
-	for i, o := range installAgentOptions {
+	// Keep the picker bounded on short terminals: show a window around
+	// the selected agent with above/below indicators instead of letting
+	// the dialog grow taller than the screen.
+	maxAgents := m.height - 15
+	if maxAgents < 3 {
+		maxAgents = 3
+	}
+	agentCount := len(installAgentOptions)
+	selAgent := m.installSel - 1
+	if selAgent < 0 {
+		selAgent = 0
+	}
+	startAgent := 0
+	if agentCount > maxAgents && selAgent >= maxAgents {
+		startAgent = selAgent - maxAgents + 1
+	}
+	endAgent := startAgent + maxAgents
+	if endAgent > agentCount {
+		endAgent = agentCount
+	}
+	if startAgent > 0 {
+		lines = append(lines, styles.PanelMeta.Render(fmt.Sprintf("    ↑ %d more above", startAgent)))
+	}
+	for i := startAgent; i < endAgent; i++ {
+		o := installAgentOptions[i]
 		mark := "[ ] "
 		if m.installAgents[o.cli] {
 			mark = "[x] "
 		}
 		lines = append(lines, row(i+1, mark+o.cli+"  ("+o.tool+")"))
+	}
+	if endAgent < agentCount {
+		lines = append(lines, styles.PanelMeta.Render(fmt.Sprintf("    ↓ %d more below", agentCount-endAgent)))
 	}
 	args := marketInstallArgs(it.Source, skill, m.installGlobal, m.installSelectedAgents())
 	lines = append(lines, "",

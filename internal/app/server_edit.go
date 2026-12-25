@@ -18,23 +18,32 @@ import (
 
 var serverFieldNames = []string{
 	"Name",
-	"Command (stdio)",
-	"Args (space separated, or JSON array)",
-	"URL (remote)",
-	"Env (KEY=VALUE, ... or JSON object)",
-	"Headers (Key: Value, ... or JSON object)",
-	"Allow tools (comma separated)",
-	"Deny tools (comma separated)",
+	"Command",
+	"Args",
+	"URL",
+	"Env",
+	"Headers",
+	"Allow tools",
+	"Deny tools",
 }
 
 func (m *Model) addServerField(value, placeholder string) {
 	in := textinput.New()
-	in.Prompt = "› "
+	in.Prompt = "  "
 	in.Placeholder = placeholder
 	in.SetStyles(searchFieldStyles())
 	in.SetValue(value)
-	in.SetWidth(overlayBodyWidth(*m) - 4)
+	in.SetWidth(serverFieldInputWidth(*m))
 	m.serverFields = append(m.serverFields, in)
+}
+
+func serverFieldInputWidth(m Model) int {
+	// marker(2) + label(11) + gap(2) + textinput prompt(2) = 17 cells
+	w := overlayBodyWidth(m) - 19
+	if w < 14 {
+		w = 14
+	}
+	return w
 }
 
 func formatStringMap(vals map[string]string, sep string) string {
@@ -70,12 +79,12 @@ func (m *Model) openServerEditor(original string, srv config.MCPServer) {
 	m.serverTestPending = false
 	m.addServerField(srv.Name, "github")
 	m.addServerField(srv.Command, "npx")
-	m.addServerField(strings.Join(srv.Args, " "), "-y @modelcontextprotocol/server-github")
+	m.addServerField(strings.Join(srv.Args, " "), "space-separated or JSON array")
 	m.addServerField(srv.URL, "https://example.com/mcp")
-	m.addServerField(formatStringMap(srv.Env, "="), "GITHUB_TOKEN=${GITHUB_TOKEN}")
-	m.addServerField(formatStringMap(srv.Headers, ": "), "Authorization: Bearer ${TOKEN}")
-	m.addServerField(strings.Join(srv.Tools, ", "), "get_issue, search_repos")
-	m.addServerField(strings.Join(srv.ExcludeTools, ", "), "delete_repo")
+	m.addServerField(formatStringMap(srv.Env, "="), "KEY=VALUE or JSON")
+	m.addServerField(formatStringMap(srv.Headers, ": "), "Key: Value or JSON")
+	m.addServerField(strings.Join(srv.Tools, ", "), "comma separated, blank = all")
+	m.addServerField(strings.Join(srv.ExcludeTools, ", "), "comma separated")
 	m.serverFields[0].Focus()
 	m.openOverlay(overlayServerEdit)
 }
@@ -298,11 +307,11 @@ func (m Model) serverEditView() string {
 	bodyW := overlayBodyWidth(m)
 	title := "New canonical server"
 	if m.serverEditOriginal != "" {
-		title = "Edit canonical server — " + m.serverEditOriginal
+		title = "Edit server · " + m.serverEditOriginal
 	}
 	lines := []string{
 		styles.DialogTitle.Render(truncatePlain(title, bodyW)),
-		styles.PanelMeta.Render(truncatePlain("writes "+m.sc.CanonicalScope()+" canonical.json · client configs change on S sync", bodyW)),
+		styles.PanelMeta.Render(truncatePlain("saves to "+m.sc.CanonicalScope()+" canonical.json · clients update on S sync", bodyW)),
 		"",
 	}
 	for i, f := range m.serverFields {
@@ -310,16 +319,19 @@ func (m Model) serverEditView() string {
 		if i < len(m.serverFieldLabels) {
 			label = m.serverFieldLabels[i]
 		}
+		field := f
+		field.SetWidth(serverFieldInputWidth(m))
 		marker := "  "
+		labelStyled := styles.PanelMeta.Render(padRight(label, 11))
 		if i == m.serverEditFocus {
-			marker = "› "
+			marker = styles.FooterKey.Render("› ")
+			labelStyled = styles.DialogContent.Render(padRight(label, 11))
 		}
-		lines = append(lines, styles.PanelMeta.Render(truncatePlain(marker+label, bodyW)))
-		view := f.View()
+		view := field.View()
 		if i == m.serverEditFocus {
 			view = styles.DialogContent.Render(view)
 		}
-		lines = append(lines, truncatePlain(view, bodyW))
+		lines = append(lines, marker+labelStyled+"  "+view)
 	}
 	if m.serverEditErr != "" {
 		lines = append(lines, "", styles.StatusErr.Render(truncatePlain("✘ "+m.serverEditErr, bodyW)))
@@ -332,9 +344,13 @@ func (m Model) serverEditView() string {
 	} else if m.serverTestResult != "" {
 		lines = append(lines, "", styles.PanelMeta.Render(truncatePlain("Test: "+m.serverTestResult, bodyW)))
 	}
-	lines = append(lines, "",
-		styles.PanelMeta.Render(truncatePlain("Use ${VAR} for credentials; literal secrets are flagged by Audit. Env/headers accept KEY=VALUE lists or JSON objects.", bodyW)),
-		styles.EmptyHint.Render(truncatePlain("tab/↑↓ field · enter saves · ctrl+t test connection · esc cancels · I import JSON from MCPs", bodyW)))
+	lines = append(lines, "")
+	for _, ln := range wrapText("Use ${VAR} for credentials; literal secrets are flagged by Audit. Args accept a space-separated list or JSON array; env and headers accept KEY=VALUE lists or JSON objects.", bodyW) {
+		lines = append(lines, styles.PanelMeta.Render(ln))
+	}
+	for _, ln := range wrapText("tab/↑↓ field · enter saves · ctrl+t test · esc cancels · I imports JSON from the MCPs tab", bodyW) {
+		lines = append(lines, styles.EmptyHint.Render(ln))
+	}
 	return styles.DialogBox.Render(strings.Join(lines, "\n"))
 }
 
@@ -495,7 +511,7 @@ func (m Model) serverImportKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		m.closeTopOverlay()
 		m.openServerEditor("", srv)
-		m.statusMsg = "Imported " + name + " — review fields and press enter to save to canonical.json"
+		m.statusMsg = "Imported " + name + " · review fields and press enter to save to canonical.json"
 		return m, nil
 	}
 	var cmd tea.Cmd
