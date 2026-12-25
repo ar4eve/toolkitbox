@@ -40,6 +40,7 @@ type Snapshot struct {
 	MCPServers []config.MCPServer `json:"mcpServers"`
 	Skills     []config.Skill     `json:"skills"`
 	Agents     []config.Agent     `json:"agents"`
+	Plugins    []PluginInfo       `json:"plugins,omitempty"`
 	Errors     []ScanError        `json:"errors"`
 }
 
@@ -73,6 +74,11 @@ type healthState struct {
 	schemaBytes  int
 	fingerprints map[string]string
 	latencyMS    int64
+	protocol     string
+	capabilities map[string]any
+	extensions   []string
+	instructions string
+	remoteSkills []RemoteSkill
 	checked      time.Time
 }
 
@@ -257,7 +263,7 @@ func (s *Scanner) ScanAll() error {
 	// collected into snap.Errors (surfaced in the Errors tab and on
 	// stderr in --json mode) while healthy tools still scan. A non-nil
 	// return is reserved for catastrophic failures (currently none).
-	snap := Snapshot{Tools: []config.Tool{}, MCPServers: []config.MCPServer{}, Skills: []config.Skill{}, Agents: []config.Agent{}, Errors: []ScanError{}}
+	snap := Snapshot{Tools: []config.Tool{}, MCPServers: []config.MCPServer{}, Skills: []config.Skill{}, Agents: []config.Agent{}, Plugins: ScanClaudePlugins(s.home), Errors: []ScanError{}}
 	// Shared skill dirs (e.g. ~/.agents/skills) are read by many tools;
 	// the global skill list dedupes by path so one file appears once.
 	seenSkillPaths := map[string]int{}

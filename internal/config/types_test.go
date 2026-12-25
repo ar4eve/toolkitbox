@@ -41,8 +41,8 @@ func TestExpandPath(t *testing.T) {
 }
 
 func TestToolDefinitionsCountAndLookup(t *testing.T) {
-	if len(ToolDefinitions) != 17 {
-		t.Errorf("ToolDefinitions = %d, want 17", len(ToolDefinitions))
+	if len(ToolDefinitions) != 26 {
+		t.Errorf("ToolDefinitions = %d, want 26", len(ToolDefinitions))
 	}
 	if FindToolByName("claude") == nil {
 		t.Error("claude tool missing")

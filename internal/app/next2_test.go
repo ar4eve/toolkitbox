@@ -92,7 +92,14 @@ func TestToolDetailBudgetBreakdown(t *testing.T) {
 			m.sc.SetHealthResultNames(s, "ok", "20 tools", 20, nil)
 		}
 	}
-	out := strings.Join(detailTool(m, 0, 100), "\n")
+	idx := 0
+	for i, t := range m.sc.Snapshot().Tools {
+		if t.Name == "claude" {
+			idx = i
+			break
+		}
+	}
+	out := strings.Join(detailTool(m, idx, 100), "\n")
 	for _, want := range []string{"By server", "gh 20", "fs 12", "over budget"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("tool detail missing %q:\n%s", want, out)

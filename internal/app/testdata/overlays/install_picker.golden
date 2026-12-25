@@ -21,7 +21,7 @@
 │    [ ] zed  (zed)                                                                      │
 │    [ ] crush  (crush)                                                                  │
 │    [ ] kilo  (kilo)                                                                    │
-│      ↓ 2 more below                                                                    │
+│      ↓ 11 more below                                                                   │
 │                                                                                        │
 │  command: npx skills add owner/repo --skill git-commit -g -a claude-code -a cursor -y  │
 │  ↑↓ select · space toggle · g scope · enter install · esc cancel                       │

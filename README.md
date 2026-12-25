@@ -2,7 +2,7 @@
 
 TUI for managing AI skills and MCPs across multiple coding agents. Built with Go + Bubble Tea.
 
-## Supported Tools (17)
+## Supported Tools (26)
 
 - Claude Code
 - OpenCode
@@ -21,6 +21,20 @@ TUI for managing AI skills and MCPs across multiple coding agents. Built with Go
 - Kilo Code
 - Roo Code
 - Copilot CLI
+- Antigravity
+- Kiro
+- Junie
+- Warp
+- OpenHands
+- Amp
+- Hermes Agent
+- Mistral Vibe
+- OpenClaw
+
+Amp settings use the `amp.mcpServers` key; Hermes uses `mcp_servers` in
+`~/.hermes/config.yaml`; Mistral Vibe uses `[[mcp_servers]]` array-of-tables
+in TOML; OpenClaw uses `mcp.servers` under its JSON5 config; the rest use
+standard `mcpServers` JSON.
 
 ## Installation
 
@@ -369,3 +383,22 @@ regressions across restarts):
 ## License
 
 MIT
+## Protocol and discovery support
+
+- Health probes use the MCP **2026-07-28 stateless flow**: `server/discover`
+  plus `_meta` protocol metadata and Streamable HTTP `Mcp-Method` headers,
+  with automatic fallback to the legacy `initialize` handshake for older
+  servers.
+- Probe results capture protocol version, capabilities, extensions,
+  instructions, and **Skills over MCP** metadata (`skills/list`, extension
+  `io.modelcontextprotocol/skills`). Remote skills show in MCP inspect as
+  read-only, origin-scoped entries; they are never auto-imported or run.
+- Claude Code plugins under `~/.claude/plugins/` are inventoried read-only
+  (name, version, bundled MCP servers, skills, agents). Audit warns with a
+  `plugin_shadow` finding when a plugin MCP server is also defined directly.
+- The Skills marketplace uses the skills.sh v1 API when `SKILLS_SH_TOKEN` or
+  `VERCEL_OIDC_TOKEN` is set, falls back to the legacy public endpoint, and
+  exposes `FetchSkillAudit` (`/api/v1/skills/audit/...`). Install picker shows
+  curated/audit badges when search results provide them.
+- The skills CLI agent mapping now includes Amp, Antigravity CLI, Junie, Kiro
+  CLI, Mistral Vibe, OpenClaw, OpenHands, Warp, and Hermes Agent.

@@ -855,6 +855,22 @@ func canonicalSpecFor(def config.ToolDefinition, data map[string]any) canonicalS
 	case "copilot":
 		spec.allowKey = "tools"
 		spec.stateKey = ""
+	case "amp":
+		spec.root = "amp.mcpServers"
+		spec.stateKey = ""
+	case "hermes":
+		spec.root = "mcp_servers"
+		spec.stateKey = ""
+	case "vibe":
+		spec.root = "mcp_servers"
+		spec.list = true
+		spec.includeName = true
+		spec.stateKey = ""
+	case "openclaw":
+		spec.nested = "servers"
+		spec.stateKey = ""
+	case "antigravity", "kiro", "junie", "warp", "openhands":
+		spec.stateKey = ""
 	}
 	return spec
 }

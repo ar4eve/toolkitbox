@@ -60,6 +60,7 @@ type Summary struct {
 	ToolChanges      int `json:"tool_changes"`
 	RiskyConfigs     int `json:"risky_configs"`
 	ToolCollisions   int `json:"tool_collisions"`
+	Plugins          int `json:"claude_plugins,omitempty"`
 }
 
 type serverToolLoad struct {
@@ -121,6 +122,7 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 	r.Summary.MCPServers = len(snap.MCPServers)
 	r.Summary.Skills = len(snap.Skills)
 	r.Summary.Agents = len(snap.Agents)
+	r.Summary.Plugins = len(snap.Plugins)
 	for _, m := range snap.MCPServers {
 		if m.Enabled {
 			r.Summary.MCPEnabled++
@@ -214,6 +216,7 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 
 	r.Findings = append(r.Findings, auditSkills(snap.Skills)...)
 	r.Findings = append(r.Findings, auditAgents(snap.Agents)...)
+	r.Findings = append(r.Findings, auditPlugins(snap.Plugins, snap.MCPServers)...)
 
 	budget := opts.ToolBudget
 	if budget <= 0 {
@@ -356,4 +359,37 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 	}
 	r.Findings = append(r.Findings, static...)
 	return r
+}
+
+// auditPlugins flags names that are defined both inside an installed Claude
+// Code plugin and as direct MCP config. Plugin-managed entries should be
+// changed through /plugin, not shadowed by canonical sync.
+func auditPlugins(plugins []scanner.PluginInfo, servers []config.MCPServer) []Finding {
+	if len(plugins) == 0 {
+		return nil
+	}
+	byName := map[string][]string{}
+	for _, m := range servers {
+		byName[m.Name] = append(byName[m.Name], m.Tool)
+	}
+	var out []Finding
+	seen := map[string]bool{}
+	for _, p := range plugins {
+		for _, name := range p.MCPServers {
+			if len(byName[name]) == 0 {
+				continue
+			}
+			key := p.Name + "/" + name
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			sort.Strings(byName[name])
+			out = append(out, Finding{
+				Severity: "warning", Kind: "plugin_shadow", Tool: "claude", Name: name, Key: p.Name,
+				Message: "MCP server " + name + " is bundled by plugin " + p.Name + " and also defined directly (" + strings.Join(byName[name], ", ") + "); edit it through /plugin or remove the direct copy",
+			})
+		}
+	}
+	return out
 }

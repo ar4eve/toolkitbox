@@ -431,6 +431,28 @@ func detailMCP(m Model, idx, w int) []string {
 	if names := m.sc.CachedToolNames(s); len(names) > 0 {
 		lines = append(lines, kv("Tool list", strings.Join(names, ", "), w)...)
 	}
+	if res := m.sc.CachedProbe(s); res.Status == "ok" || res.Status == "auth" {
+		if res.ProtocolVersion != "" {
+			lines = append(lines, kv("Protocol", res.ProtocolVersion, w)...)
+		}
+		if len(res.Extensions) > 0 {
+			lines = append(lines, kv("Extensions", strings.Join(res.Extensions, ", "), w)...)
+		}
+		if strings.TrimSpace(res.Instructions) != "" {
+			lines = append(lines, kv("Instructions", strings.TrimSpace(res.Instructions), w)...)
+		}
+		if len(res.RemoteSkills) > 0 {
+			lines = append(lines, "", styles.SectionHead.Render("Remote skills (skills over MCP)"))
+			for _, rs := range res.RemoteSkills {
+				label := rs.Name
+				if rs.Description != "" {
+					label += " · " + rs.Description
+				}
+				lines = append(lines, kv("●", label, w)...)
+			}
+			lines = append(lines, styles.PanelMeta.Render("read-only · origin-scoped, import explicitly before use"))
+		}
+	}
 	if checked := m.sc.HealthCheckedAt(s); !checked.IsZero() {
 		lines = append(lines, kv("Checked", checked.Format("2006-01-02 15:04:05"), w)...)
 	}

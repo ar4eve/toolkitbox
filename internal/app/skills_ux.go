@@ -36,6 +36,15 @@ var installAgentOptions = []installAgentOption{
 	{"kilo", "kilo"},
 	{"roo", "roo"},
 	{"copilot", "github-copilot"},
+	{"antigravity", "antigravity-cli"},
+	{"kiro", "kiro-cli"},
+	{"junie", "junie"},
+	{"warp", "warp"},
+	{"openhands", "openhands"},
+	{"amp", "amp"},
+	{"hermes", "hermes-agent"},
+	{"vibe", "mistral-vibe"},
+	{"openclaw", "openclaw"},
 }
 
 func skillsCLIAgent(tool string) string {
@@ -161,8 +170,18 @@ func (m Model) installView() string {
 	lines := []string{
 		title,
 		styles.PanelMeta.Render(truncatePlain(it.Source+"  ·  skill "+skill, bodyW)),
-		"",
 	}
+	metaBits := []string{}
+	if it.Curated {
+		metaBits = append(metaBits, "curated")
+	}
+	if it.AuditStatus != "" {
+		metaBits = append(metaBits, "audit: "+it.AuditStatus)
+	}
+	if len(metaBits) > 0 {
+		lines = append(lines, styles.PanelMeta.Render(truncatePlain(strings.Join(metaBits, " · "), bodyW)))
+	}
+	lines = append(lines, "")
 	row := func(idx int, label string) string {
 		marker := "  "
 		if idx == m.installSel {

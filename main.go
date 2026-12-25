@@ -112,7 +112,7 @@ Env:
   EDITOR                  used with 'e' in Errors tab to open failing config
   TOOLKITBOX_ALLOW_COMMENT_STRIP=1  allow stripping // comments on toggle (unsafe)
 
-`, version, 17)
+`, version, len(config.ToolDefinitions))
 }
 
 func dumpJSON() int {

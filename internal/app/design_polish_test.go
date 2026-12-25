@@ -127,7 +127,7 @@ func TestPanelHeaderSpacingBand(t *testing.T) {
 	if strings.TrimSpace(strings.ReplaceAll(lines[5], "│", "")) != "" {
 		t.Errorf("expected blank band below panel titles: %q", lines[5])
 	}
-	for _, want := range []string{"1 Tools", "Claude Code", "TOOL"} {
+	for _, want := range []string{"1 Tools", "TOOL"} {
 		if !strings.Contains(lines[6], want) {
 			t.Errorf("first content row missing %q: %q", want, lines[6])
 		}

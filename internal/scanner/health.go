@@ -195,7 +195,7 @@ func isAuthChallenge(resp *http.Response) bool {
 	return strings.Contains(challenge, "bearer")
 }
 
-func healthCheckRemote(url string, headers map[string]string, namesOut *[]string, schemaOut *int, fpsOut *map[string]string) (string, string, int) {
+func healthCheckRemoteLegacy(url string, headers map[string]string, namesOut *[]string, schemaOut *int, fpsOut *map[string]string) (string, string, int) {
 	// Streamable-HTTP style: initialize, wait for its response, send
 	// notifications/initialized, then tools/list. Stored headers (the
 	// server's own auth from the user's config) are sent on every request
@@ -357,7 +357,7 @@ func readRPCResponse(lr *stdioLineReader, wantID string, timeout time.Duration) 
 	}
 }
 
-func healthCheckStdio(cmd string, args []string, env map[string]string, namesOut *[]string, schemaOut *int, fpsOut *map[string]string) (string, string, int) {
+func healthCheckStdioLegacy(cmd string, args []string, env map[string]string, namesOut *[]string, schemaOut *int, fpsOut *map[string]string) (string, string, int) {
 	if cmd == "" {
 		return "", "no command", 0
 	}
@@ -490,6 +490,11 @@ type ProbeResult struct {
 	ToolSchemaBytes  int               // serialized bytes of tools/list definitions
 	ToolFingerprints map[string]string // tool name -> sha256 of its definition
 	LatencyMS        int64             // end-to-end probe latency
+	ProtocolVersion  string            // negotiated protocol revision
+	Capabilities     map[string]any    // server/discover capabilities
+	Extensions       []string          // declared extension ids (skills, ui, tasks, ...)
+	Instructions     string            // server-provided usage instructions
+	RemoteSkills     []RemoteSkill     // metadata from skills/list
 }
 
 // EstimatedTokens is a conservative ~4 bytes/token estimate for the tool
@@ -505,20 +510,30 @@ func (r ProbeResult) EstimatedTokens() int {
 // mutating the snapshot, so it is safe from a background tea.Cmd goroutine.
 func ProbeServerDetailed(m config.MCPServer) ProbeResult {
 	start := time.Now()
-	var names []string
-	var schemaBytes int
-	var fps map[string]string
-	var status, msg string
-	var tools int
+	var data probeData
 	if m.URL != "" {
-		status, msg, tools = healthCheckRemote(m.URL, m.Headers, &names, &schemaBytes, &fps)
+		if md, ok := healthCheckRemoteModern(m.URL, m.Headers); ok {
+			data = md
+		} else {
+			status, msg, tools := healthCheckRemoteLegacy(m.URL, m.Headers, &data.names, &data.schemaBytes, &data.fps)
+			data.status, data.msg, data.tools = status, msg, tools
+			data.protocol = "legacy"
+		}
 	} else {
-		status, msg, tools = healthCheckStdio(m.Command, m.Args, m.Env, &names, &schemaBytes, &fps)
+		if md, ok := healthCheckStdioModern(m.Command, m.Args, m.Env); ok {
+			data = md
+		} else {
+			status, msg, tools := healthCheckStdioLegacy(m.Command, m.Args, m.Env, &data.names, &data.schemaBytes, &data.fps)
+			data.status, data.msg, data.tools = status, msg, tools
+			data.protocol = "legacy"
+		}
 	}
 	return ProbeResult{
-		Status: status, Message: msg, Tools: tools, ToolNames: names,
-		ToolSchemaBytes: schemaBytes, ToolFingerprints: fps,
-		LatencyMS: time.Since(start).Milliseconds(),
+		Status: data.status, Message: data.msg, Tools: data.tools, ToolNames: data.names,
+		ToolSchemaBytes: data.schemaBytes, ToolFingerprints: data.fps,
+		LatencyMS: time.Since(start).Milliseconds(), ProtocolVersion: data.protocol,
+		Capabilities: data.caps, Extensions: data.extensions, Instructions: data.instructions,
+		RemoteSkills: data.remoteSkills,
 	}
 }
 
@@ -543,34 +558,51 @@ func (s *Scanner) SetHealthResultNames(server config.MCPServer, h, msg string, t
 // SetHealthResultDetailed records a probe result including tool names,
 // definition bytes, fingerprints, and latency for one exact server identity.
 func (s *Scanner) SetHealthResultDetailed(server config.MCPServer, h, msg string, tools int, names []string, schemaBytes int, fingerprints map[string]string, latencyMS int64) {
+	s.SetProbeResult(server, ProbeResult{Status: h, Message: msg, Tools: tools, ToolNames: names,
+		ToolSchemaBytes: schemaBytes, ToolFingerprints: fingerprints, LatencyMS: latencyMS})
+}
+
+// SetProbeResult stores the full probe result (including protocol,
+// capabilities, extensions, instructions, and remote skill metadata).
+func (s *Scanner) SetProbeResult(server config.MCPServer, res ProbeResult) {
 	if s.health == nil {
 		s.health = map[string]healthState{}
 	}
 	key := server.Key()
+	names := append([]string(nil), res.ToolNames...)
 	if names != nil {
-		names = append([]string(nil), names...)
 		sort.Strings(names)
 	}
 	var fpsCopy map[string]string
-	if fingerprints != nil {
-		fpsCopy = make(map[string]string, len(fingerprints))
-		for k, v := range fingerprints {
+	if res.ToolFingerprints != nil {
+		fpsCopy = make(map[string]string, len(res.ToolFingerprints))
+		for k, v := range res.ToolFingerprints {
 			fpsCopy[k] = v
 		}
 	}
-	s.health[key] = healthState{status: h, msg: msg, tools: tools, toolNames: names, schemaBytes: schemaBytes, fingerprints: fpsCopy, latencyMS: latencyMS, checked: time.Now()}
+	caps := map[string]any(nil)
+	if res.Capabilities != nil {
+		caps = make(map[string]any, len(res.Capabilities))
+		for k, v := range res.Capabilities {
+			caps[k] = v
+		}
+	}
+	s.health[key] = healthState{status: res.Status, msg: res.Message, tools: res.Tools, toolNames: names,
+		schemaBytes: res.ToolSchemaBytes, fingerprints: fpsCopy, latencyMS: res.LatencyMS,
+		protocol: res.ProtocolVersion, capabilities: caps, extensions: append([]string(nil), res.Extensions...),
+		instructions: res.Instructions, remoteSkills: append([]RemoteSkill(nil), res.RemoteSkills...), checked: time.Now()}
 	s.bumpRev()
 	for i := range s.snap.MCPServers {
 		m := &s.snap.MCPServers[i]
 		if m.Key() == key {
-			m.Health, m.HealthMsg = h, msg
+			m.Health, m.HealthMsg = res.Status, res.Message
 		}
 	}
 	for ti := range s.snap.Tools {
 		for mi := range s.snap.Tools[ti].MCPServers {
 			m := &s.snap.Tools[ti].MCPServers[mi]
 			if m.Key() == key {
-				m.Health, m.HealthMsg = h, msg
+				m.Health, m.HealthMsg = res.Status, res.Message
 			}
 		}
 	}
@@ -592,8 +624,17 @@ func (s *Scanner) CachedProbe(m config.MCPServer) ProbeResult {
 			fps[k] = v
 		}
 	}
+	var caps map[string]any
+	if h.capabilities != nil {
+		caps = make(map[string]any, len(h.capabilities))
+		for k, v := range h.capabilities {
+			caps[k] = v
+		}
+	}
 	return ProbeResult{Status: h.status, Message: h.msg, Tools: h.tools, ToolNames: append([]string(nil), h.toolNames...),
-		ToolSchemaBytes: h.schemaBytes, ToolFingerprints: fps, LatencyMS: h.latencyMS}
+		ToolSchemaBytes: h.schemaBytes, ToolFingerprints: fps, LatencyMS: h.latencyMS,
+		ProtocolVersion: h.protocol, Capabilities: caps, Extensions: append([]string(nil), h.extensions...),
+		Instructions: h.instructions, RemoteSkills: append([]RemoteSkill(nil), h.remoteSkills...)}
 }
 
 // CachedToolNames returns the tools/list names discovered for this exact
