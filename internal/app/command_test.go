@@ -32,7 +32,7 @@ func TestCommandRegistryComplete(t *testing.T) {
 		}
 	}
 	// Every tab owns a switch command.
-	for _, tab := range []Tab{TabTools, TabMCPs, TabSkills, TabAgents, TabErrors} {
+	for _, tab := range []Tab{TabTools, TabMCPs, TabSkills, TabAgents, TabErrors, TabAudit} {
 		if len(commandsForTab(tab)) == 0 {
 			t.Errorf("tab %d has no scoped commands", tab)
 		}

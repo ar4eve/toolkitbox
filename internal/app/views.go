@@ -17,6 +17,7 @@ const (
 	tabSkillsLabel = "Skills"
 	tabAgentsLabel = "Agents"
 	tabErrorsLabel = "Errors"
+	tabAuditLabel  = "Audit Findings"
 )
 
 // chromeHeight: header + nav + filter + top rule + section title —
@@ -242,6 +243,7 @@ func (m Model) renderTabs() string {
 		{"Skills", len(m.sc.Skills()), m.activeTab == TabSkills},
 		{"Agents", len(m.sc.Agents()), m.activeTab == TabAgents},
 		{"Errors", len(m.sc.Errors()), m.activeTab == TabErrors},
+		{"Audit", len(m.auditFindings()), m.activeTab == TabAudit},
 	}
 	parts := make([]string, 0, len(tabs))
 	for _, t := range tabs {
@@ -278,7 +280,7 @@ func (m Model) renderNav() string {
 // sidebar mode: current section + state meta + marks. Keeps one
 // vertical slot so panel math holds while nav lives on the left.
 func (m Model) renderContextLine() string {
-	names := map[Tab]string{TabTools: "Tools", TabMCPs: "MCPs", TabSkills: "Skills", TabAgents: "Agents", TabErrors: "Errors"}
+	names := map[Tab]string{TabTools: "Tools", TabMCPs: "MCPs", TabSkills: "Skills", TabAgents: "Agents", TabErrors: "Errors", TabAudit: "Audit"}
 	cur := names[m.activeTab]
 	meta := m.tabStateMeta(m.activeTab, m.currentRefs())
 	left := " " + cur
@@ -300,7 +302,7 @@ func (m Model) renderFilterBar() string {
 		return m.renderSearchLine()
 	}
 	q := strings.TrimSpace(m.searchQuery)
-	hint := "/ filter"
+	hint := "/"
 	if q != "" {
 		hint = "/" + truncatePlain(q, 28)
 	}
@@ -362,6 +364,8 @@ func (m Model) unfilteredTotal() int {
 		return len(m.sc.Agents())
 	case TabErrors:
 		return len(m.sc.Errors())
+	case TabAudit:
+		return len(m.auditFindings())
 	default:
 		return 0
 	}
@@ -480,18 +484,20 @@ func (m Model) renderSidebar(w int) string {
 			drift++
 		}
 	}
+	auditErrs, auditWarns, _ := m.auditCounts()
 	items := []item{
 		{TabTools, "1", "Tools", len(m.sc.Tools()), ""},
 		{TabMCPs, "2", "MCPs", len(m.sc.MCPServers()), ""},
 		{TabSkills, "3", "Skills", len(m.sc.Skills()), ""},
 		{TabAgents, "4", "Agents", len(m.sc.Agents()), ""},
 		{TabErrors, "5", "Errors", len(m.sc.Errors()), ""},
+		{TabAudit, "6", "Audit", len(m.auditFindings()), ""},
 	}
 	if drift > 0 {
 		items[1].badge = fmt.Sprintf("!%d", drift)
 	}
-	if n := len(m.sc.Errors()); n > 0 {
-		items[4].badge = fmt.Sprintf("x%d", n)
+	if n := auditErrs + auditWarns; n > 0 {
+		items[5].badge = fmt.Sprintf("!%d", n)
 	}
 	rows := []string{fitLine(styles.PanelTitle.Render("Sections"), w)}
 	for _, it := range items {
@@ -512,7 +518,7 @@ func (m Model) renderSidebar(w int) string {
 		_ = plain
 		if it.tab == m.activeTab {
 			rows = append(rows, fitLine(styles.SelRow.Render(padOrTruncate(row, inner)), w))
-		} else if it.tab == TabErrors && it.count > 0 {
+		} else if (it.tab == TabErrors && it.count > 0) || (it.tab == TabAudit && auditErrs > 0) {
 			rows = append(rows, fitLine(styles.BadgeError.Render(padOrTruncate(row, inner)), w))
 		} else {
 			rows = append(rows, fitLine(styles.RowDetail.Render(padOrTruncate(row, inner)), w))
@@ -579,7 +585,14 @@ func (m Model) renderSidePanel(w int) string {
 	// wayfinding hint to the bottom row instead of trailing blanks —
 	// the pane never reads as dead space.
 	if len(lines)+1 < m.panelRows() && overflow == 0 {
-		hint := truncatePlain("i details · space toggle · H health", innerW)
+		hintText := "i details · space toggle"
+		switch m.activeTab {
+		case TabAudit:
+			hintText = "i details · read-only · CLI audit --health adds budget"
+		case TabErrors:
+			hintText = "i details · e edit"
+		}
+		hint := truncatePlain(hintText, innerW)
 		rows[m.panelRows()-1] = fitLine(styles.PanelMeta.Render(hint), w)
 	}
 	return strings.Join(rows, "\n")
@@ -597,6 +610,8 @@ func (m Model) renderListOnly() string {
 		return m.renderListPanel(tabAgentsLabel, m.filteredAgentRefs(), TabAgents)
 	case TabErrors:
 		return m.renderListPanel(tabErrorsLabel, m.filteredErrorRefs(), TabErrors)
+	case TabAudit:
+		return m.renderListPanel(tabAuditLabel, m.filteredAuditRefs(), TabAudit)
 	default:
 		return m.renderListPanel(tabSkillsLabel, m.filteredSkillRefs(), TabSkills)
 	}
@@ -709,6 +724,19 @@ func (m Model) tabStateMeta(tab Tab, refs []ref) string {
 			}
 		}
 		return fmt.Sprintf("%d on · %d off", on, len(refs)-on)
+	case TabAudit:
+		errs, warns, infos := m.auditCounts()
+		var parts []string
+		if errs > 0 {
+			parts = append(parts, fmt.Sprintf("%d error%s", errs, plural(errs)))
+		}
+		if warns > 0 {
+			parts = append(parts, fmt.Sprintf("%d warning%s", warns, plural(warns)))
+		}
+		if infos > 0 {
+			parts = append(parts, fmt.Sprintf("%d info", infos))
+		}
+		return strings.Join(parts, " · ")
 	default:
 		return ""
 	}
@@ -739,6 +767,8 @@ func (m Model) emptyStateText(tab Tab) (string, string) {
 		return "No custom agents defined", "agent markdown files appear here (claude, opencode, gemini, copilot, kilo)"
 	case TabErrors:
 		return "No scan errors", "every config parsed — toggles stay backed up automatically"
+	case TabAudit:
+		return "No audit findings", "no drift, plaintext secrets or scan errors · audit --health adds tool budget"
 	default:
 		return "No skills installed", "skill folders with SKILL.md appear here"
 	}
@@ -882,6 +912,9 @@ func (m Model) statusContext() (left, right string) {
 			}
 		}
 		left = fmt.Sprintf("%d/%d on · %d drift", on, len(m.sc.MCPServers()), drift)
+		if n := m.auditSecretCount(); n > 0 {
+			left += fmt.Sprintf(" · %d secret%s", n, plural(n))
+		}
 	case TabSkills:
 		on := 0
 		for _, s := range m.sc.Skills() {
@@ -900,10 +933,12 @@ func (m Model) statusContext() (left, right string) {
 		left = fmt.Sprintf("%d/%d agents on", on, len(m.sc.Agents()))
 	case TabErrors:
 		if n := len(m.sc.Errors()); n > 0 {
-			left = fmt.Sprintf("%d errors · e opens in $EDITOR", n)
+			left = fmt.Sprintf("%d error%s · e opens in $EDITOR", n, plural(n))
 		} else {
 			left = "no errors — all configs parse"
 		}
+	case TabAudit:
+		left = m.auditSummary()
 	}
 	if m.searchQuery != "" {
 		left += fmt.Sprintf(" · /%s", truncatePlain(m.searchQuery, 18))
@@ -980,25 +1015,30 @@ func (m Model) helpText() string {
 	}
 
 	// Wide terminals (≥120): two-column help via JoinHorizontal, sections
-	// split to balance column height. Narrow: single scrolling column.
+	// split to balance column height, but only when the joined block
+	// actually fits the viewport width (otherwise the right column clips).
 	if m.width >= 120 && len(sectionsText) > 1 {
 		mid := len(sectionsText) / 2
 		left := strings.Join(sectionsText[:mid], "\n\n")
 		right := strings.Join(sectionsText[mid:], "\n\n")
-		return lipgloss.JoinHorizontal(lipgloss.Top, left, "    ", right)
+		two := lipgloss.JoinHorizontal(lipgloss.Top, left, "    ", right)
+		if lipgloss.Width(two) <= m.helpContentWidth() {
+			return two
+		}
 	}
 
 	return strings.Join(sectionsText, "\n\n")
 }
 
-// helpContentWidth caps the help viewport: content is ~70 cols wide.
+// helpContentWidth caps the help viewport: single column is ~70 cols
+// wide, two columns need ~120.
 func (m Model) helpContentWidth() int {
-	w := m.width - 8
+	w := m.width - 6
 	if w < 40 {
 		w = 40
 	}
-	if w > 100 {
-		w = 100
+	if w > 140 {
+		w = 140
 	}
 	return w
 }

@@ -263,6 +263,12 @@ func (m Model) detailLines(w int) []string {
 			return []string{"Nothing selected"}
 		}
 		return detailError(m, refs[m.sel[TabErrors]].idx, w)
+	case TabAudit:
+		refs := m.filteredAuditRefs()
+		if len(refs) == 0 || m.sel[TabAudit] >= len(refs) {
+			return []string{"Nothing selected"}
+		}
+		return detailAudit(m, refs[m.sel[TabAudit]].idx, w)
 	default:
 		return []string{"Nothing selected"}
 	}
@@ -274,7 +280,7 @@ func detailTool(m Model, idx, w int) []string {
 	if t.Installed {
 		status = "installed"
 	}
-	on, drift, proj := 0, 0, 0
+	on, drift, proj, local := 0, 0, 0, 0
 	for _, s := range t.MCPServers {
 		if s.Enabled {
 			on++
@@ -282,8 +288,11 @@ func detailTool(m Model, idx, w int) []string {
 		if s.Drift {
 			drift++
 		}
-		if s.Scope == "project" {
+		switch s.Scope {
+		case "project":
 			proj++
+		case "local":
+			local++
 		}
 	}
 	lines := []string{titleLine(t.DisplayName, t.Name, w)}
@@ -300,8 +309,15 @@ func detailTool(m Model, idx, w int) []string {
 	}
 	lines = append(lines, kv("Servers",
 		fmt.Sprintf("%d on · %d off · %d drift", on, len(t.MCPServers)-on, drift), w)...)
-	if proj > 0 {
-		lines = append(lines, kv("Scope", fmt.Sprintf("%d project-scoped", proj), w)...)
+	if local > 0 || proj > 0 {
+		var scopes []string
+		if local > 0 {
+			scopes = append(scopes, fmt.Sprintf("%d local", local))
+		}
+		if proj > 0 {
+			scopes = append(scopes, fmt.Sprintf("%d project", proj))
+		}
+		lines = append(lines, kv("Scope", strings.Join(scopes, " · ")+" scoped", w)...)
 	}
 	lines = append(lines, kv("Skills", fmt.Sprintf("%d", len(t.Skills)), w)...)
 	lines = append(lines, kv("Agents", fmt.Sprintf("%d", len(t.Agents)), w)...)
@@ -373,6 +389,9 @@ func detailMCP(m Model, idx, w int) []string {
 	lines = append(lines, kvStatus("Status", status, w)...)
 	lines = append(lines, rule(w))
 	lines = append(lines, kv("Scope", s.Scope+" · "+displayPath(m.sc.Home(), s.SourcePath), w)...)
+	if serverHasSecret(s) {
+		lines = append(lines, kv("Secret", "plaintext credential detected — use ${VAR} and rotate; see Audit tab", w)...)
+	}
 	if s.Command != "" {
 		run := strings.Join(append([]string{s.Command}, secrets.SanitizeArgs(s.Args)...), " ")
 		lines = append(lines, kv("Run", run, w)...)
@@ -562,7 +581,15 @@ func (m Model) detailView() string {
 		vp = cp.inspectVP
 	}
 	vp.SetWidth(w - 4)
-	vp.SetHeight(maxLines)
+	contentLines := strings.Count(vp.GetContent(), "\n") + 1
+	height := maxLines
+	if contentLines < height {
+		height = contentLines
+	}
+	if height < 5 {
+		height = 5
+	}
+	vp.SetHeight(height)
 	hint := "i / esc closes · wheel scrolls"
 	lines := append(strings.Split(vp.View(), "\n"), "", styles.EmptyHint.Render(hint))
 	return styles.DialogBox.Render(strings.Join(lines, "\n"))

@@ -72,7 +72,7 @@ func TestNarrowDropsDetailColumn(t *testing.T) {
 func TestDetailViewRendersAllTabs(t *testing.T) {
 	m := newScannedModel(t, nil)
 	m.width, m.height = 120, 40
-	for _, tab := range []Tab{TabTools, TabMCPs, TabSkills, TabErrors} {
+	for _, tab := range []Tab{TabTools, TabMCPs, TabSkills, TabAgents, TabErrors, TabAudit} {
 		m.activeTab = tab
 		m.showDetail = true
 		out := m.View().Content

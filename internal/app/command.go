@@ -87,11 +87,12 @@ func init() {
 			return nil
 		}
 	}
-	defCommand(command{name: "tab.tools", title: "Tools tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabTools)}, "t", "1")
-	defCommand(command{name: "tab.mcps", title: "MCPs tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabMCPs)}, "m", "2")
-	defCommand(command{name: "tab.skills", title: "Skills tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabSkills)}, "s", "3")
-	defCommand(command{name: "tab.agents", title: "Agents tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabAgents)}, "A", "4")
-	defCommand(command{name: "tab.errors", title: "Errors tab", desc: "switch Tools / MCPs / Skills / Agents / Errors", run: switchTab(TabErrors)}, "E", "5")
+	defCommand(command{name: "tab.tools", title: "Tools tab", desc: "switch Tools / MCPs / Skills / Agents / Errors / Audit", run: switchTab(TabTools)}, "t", "1")
+	defCommand(command{name: "tab.mcps", title: "MCPs tab", desc: "switch Tools / MCPs / Skills / Agents / Errors / Audit", run: switchTab(TabMCPs)}, "m", "2")
+	defCommand(command{name: "tab.skills", title: "Skills tab", desc: "switch Tools / MCPs / Skills / Agents / Errors / Audit", run: switchTab(TabSkills)}, "s", "3")
+	defCommand(command{name: "tab.agents", title: "Agents tab", desc: "switch Tools / MCPs / Skills / Agents / Errors / Audit", run: switchTab(TabAgents)}, "A", "4")
+	defCommand(command{name: "tab.errors", title: "Errors tab", desc: "switch Tools / MCPs / Skills / Agents / Errors / Audit", run: switchTab(TabErrors)}, "E", "5")
+	defCommand(command{name: "tab.audit", title: "Audit tab", desc: "switch Tools / MCPs / Skills / Agents / Errors / Audit", run: switchTab(TabAudit)}, "6")
 
 	// --- actions ---
 	defCommand(command{name: "quit", title: "Quit", desc: "quit",
@@ -134,7 +135,12 @@ func init() {
 	defCommand(command{name: "undo", title: "Undo", desc: "undo last change (restores backup)",
 		run: func(m *Model) tea.Cmd {
 			if desc, ok := m.sc.HistoryTopDesc(); ok {
-				m.pending = pendingAction{kind: confirmUndo, label: desc, undoDesc: desc}
+				m.pending = pendingAction{
+					kind:     confirmUndo,
+					label:    "Undo: " + desc + "?",
+					undoDesc: desc,
+					desc:     "restores backup from ~/.toolkitbox/backups/ · y yes · n no · esc cancel",
+				}
 				m.openOverlay(overlayConfirm)
 			} else {
 				m.statusMsg = "Nothing to undo yet"
@@ -327,14 +333,17 @@ func (m *Model) requestHealth() {
 	}
 	srv := m.sc.MCPServers()[refs[m.sel[TabMCPs]].idx]
 	// Probing a stdio server executes its command: confirm first.
-	label := "Check health of MCP server " + srv.Name + " (" + srv.Tool + ")?"
+	label := "Check health of " + srv.Name + " (" + srv.Tool + ")?"
+	desc := "probes initialize + tools/list over HTTP · y yes · n no · esc cancel"
 	if srv.Command != "" {
-		label += " Runs: " + strings.Join(append([]string{srv.Command}, srv.Args...), " ")
+		cmd := strings.Join(append([]string{srv.Command}, srv.Args...), " ")
+		desc = "runs: " + cmd + " · y yes · n no · esc cancel"
 	}
 	m.pending = pendingAction{
 		kind:  confirmHealth,
 		mcp:   refs[m.sel[TabMCPs]],
 		label: label,
+		desc:  desc,
 	}
 	m.openOverlay(overlayConfirm)
 }

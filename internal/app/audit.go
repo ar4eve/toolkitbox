@@ -1,0 +1,194 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+
+	"charm.land/bubbles/v2/table"
+	"github.com/ar4eve/toolkitbox/internal/audit"
+	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/secrets"
+	"github.com/ar4eve/toolkitbox/internal/ui/styles"
+)
+
+// auditReport builds the read-only hygiene report shown on the Audit tab.
+// Health probing stays opt-in via the CLI (`audit --health`).
+func (m Model) auditReport() audit.Report {
+	return audit.Build(m.sc.Snapshot(), audit.Options{})
+}
+
+func (m Model) auditFindings() []audit.Finding {
+	return m.auditReport().Findings
+}
+
+func (m Model) filteredAuditRefs() []ref {
+	findings := m.auditFindings()
+	refs := make([]ref, 0, len(findings))
+	for i, f := range findings {
+		if m.matchQuery(f.Severity, f.Kind, f.Tool, f.Name, f.Key, f.Message, f.Path, auditTarget(f)) {
+			refs = append(refs, ref{idx: i})
+		}
+	}
+	return refs
+}
+
+func (m Model) auditSecretCount() int {
+	n := 0
+	for _, f := range m.auditFindings() {
+		if f.Kind == "secret" {
+			n++
+		}
+	}
+	return n
+}
+
+func (m Model) auditCounts() (errors, warnings, infos int) {
+	for _, f := range m.auditFindings() {
+		switch f.Severity {
+		case "error":
+			errors++
+		case "warning":
+			warnings++
+		default:
+			infos++
+		}
+	}
+	return
+}
+
+func (m Model) auditSummary() string {
+	errs, warns, infos := m.auditCounts()
+	total := errs + warns + infos
+	if total == 0 {
+		return "no findings"
+	}
+	parts := []string{fmt.Sprintf("%d finding%s", total, plural(total))}
+	if errs > 0 {
+		parts = append(parts, fmt.Sprintf("%d error%s", errs, plural(errs)))
+	}
+	if warns > 0 {
+		parts = append(parts, fmt.Sprintf("%d warning%s", warns, plural(warns)))
+	}
+	if infos > 0 {
+		parts = append(parts, fmt.Sprintf("%d info", infos))
+	}
+	return strings.Join(parts, " · ")
+}
+
+func auditTarget(f audit.Finding) string {
+	target := f.Tool
+	if f.Name != "" {
+		if target != "" {
+			target += "/"
+		}
+		target += f.Name
+	}
+	if f.Key != "" {
+		if target != "" {
+			target += " "
+		}
+		target += "(" + f.Key + ")"
+	}
+	if target == "" {
+		target = "-"
+	}
+	return target
+}
+
+// serverHasSecret reports whether any credential field on a server looks
+// like a plaintext secret (values stay masked; only the flag is shown).
+func serverHasSecret(s config.MCPServer) bool {
+	for k, v := range s.Env {
+		if secrets.LooksLikeSecret(k, v) {
+			return true
+		}
+	}
+	for k, v := range s.Headers {
+		if secrets.LooksLikeSecret(k, v) {
+			return true
+		}
+	}
+	return len(secrets.ScanArgs(s.Args)) > 0 || len(secrets.ScanURL(s.URL)) > 0
+}
+
+func auditRemediation(f audit.Finding) string {
+	switch f.Kind {
+	case "scan_error":
+		return "Fix the config file (Errors tab, e opens $EDITOR), then press r to rescan."
+	case "drift":
+		return "Press S to preview canonical sync, then ctrl+s to apply (enable state is preserved)."
+	case "secret":
+		return "Replace the literal with an environment reference like ${VAR}, then rotate the exposed credential."
+	case "health":
+		return "Press H on the MCPs tab to re-probe; check the command, URL, network, and server logs."
+	case "health_regression":
+		return "Run toolkitbox audit --health or press H to confirm; check recent server or config changes."
+	case "auth_required":
+		return "Complete the OAuth browser sign-in in the client itself; toolkitbox cannot finish that flow."
+	case "tool_budget":
+		return "Disable unneeded servers on the MCPs tab (space, x mark, a all) to reduce loaded tool schemas."
+	default:
+		return "Review the finding in toolkitbox audit --json for details."
+	}
+}
+
+func (m Model) auditCells(r ref, selected bool) table.Row {
+	findings := m.auditFindings()
+	if r.idx < 0 || r.idx >= len(findings) {
+		return table.Row{"", "", "", ""}
+	}
+	f := findings[r.idx]
+	sev := strings.ToUpper(f.Severity)
+	if !selected {
+		switch f.Severity {
+		case "error":
+			sev = styles.StatusErr.Render(sev)
+		case "warning":
+			sev = styles.StatusWarn.Render(sev)
+		default:
+			sev = styles.PanelMeta.Render(sev)
+		}
+	}
+	kind := f.Kind
+	target := auditTarget(f)
+	detail := f.Message
+	if !selected {
+		kind = styles.RowDetail.Render(kind)
+		target = styles.DialogContent.Render(target)
+		detail = styles.RowDetail.Render(detail)
+	}
+	if m.innerWidth() < 100 {
+		// Narrow list: fold the target into the detail column so drift and
+		// secret rows are identifiable without opening the details pane.
+		combined := target + " · " + f.Message
+		if selected {
+			return table.Row{sev, kind, combined}
+		}
+		return table.Row{sev, styles.RowDetail.Render(kind), styles.RowDetail.Render(combined)}
+	}
+	return table.Row{sev, kind, target, detail}
+}
+
+func detailAudit(m Model, idx, w int) []string {
+	findings := m.auditFindings()
+	if idx < 0 || idx >= len(findings) {
+		return []string{"Nothing selected"}
+	}
+	f := findings[idx]
+	title := strings.ToUpper(f.Severity[:1]) + f.Severity[1:] + " · " + f.Kind
+	lines := []string{titleLine(title, auditTarget(f), w)}
+	lines = append(lines, kv("Severity", f.Severity, w)...)
+	lines = append(lines, kv("Kind", f.Kind, w)...)
+	if f.Tool != "" || f.Name != "" {
+		lines = append(lines, kv("Target", auditTarget(f), w)...)
+	}
+	if f.Key != "" {
+		lines = append(lines, kv("Key", f.Key, w)...)
+	}
+	if f.Path != "" {
+		lines = append(lines, kv("Path", displayPath(m.sc.Home(), f.Path), w)...)
+	}
+	lines = append(lines, kv("Finding", f.Message, w)...)
+	lines = append(lines, kv("Fix", auditRemediation(f), w)...)
+	return lines
+}
