@@ -1,20 +1,22 @@
-╭─────────────────────────────────────────────────────────────────────────────────────────╮
-│Canonical sync (global) — preview · all servers                                          │
-│                                                                                         │
-│• codex: 2 servers                                                                       │
-│• gemini: 2 servers                                                                      │
-│• opencode: 2 servers                                                                    │
-│• qwen: 2 servers                                                                        │
-│• zed: 2 servers                                                                         │
-│                                                                                         │
-│10 servers would change                                                                  │
-│                                                                                         │
-│Changes (compact)                                                                        │
-│opencode  +fs  +gh                                                                       │
-│gemini  +fs  +gh                                                                         │
-│codex  +fs  +gh                                                                          │
-│qwen  +fs  +gh                                                                           │
-│zed  +fs  +gh                                                                            │
-│                                                                                         │
-│ctrl+s apply · d full diff · esc cancel · every write is backed up and undone as one step│
-╰─────────────────────────────────────────────────────────────────────────────────────────╯
+╭─────────────────────────────────────────────────────────────────────────────╮
+│                                                                             │
+│  Canonical sync (global) · preview · all servers                            │
+│                                                                             │
+│  • codex: 2 servers                                                         │
+│  • gemini: 2 servers                                                        │
+│  • opencode: 2 servers                                                      │
+│  • qwen: 2 servers                                                          │
+│  • zed: 2 servers                                                           │
+│                                                                             │
+│  10 servers would change                                                    │
+│                                                                             │
+│  Changes (compact)                                                          │
+│  opencode  +fs  +gh                                                         │
+│  gemini  +fs  +gh                                                           │
+│  codex  +fs  +gh                                                            │
+│  qwen  +fs  +gh                                                             │
+│  zed  +fs  +gh                                                              │
+│                                                                             │
+│  ctrl+s apply · d full diff · esc cancel · one undoable backup-backed step  │
+│                                                                             │
+╰─────────────────────────────────────────────────────────────────────────────╯

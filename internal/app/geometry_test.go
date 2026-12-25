@@ -23,7 +23,11 @@ func TestViewExactGeometry(t *testing.T) {
 			m.width, m.height = s[0], s[1]
 			m.activeTab = tab
 			out := m.View().Content
-			for i, ln := range strings.Split(out, "\n") {
+			lines := strings.Split(out, "\n")
+			if len(lines) != s[1] {
+				t.Errorf("size %dx%d tab %d: %d lines, want %d", s[0], s[1], tab, len(lines), s[1])
+			}
+			for i, ln := range lines {
 				if got := lipgloss.Width(ln); got != s[0] {
 					t.Errorf("size %dx%d tab %d line %d: width %d cells, want %d: %q",
 						s[0], s[1], tab, i, got, s[0], ln)

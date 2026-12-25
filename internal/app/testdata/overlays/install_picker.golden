@@ -1,28 +1,29 @@
-╭────────────────────────────────────────────────────────────────────────────────────╮
-│Install skill — git-commit                                                          │
-│owner/repo  ·  skill git-commit                                                     │
-│                                                                                    │
-│  [x] global (unchecked = project)                                                  │
-│                                                                                    │
-│Agents (none checked = skills CLI auto-detect):                                     │
-│› [x] claude-code  (claude)                                                         │
-│  [ ] opencode  (opencode)                                                          │
-│  [x] cursor  (cursor)                                                              │
-│  [ ] codex  (codex)                                                                │
-│  [ ] gemini-cli  (gemini)                                                          │
-│  [ ] cline  (cline)                                                                │
-│  [ ] windsurf  (windsurf)                                                          │
-│  [ ] qwen-code  (qwen)                                                             │
-│  [ ] continue  (continue)                                                          │
-│  [ ] amazon-q  (amazonq)                                                           │
-│  [ ] goose  (goose)                                                                │
-│  [ ] trae  (trae)                                                                  │
-│  [ ] zed  (zed)                                                                    │
-│  [ ] crush  (crush)                                                                │
-│  [ ] kilo  (kilo)                                                                  │
-│  [ ] roo  (roo)                                                                    │
-│  [ ] github-copilot  (copilot)                                                     │
-│                                                                                    │
-│command: npx skills add owner/repo --skill git-commit -g -a claude-code -a cursor -y│
-│↑↓ select · space toggle · g scope · enter install · esc cancel                     │
-╰────────────────────────────────────────────────────────────────────────────────────╯
+╭────────────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                        │
+│  Install skill · git-commit                                                            │
+│  owner/repo  ·  skill git-commit                                                       │
+│                                                                                        │
+│    [x] global (unchecked = project)                                                    │
+│                                                                                        │
+│  Agents (none checked = skills CLI auto-detect):                                       │
+│  › [x] claude-code  (claude)                                                           │
+│    [ ] opencode  (opencode)                                                            │
+│    [x] cursor  (cursor)                                                                │
+│    [ ] codex  (codex)                                                                  │
+│    [ ] gemini-cli  (gemini)                                                            │
+│    [ ] cline  (cline)                                                                  │
+│    [ ] windsurf  (windsurf)                                                            │
+│    [ ] qwen-code  (qwen)                                                               │
+│    [ ] continue  (continue)                                                            │
+│    [ ] amazon-q  (amazonq)                                                             │
+│    [ ] goose  (goose)                                                                  │
+│    [ ] trae  (trae)                                                                    │
+│    [ ] zed  (zed)                                                                      │
+│    [ ] crush  (crush)                                                                  │
+│    [ ] kilo  (kilo)                                                                    │
+│      ↓ 2 more below                                                                    │
+│                                                                                        │
+│  command: npx skills add owner/repo --skill git-commit -g -a claude-code -a cursor -y  │
+│  ↑↓ select · space toggle · g scope · enter install · esc cancel                       │
+│                                                                                        │
+╰────────────────────────────────────────────────────────────────────────────────────────╯

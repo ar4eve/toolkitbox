@@ -526,7 +526,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.errorMsg = "Editor exited with error: " + msg.err.Error()
 			return m, m.showToast("", m.errorMsg, toastErr, 0)
 		} else {
-			m.statusMsg = "Editor closed — rescanning…"
+			m.statusMsg = "Editor closed · rescanning…"
 			m.refreshing = true
 			return m, tea.Batch(m.rescanCmd(), spinCmd())
 		}
@@ -548,7 +548,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if label == "" {
 			label = "Skill installed"
 		}
-		m.statusMsg = label + " — rescanning…"
+		m.statusMsg = label + " · rescanning…"
 		m.refreshing = true
 		return m, tea.Batch(m.rescanCmd(), spinCmd())
 
@@ -644,7 +644,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Absolute Y → row index: top chrome (header+nav+filter
 			// +rule) plus the section title line = chromeHeight().
 			// The table header consumes one more row.
-			clickRow := msg.Y - m.chromeHeight() - 1
+			clickOffset := 1
+			if m.sidebarMode() {
+				// Sidebar panel has section title + table header below chrome.
+				clickOffset = 2
+			}
+			clickRow := msg.Y - m.chromeHeight() - clickOffset
 			visible := m.visibleItems()
 			if clickRow >= 0 && clickRow < visible {
 				m.setSelection(m.scroll[m.activeTab] + clickRow)

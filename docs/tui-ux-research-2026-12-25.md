@@ -67,3 +67,29 @@ hygiene tool, not a clone of any one app or a generic "AI dashboard" look.
 - Per-server tool allow/deny filters: TUI `f`, CLI `--tool-filter`, synced to
   Gemini/Qwen (`includeTools`/`excludeTools`) and Copilot (`tools`).
 - Redo alongside undo (`ctrl+r`) and a scrollable command log (`l`).
+
+## Design system audit: spacing and surface rhythm
+
+Applied after visual review of every tab and overlay at 80x24, 100x30,
+130x34, 140x40, and 160x45.
+
+- **Cell-based spacing scale**: 1 cell base gutter, 2-cell panel inset,
+  2-column dialog inset (`DialogBox.Padding(1, 2)`), 1-row modal top/bottom
+  inset, and a single blank row between sidebar title and navigation items.
+  Terminal cells are the unit, so the rhythm holds on every font and size.
+- **One inset per surface**: list/detail/sidebar content share a one-cell
+  left gutter; dialogs add their own inset so text never touches the border.
+  Every rendered page is height-exact as well as width-exact, so lipgloss
+  never wraps a line into an extra row.
+- **Less chrome, more content**: the wide sidebar layout dropped the
+  duplicate context line (section name already lives in sidebar + panel title
+  + active row). Sidebar hints are contextual per section instead of showing
+  MCP-only mark hints on every tab.
+- **Form ergonomics**: server editor is a compact inline label/field form
+  (one row per field instead of two), with concise labels, placeholder format
+  hints, and wrapped helper text. Long footers wrap instead of clipping.
+- **Bounded modals**: install picker windows its agent list with above/below
+  indicators; all overlays must fit the terminal at every supported size.
+  Overlay geometry/goldens are tested at multiple breakpoints.
+- **Copy**: removed em dashes from interface copy; labels use middle dots for
+  metadata separation and plain phrases for status.

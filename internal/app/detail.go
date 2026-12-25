@@ -349,7 +349,7 @@ func detailTool(m Model, idx, w int) []string {
 	lines = append(lines, kv("Agents", fmt.Sprintf("%d", len(t.Agents)), w)...)
 	if n := m.toolErrCount(t.Name); n > 0 {
 		lines = append(lines, kv("Errors",
-			fmt.Sprintf("%d — press E for the Errors tab", n), w)...)
+			fmt.Sprintf("%d · press E for the Errors tab", n), w)...)
 	}
 	if t.HasConfigDrift {
 		lines = append(lines, kv("Drift",
@@ -416,7 +416,7 @@ func detailMCP(m Model, idx, w int) []string {
 	lines = append(lines, rule(w))
 	lines = append(lines, kv("Scope", s.Scope+" · "+displayPath(m.sc.Home(), s.SourcePath), w)...)
 	if m.serverHasSecret(s) {
-		lines = append(lines, kv("Secret", "plaintext credential detected — use ${VAR} and rotate; see Audit tab", w)...)
+		lines = append(lines, kv("Secret", "plaintext credential detected · use ${VAR} and rotate; see Audit tab", w)...)
 	}
 	if res := m.sc.CachedProbe(s); res.Tools > 0 && res.Status == "ok" {
 		line := fmt.Sprintf("%d definitions", res.Tools)
@@ -490,7 +490,7 @@ func detailMCP(m Model, idx, w int) []string {
 	}
 	if s.Drift {
 		lines = append(lines, kv("Drift",
-			"defined differently across tools — S previews canonical sync", w)...)
+			"defined differently across tools · S previews canonical sync", w)...)
 		// Per-tool breakdown: every definition side by side so the
 		// difference is visible without opening each config file.
 		lines = append(lines, styles.SectionHead.Render("Definitions by tool"))
@@ -528,7 +528,7 @@ func detailMCP(m Model, idx, w int) []string {
 		lines = append(lines, kv("Health", s.HealthMsg, w)...)
 	}
 	if s.Health == "" {
-		lines = append(lines, kv("Health", "unknown — press H to probe", w)...)
+		lines = append(lines, kv("Health", "unknown · press H to probe", w)...)
 	}
 	return lines
 }

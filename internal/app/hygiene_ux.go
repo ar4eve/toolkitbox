@@ -264,7 +264,7 @@ func (m Model) profilesKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m Model) profilesView() string {
 	entries, active, err := m.profileEntries()
 	bodyW := overlayBodyWidth(m)
-	title := styles.DialogTitle.Render("Profiles — tool budgets")
+	title := styles.DialogTitle.Render("Profiles · tool budgets")
 	activeLine := "active: all canonical servers"
 	if active != "" {
 		activeLine = "active: " + active
@@ -397,7 +397,7 @@ func (m Model) logView() string {
 	title := styles.DialogTitle.Render("Command log")
 	entries := m.sc.ActionLog()
 	if len(entries) == 0 {
-		hint := styles.EmptyHint.Render(truncatePlain("no actions yet — toggles, syncs, undo/redo appear here · esc closes", bodyW))
+		hint := styles.EmptyHint.Render(truncatePlain("no actions yet · toggles, syncs, undo/redo appear here · esc closes", bodyW))
 		return styles.DialogBox.Render(title + "\n\n" + styles.DialogContent.Render("No actions recorded yet.") + "\n\n" + hint)
 	}
 	visible := m.height - 13
@@ -609,7 +609,7 @@ func (m Model) toolFilterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m Model) toolFilterView() string {
 	bodyW := overlayBodyWidth(m)
 	srv := m.toolFilterServer
-	title := styles.DialogTitle.Render("Tool filter — " + srv.Name + " (" + srv.Tool + ")")
+	title := styles.DialogTitle.Render("Tool filter · " + srv.Name + " (" + srv.Tool + ")")
 	allow := splitToolList(m.toolFilterAllow.Value())
 	deny := splitToolList(m.toolFilterDeny.Value())
 	lines := []string{
