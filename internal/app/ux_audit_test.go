@@ -145,6 +145,85 @@ func TestToolDetailReportsDriftCount(t *testing.T) {
 	}
 }
 
+func TestEnterDrillsDownFromTools(t *testing.T) {
+	m := auditFixtureModel(t)
+	m.activeTab = TabTools
+	refs := m.filteredToolRefs()
+	pos := -1
+	for i, r := range refs {
+		if m.sc.Tools()[r.idx].Name == "claude" {
+			pos = i
+			break
+		}
+	}
+	if pos < 0 {
+		t.Fatal("claude tool missing")
+	}
+	m.sel[TabTools] = pos
+	um, _ := m.Update(keyMsg("enter"))
+	m = um.(Model)
+	if m.activeTab != TabMCPs {
+		t.Fatalf("enter on Tools should drill into MCPs, got tab %d", m.activeTab)
+	}
+	if m.searchQuery != "tool:claude" {
+		t.Errorf("drill-down filter = %q", m.searchQuery)
+	}
+	servers := m.filteredMCPRefs()
+	if len(servers) == 0 {
+		t.Fatal("drill-down should show Claude MCPs")
+	}
+	for _, r := range servers {
+		if m.sc.MCPServers()[r.idx].Tool != "claude" {
+			t.Errorf("drill-down leaked %s", m.sc.MCPServers()[r.idx].Tool)
+		}
+	}
+	if !strings.Contains(m.statusMsg, "Showing MCPs") {
+		t.Errorf("drill-down status = %q", m.statusMsg)
+	}
+	um, _ = m.Update(keyMsg("esc"))
+	m = um.(Model)
+	if m.searchQuery != "" {
+		t.Errorf("esc should clear the drill-down filter, got %q", m.searchQuery)
+	}
+}
+
+func TestEnterJumpsFromAuditFinding(t *testing.T) {
+	m := auditFixtureModel(t)
+	m.activeTab = TabAudit
+	refs := m.filteredAuditRefs()
+	secretPos, errPos := -1, -1
+	for i, r := range refs {
+		switch m.auditFindings()[r.idx].Kind {
+		case "secret":
+			secretPos = i
+		case "scan_error":
+			errPos = i
+		}
+	}
+	if secretPos < 0 || errPos < 0 {
+		t.Fatalf("fixture missing findings: %+v", m.auditFindings())
+	}
+	m.sel[TabAudit] = secretPos
+	um, _ := m.Update(keyMsg("enter"))
+	m = um.(Model)
+	if m.activeTab != TabMCPs || m.searchQuery != "gh" {
+		t.Errorf("secret finding should open MCPs filtered to gh, got tab=%d query=%q", m.activeTab, m.searchQuery)
+	}
+	um, _ = m.Update(keyMsg("esc"))
+	m = um.(Model)
+	if m.searchQuery != "" {
+		t.Error("esc should clear the finding filter")
+	}
+
+	m.activeTab = TabAudit
+	m.sel[TabAudit] = errPos
+	um, _ = m.Update(keyMsg("enter"))
+	m = um.(Model)
+	if m.activeTab != TabErrors || m.searchQuery != "windsurf" {
+		t.Errorf("scan error should open Errors filtered to windsurf, got tab=%d query=%q", m.activeTab, m.searchQuery)
+	}
+}
+
 func TestErrorRowShowsMessageBeforePath(t *testing.T) {
 	m := auditFixtureModel(t)
 	refs := m.filteredErrorRefs()

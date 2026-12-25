@@ -112,8 +112,14 @@ func init() {
 			m.refreshing = true
 			return tea.Batch(m.rescanCmd(), spinCmd())
 		}}, "r")
-	defCommand(command{name: "toggle.enter", title: "Toggle (enter)", desc: "toggle (confirm with y)",
-		run: func(m *Model) tea.Cmd { m.requestToggle(false); return nil }}, "enter")
+	defCommand(command{name: "toggle.enter", title: "Open / toggle (enter)", desc: "open tool MCPs / jump to finding (Tools, Audit); else toggle",
+		run: func(m *Model) tea.Cmd {
+			if m.openSelected() {
+				return nil
+			}
+			m.requestToggle(false)
+			return nil
+		}}, "enter")
 	defCommand(command{name: "toggle.space", title: "Toggle (space)", desc: "toggle (confirm with y)",
 		run: func(m *Model) tea.Cmd { m.requestToggle(true); return nil }}, "space")
 	defCommand(command{name: "toggle.all", title: "Toggle all listed", desc: "toggle all listed MCP servers (or marked)",
@@ -178,8 +184,21 @@ func init() {
 		run:  func(m *Model) tea.Cmd { return m.requestEdit() }}, "e")
 	defCommand(command{name: "palette", title: "Command palette", desc: "command palette (all actions)",
 		run: func(m *Model) tea.Cmd { return m.openPalette() }}, ":", "ctrl+k")
-	defCommand(command{name: "clear", title: "Clear messages", desc: "dismiss status/error",
-		run: func(m *Model) tea.Cmd { m.errorMsg = ""; m.statusMsg = ""; m.clearToast(); return nil }}, "esc", "escape")
+	defCommand(command{name: "clear", title: "Clear messages", desc: "clear active filter, else dismiss status/error",
+		run: func(m *Model) tea.Cmd {
+			if m.searchQuery != "" {
+				m.searchQuery = ""
+				m.searchInput.SetValue("")
+				m.marketMode = false
+				m.clampSelections()
+				m.statusMsg = "Filter cleared"
+				return nil
+			}
+			m.errorMsg = ""
+			m.statusMsg = ""
+			m.clearToast()
+			return nil
+		}}, "esc", "escape")
 
 	// --- search layer ---
 	searchBindings = []keyBinding{

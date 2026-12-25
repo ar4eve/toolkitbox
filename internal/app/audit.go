@@ -190,5 +190,6 @@ func detailAudit(m Model, idx, w int) []string {
 	}
 	lines = append(lines, kv("Finding", f.Message, w)...)
 	lines = append(lines, kv("Fix", auditRemediation(f), w)...)
+	lines = append(lines, kv("Open", "enter jumps to the matching tab (esc clears the filter)", w)...)
 	return lines
 }
