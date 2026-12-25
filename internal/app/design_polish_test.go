@@ -107,3 +107,29 @@ func TestSidebarChromeAndContextualHints(t *testing.T) {
 		t.Errorf("skills sidebar hints should be contextual:\n%s", out)
 	}
 }
+
+func TestPanelHeaderSpacingBand(t *testing.T) {
+	m := graftFull(newScannedModel(t, nil))
+	m.loading = false
+	m.width, m.height = 140, 40
+	m.activeTab = TabTools
+	lines := strings.Split(stripANSI(m.View().Content), "\n")
+	// Chrome: 0 header, 1 filter, 2 rule. Panel: 3 top gap, 4 titles,
+	// 5 gap, 6 first content row across all three panes.
+	if strings.TrimSpace(lines[3]) == "" {
+		t.Fatalf("expected breathing row above panel titles: %q", lines[3])
+	}
+	for _, want := range []string{"Sections", "AI Coding Tools", "Details"} {
+		if !strings.Contains(lines[4], want) {
+			t.Errorf("title band missing %q: %q", want, lines[4])
+		}
+	}
+	if strings.TrimSpace(strings.ReplaceAll(lines[5], "│", "")) != "" {
+		t.Errorf("expected blank band below panel titles: %q", lines[5])
+	}
+	for _, want := range []string{"1 Tools", "Claude Code", "TOOL"} {
+		if !strings.Contains(lines[6], want) {
+			t.Errorf("first content row missing %q: %q", want, lines[6])
+		}
+	}
+}

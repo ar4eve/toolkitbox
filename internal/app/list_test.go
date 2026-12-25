@@ -97,10 +97,10 @@ func TestVisibleItemsAndScroll(t *testing.T) {
 	m.width = 80 // narrow chrome: header + nav + filter + rule + title
 
 	// height 20: chrome(5) + status/footer(2) -> 13 panel rows, minus
-	// title + table header -> 11 visible rows.
+	// top gap + title + gap + table header -> 9 visible rows.
 	m.height = 20
-	if got := m.visibleItems(); got != 11 {
-		t.Errorf("height budget mismatch: want 11, got %d", got)
+	if got := m.visibleItems(); got != 9 {
+		t.Errorf("height budget mismatch: want 9, got %d", got)
 	}
 
 	// height 10: 3 panel rows -> 1 visible after title + table header.

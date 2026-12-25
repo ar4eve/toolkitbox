@@ -610,10 +610,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if msg.Button == tea.MouseLeft {
-			// Sidebar nav: left 22 cols switch sections.
+			// Sidebar nav: left 22 cols switch sections. Panel rows start
+			// with a blank breathing row, then the title, then another gap.
 			if m.sidebarMode() && msg.X < 22 {
-				if row := msg.Y - m.chromeHeight(); row >= 1 && row <= 6 {
-					m.navigate(Tab(row - 1))
+				if row := msg.Y - m.chromeHeight(); row >= 3 && row <= 8 {
+					m.navigate(Tab(row - 3))
 					return m, nil
 				}
 				return m, nil
@@ -644,12 +645,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// Absolute Y → row index: top chrome (header+nav+filter
 			// +rule) plus the section title line = chromeHeight().
 			// The table header consumes one more row.
-			clickOffset := 1
-			if m.sidebarMode() {
-				// Sidebar panel has section title + table header below chrome.
-				clickOffset = 2
-			}
-			clickRow := msg.Y - m.chromeHeight() - clickOffset
+			// panel starts at chromeHeight: breathing row, title, gap,
+			// table header, then the first data row.
+			clickRow := msg.Y - m.chromeHeight() - 4
 			visible := m.visibleItems()
 			if clickRow >= 0 && clickRow < visible {
 				m.setSelection(m.scroll[m.activeTab] + clickRow)
