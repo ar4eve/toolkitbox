@@ -2,13 +2,14 @@
 │                                                                             │
 │  Canonical sync (global) · preview · all servers                            │
 │                                                                             │
+│  • antigravity: 2 servers                                                   │
 │  • codex: 2 servers                                                         │
 │  • gemini: 2 servers                                                        │
+│  • hermes: 2 servers                                                        │
 │  • opencode: 2 servers                                                      │
-│  • qwen: 2 servers                                                          │
-│  • zed: 2 servers                                                           │
+│  … +2 more tools                                                            │
 │                                                                             │
-│  10 servers would change                                                    │
+│  14 servers would change                                                    │
 │                                                                             │
 │  Changes (compact)                                                          │
 │  opencode  +fs  +gh                                                         │
@@ -16,6 +17,8 @@
 │  codex  +fs  +gh                                                            │
 │  qwen  +fs  +gh                                                             │
 │  zed  +fs  +gh                                                              │
+│  antigravity  +fs  +gh                                                      │
+│  hermes  +fs  +gh                                                           │
 │                                                                             │
 │  ctrl+s apply · d full diff · esc cancel · one undoable backup-backed step  │
 │                                                                             │

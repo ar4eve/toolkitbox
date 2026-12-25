@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 )
@@ -20,6 +22,63 @@ type MarketplaceItem struct {
 	Repo        string `json:"repo"`
 	Source      string `json:"source"`
 	Installs    int    `json:"installs"`
+	AuditStatus string `json:"auditStatus,omitempty"`
+	Curated     bool   `json:"curated,omitempty"`
+}
+
+// UnmarshalJSON accepts both the legacy flat fields and v1 nested audit
+// shapes so search results surface security status when provided.
+func (it *MarketplaceItem) UnmarshalJSON(raw []byte) error {
+	type alias MarketplaceItem
+	var aux struct {
+		alias
+		Audit      json.RawMessage `json:"audit"`
+		AuditState string          `json:"audit_state"`
+		IsCurated  bool            `json:"isCurated"`
+	}
+	if err := json.Unmarshal(raw, &aux); err != nil {
+		return err
+	}
+	*it = MarketplaceItem(aux.alias)
+	if it.AuditStatus == "" {
+		if aux.AuditState != "" {
+			it.AuditStatus = aux.AuditState
+		} else if len(aux.Audit) > 0 {
+			var obj struct {
+				Status  string `json:"status"`
+				Verdict string `json:"verdict"`
+				Passed  *bool  `json:"passed"`
+			}
+			if json.Unmarshal(aux.Audit, &obj) == nil {
+				switch {
+				case obj.Status != "":
+					it.AuditStatus = obj.Status
+				case obj.Verdict != "":
+					it.AuditStatus = obj.Verdict
+				case obj.Passed != nil && *obj.Passed:
+					it.AuditStatus = "pass"
+				case obj.Passed != nil:
+					it.AuditStatus = "flagged"
+				}
+			} else {
+				var s string
+				if json.Unmarshal(aux.Audit, &s) == nil {
+					it.AuditStatus = s
+				}
+			}
+		}
+	}
+	if aux.IsCurated {
+		it.Curated = true
+	}
+	return nil
+}
+
+// SkillAudit is the security-audit payload exposed by skills.sh v1.
+type SkillAudit struct {
+	Status   string   `json:"status"`
+	Summary  string   `json:"summary"`
+	Findings []string `json:"findings,omitempty"`
 }
 
 // SearchMarketplace queries skills.sh (fallback to empty on network error).
@@ -33,13 +92,76 @@ func SearchMarketplace(query string, limit int) ([]MarketplaceItem, error) {
 	if query == "" {
 		query = "popular"
 	}
-	u := fmt.Sprintf("https://skills.sh/api/search?q=%s&limit=%d", url.QueryEscape(query), limit)
-	return fetchMarketplace(u)
+	// Official v1 API requires a Vercel OIDC token; when absent or rejected,
+	// fall back to the public legacy endpoint so browsing still works.
+	v1 := fmt.Sprintf("https://skills.sh/api/v1/skills/search?q=%s&limit=%d", url.QueryEscape(query), limit)
+	if token := skillsAPIToken(); token != "" {
+		if items, err := fetchMarketplaceWithToken(v1, token); err == nil {
+			return items, nil
+		}
+	}
+	legacy := fmt.Sprintf("https://skills.sh/api/search?q=%s&limit=%d", url.QueryEscape(query), limit)
+	return fetchMarketplace(legacy)
+}
+
+func skillsAPIToken() string {
+	for _, k := range []string{"SKILLS_SH_TOKEN", "VERCEL_OIDC_TOKEN"} {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// FetchSkillAudit queries the skills.sh audit endpoint when a token is
+// available. Errors are non-fatal for callers.
+func FetchSkillAudit(source, skill string) (SkillAudit, error) {
+	token := skillsAPIToken()
+	if token == "" {
+		return SkillAudit{}, fmt.Errorf("skills.sh audit requires SKILLS_SH_TOKEN or VERCEL_OIDC_TOKEN")
+	}
+	src := strings.Split(source, "/")
+	for i := range src {
+		src[i] = url.PathEscape(src[i])
+	}
+	u := fmt.Sprintf("https://skills.sh/api/v1/skills/audit/%s/%s", strings.Join(src, "/"), url.PathEscape(skill))
+	req, err := http.NewRequest("GET", u, nil)
+	if err != nil {
+		return SkillAudit{}, err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("User-Agent", "toolkitbox/marketplace")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return SkillAudit{}, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != 200 {
+		return SkillAudit{}, fmt.Errorf("skills.sh audit %d", resp.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 65536))
+	if err != nil {
+		return SkillAudit{}, err
+	}
+	var out SkillAudit
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return SkillAudit{}, err
+	}
+	return out, nil
 }
 
 // fetchMarketplace GETs a fully-built search URL and decodes the result,
 // accepting several envelope shapes plus a bare array. Split out for tests.
 func fetchMarketplace(u string) ([]MarketplaceItem, error) {
+	return fetchMarketplaceWithToken(u, "")
+}
+
+func fetchMarketplaceWithToken(u, token string) ([]MarketplaceItem, error) {
 	req, err := http.NewRequest("GET", u, nil)
 	if err != nil {
 		return nil, err
@@ -63,6 +185,21 @@ func fetchMarketplace(u string) ([]MarketplaceItem, error) {
 }
 
 func decodeMarketplaceBody(raw []byte) ([]MarketplaceItem, error) {
+	// v1 envelopes sometimes wrap the list under data.skills / data.results.
+	var nested struct {
+		Data struct {
+			Items   []MarketplaceItem `json:"items"`
+			Skills  []MarketplaceItem `json:"skills"`
+			Results []MarketplaceItem `json:"results"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &nested); err == nil {
+		for _, list := range [][]MarketplaceItem{nested.Data.Items, nested.Data.Skills, nested.Data.Results} {
+			if len(list) > 0 {
+				return normalizeMarketplaceItems(list), nil
+			}
+		}
+	}
 	var env struct {
 		Items   []MarketplaceItem `json:"items"`
 		Skills  []MarketplaceItem `json:"skills"`

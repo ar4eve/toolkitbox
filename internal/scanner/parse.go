@@ -10,7 +10,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var mcpRootKeys = []string{"mcpServers", "mcp_servers", "mcp", "extensions", "context_servers", "servers"}
+var mcpRootKeys = []string{"mcpServers", "mcp_servers", "mcp", "extensions", "context_servers", "servers", "amp.mcpServers"}
 
 func findRootKey(data map[string]any) string {
 	for _, key := range mcpRootKeys {

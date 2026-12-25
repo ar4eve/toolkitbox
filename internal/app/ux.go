@@ -147,12 +147,20 @@ func (m Model) syncView() string {
 			}
 			sort.Strings(keys)
 			rows := make([]string, 0, len(keys)+2)
+			extra := 0
 			for _, k := range keys {
 				n := m.syncRes[k]
 				if n == 0 {
 					continue
 				}
+				if len(rows) >= 5 {
+					extra++
+					continue
+				}
 				rows = append(rows, fmt.Sprintf("• %s: %d server%s", k, n, plural(n)))
+			}
+			if extra > 0 {
+				rows = append(rows, fmt.Sprintf("… +%d more tools", extra))
 			}
 			rows = append(rows, "", fmt.Sprintf("%d server%s would change", total, plural(total)))
 			body = styles.DialogContent.Render(strings.Join(rows, "\n"))
@@ -163,6 +171,16 @@ func (m Model) syncView() string {
 				mode = "full"
 			}
 			if len(lines) > 0 {
+				// Bound the preview to the terminal height; details stay
+				// available via the full diff toggle and audit.
+				maxLines := m.height - 19
+				if maxLines < 4 {
+					maxLines = 4
+				}
+				if len(lines) > maxLines {
+					more := len(lines) - maxLines
+					lines = append(append([]string(nil), lines[:maxLines]...), fmt.Sprintf("… %d more change lines · d toggles full diff", more))
+				}
 				body += "\n\n" + styles.SectionHead.Render("Changes ("+mode+")") + "\n" + styles.PanelMeta.Render(strings.Join(lines, "\n"))
 			}
 		}

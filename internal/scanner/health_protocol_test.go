@@ -37,18 +37,25 @@ printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"a"},{"name":"
 	if err != nil {
 		t.Fatal(err)
 	}
-	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	if len(lines) != 3 {
-		t.Fatalf("expected 3 client messages, got %d:\n%s", len(lines), raw)
+	var msgs []string
+	for _, ln := range strings.Split(string(raw), "\n") {
+		if strings.TrimSpace(ln) != "" {
+			msgs = append(msgs, ln)
+		}
 	}
-	if !strings.Contains(lines[0], `"method":"initialize"`) || !strings.Contains(lines[0], `"protocolVersion":"2026-07-28"`) {
-		t.Errorf("line 1 should be initialize with current protocol: %s", lines[0])
+	// Modern-first probe tries server/discover; a legacy-shaped reply falls
+	// back to the legacy initialize / initialized / tools/list handshake.
+	if len(msgs) < 4 || !strings.Contains(msgs[0], `"method":"server/discover"`) {
+		t.Fatalf("expected modern discover then legacy fallback, got %d messages:\n%s", len(msgs), raw)
 	}
-	if !strings.Contains(lines[1], `"method":"notifications/initialized"`) || strings.Contains(lines[1], `"id"`) {
-		t.Errorf("line 2 should be notifications/initialized without id: %s", lines[1])
+	if !strings.Contains(msgs[1], `"method":"initialize"`) || !strings.Contains(msgs[1], `"protocolVersion":"2026-07-28"`) {
+		t.Errorf("fallback line should be initialize with current protocol: %s", msgs[1])
 	}
-	if !strings.Contains(lines[2], `"method":"tools/list"`) || !strings.Contains(lines[2], `"id":2`) {
-		t.Errorf("line 3 should be tools/list id 2: %s", lines[2])
+	if !strings.Contains(msgs[2], `"method":"notifications/initialized"`) || strings.Contains(msgs[2], `"id"`) {
+		t.Errorf("notification should not carry id: %s", msgs[2])
+	}
+	if !strings.Contains(msgs[3], `"method":"tools/list"`) {
+		t.Errorf("legacy tools/list missing: %s", msgs[3])
 	}
 }
 
