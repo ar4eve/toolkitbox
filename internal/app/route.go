@@ -12,6 +12,10 @@ package app
 // (plugin panels, missing-route errors) slot in without touching
 // dispatch or rendering call sites.
 
+import (
+	"fmt"
+)
+
 // routeKind discriminates where the UI is. routeTab covers the five
 // tabs; routeMissing is the typed "nowhere" (OpenCode's
 // PluginRouteMissing): rendered, never blank.
@@ -49,4 +53,54 @@ func (m *Model) navigate(tab Tab) {
 // currentRoute reports where the UI is (tests, future route views).
 func (m Model) currentRoute() Route {
 	return TabRoute(m.activeTab)
+}
+
+// openSelected is the k9s-style drill-down on Enter: Tools → that tool's
+// MCPs (filtered), Audit finding → the tab that owns the problem. Returns
+// false when Enter should fall back to toggling (MCPs/Skills/Agents).
+func (m *Model) openSelected() bool {
+	switch m.activeTab {
+	case TabTools:
+		refs := m.filteredToolRefs()
+		if len(refs) == 0 || m.sel[TabTools] >= len(refs) {
+			return false
+		}
+		tool := m.sc.Tools()[refs[m.sel[TabTools]].idx]
+		m.navigate(TabMCPs)
+		m.searchQuery = "tool:" + tool.Name
+		m.clampSelections()
+		m.statusMsg = fmt.Sprintf("Showing MCPs for %s · esc clears filter", tool.DisplayName)
+		return true
+	case TabAudit:
+		refs := m.filteredAuditRefs()
+		if len(refs) == 0 || m.sel[TabAudit] >= len(refs) {
+			return false
+		}
+		findings := m.auditFindings()
+		if refs[m.sel[TabAudit]].idx >= len(findings) {
+			return false
+		}
+		f := findings[refs[m.sel[TabAudit]].idx]
+		if f.Kind == "scan_error" {
+			m.navigate(TabErrors)
+			if f.Tool != "" {
+				m.searchQuery = f.Tool
+			}
+			m.clampSelections()
+			m.statusMsg = "Opened error for " + auditTarget(f) + " · esc clears filter"
+			return true
+		}
+		m.navigate(TabMCPs)
+		q := f.Name
+		if q == "" {
+			q = f.Tool
+		}
+		if q != "" {
+			m.searchQuery = q
+		}
+		m.clampSelections()
+		m.statusMsg = "Showing MCP " + auditTarget(f) + " · esc clears filter"
+		return true
+	}
+	return false
 }

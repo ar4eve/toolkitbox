@@ -135,6 +135,7 @@ to include raw values; only do this when you control where the output goes.
 | `/` | Filter (always-visible bar) |
 | `x` / `X` | Mark row / clear marks (MCP bulk) |
 | `Space` | Toggle (requires Y confirmation) |
+| `Enter` | Open tool's MCPs / jump to audit finding (Tools, Audit); otherwise toggle |
 | `i` | Inspect selected row (full details; live pane at ≥100×24) |
 | `a` | Toggle marked MCPs, else all listed |
 | `H` | Health check selected server (MCPs tab, Y confirms) |
