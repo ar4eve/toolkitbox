@@ -123,6 +123,44 @@ curated findings report instead. In the full snapshot, detected plaintext
 credentials in `env` and `headers` are masked by default. Pass `--show-secrets`
 to include raw values; only do this when you control where the output goes.
 
+### Budget, trust, diagnosis, history, stacks, and registry
+
+- **Context budget**: health probes store serialized tool-definition bytes, estimated
+  upfront tokens (~4 bytes/token), and latency. `audit --health` adds
+  `context_budget` findings when an agent is estimated over ~40k tokens
+  (`DefaultTokenBudget`) and includes `~Nk upfront tokens` in `tool_budget`.
+  TUI inspect shows `N definitions · ~tokens · ms`. Trim with the existing `f`
+  per-server filter picker.
+- **Tool trust**: the baseline stores per-tool definition fingerprints and an
+  approved set. `audit --health` reports `tool_changed` when tools are added,
+  removed, or changed since approval; `toolkitbox trust approve <server>`
+  accepts the current set, `trust status` shows pending changes.
+- **Local risks and collisions**: audit reports unpinned npx packages, `@latest`,
+  `curl | sh` patterns, plain HTTP remotes, and duplicate tool names across
+  probed servers for the same client.
+- **Doctor**: `toolkitbox doctor --tool <name>` checks config resolution and parse
+  errors, disabled servers, unset `${VAR}` references, missing commands, HTTP
+  remotes, and cached health, with concrete fixes (`--json` supported).
+- **Persistent history**: every scanner mutation is appended to
+  `~/.toolkitbox/history.jsonl`. `toolkitbox history [--json]`,
+  `toolkitbox history show <id>`, and `toolkitbox restore <id>` roll back MCP
+  sync batches, canonical edits, profile changes, skill links/snapshots, and
+  agent toggles. Restore refuses files changed since the action unless `--force`.
+- **Stacks**: profiles can also carry `skills` and `agents`
+  (`--profile-set work --servers ... --profile-skills alpha --profile-agents reviewer`).
+  `toolkitbox --stack-apply work --dry-run` previews MCP canonical sync + skill
+  links + enabling listed agents as one command, then apply without `--dry-run`.
+- **Registry presets**: `toolkitbox --registry-search query [--json]` searches the
+  official MCP Registry (`registry.modelcontextprotocol.io`). `--registry-install name`
+  converts a pinned npm/PyPI package or remote URL into canonical.json only,
+  with required env vars as `${VAR}`; no client config is written until the
+  normal sync preview/apply.
+- **Skill provenance**: successful `--sync-skills` writes
+  `~/.toolkitbox/skills-lock.json` with content hashes; `toolkitbox skills outdated`
+  or `--skills-outdated` reports changed/new/missing canonical skills.
+- **Agent contract**: `skills/toolkitbox/SKILL.md` documents read-only JSON
+  commands, exit codes, preview-first mutations, and rules for coding agents.
+
 ### Shared canonical skills
 
 Keep one writable copy of each skill in `~/.toolkitbox/skills/<name>/SKILL.md`

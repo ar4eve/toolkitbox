@@ -24,10 +24,11 @@ type SkillLinkChange struct {
 
 // SyncSkillsOptions controls canonical skills linking.
 type SyncSkillsOptions struct {
-	DryRun  bool
-	Project bool
-	Tools   []string // explicit client names; empty = installed clients
-	Force   bool     // allow replacing symlinks and backing up real directories
+	DryRun     bool
+	Project    bool
+	Tools      []string // explicit client names; empty = installed clients
+	Force      bool     // allow replacing symlinks and backing up real directories
+	OnlySkills []string // optional stack selection; empty = all canonical skills
 }
 
 // CanonicalSkillsDir returns the canonical skills source root for global or
@@ -204,7 +205,32 @@ func (s *Scanner) SyncCanonicalSkills(opts SyncSkillsOptions) ([]SkillLinkChange
 		return nil, fmt.Errorf("no project root detected (run inside a git repository)")
 	}
 	root := filepath.Clean(s.CanonicalSkillsDir(opts.Project))
+	fullSync := len(opts.OnlySkills) == 0
 	valid, invalid := canonicalSkillEntries(root)
+	if len(opts.OnlySkills) > 0 {
+		want := map[string]bool{}
+		for _, n := range opts.OnlySkills {
+			want[n] = true
+		}
+		kept := map[string]string{}
+		var missing []string
+		for n, src := range valid {
+			if want[n] {
+				kept[n] = src
+			}
+		}
+		for n := range want {
+			if _, ok := valid[n]; !ok {
+				missing = append(missing, n)
+			}
+		}
+		if len(missing) > 0 {
+			sort.Strings(missing)
+			return nil, fmt.Errorf("profile references unknown canonical skill(s): %s", strings.Join(missing, ", "))
+		}
+		valid = kept
+		invalid = nil
+	}
 	if len(valid) == 0 && len(invalid) == 0 {
 		return nil, fmt.Errorf("no canonical skills found in %s (create <name>/SKILL.md there first)", root)
 	}
@@ -299,6 +325,7 @@ func (s *Scanner) SyncCanonicalSkills(opts SyncSkillsOptions) ([]SkillLinkChange
 		}
 	}
 	if mutations == 0 {
+		_ = s.updateSkillLock(opts.Project, valid, fullSync)
 		s.bumpRev()
 		return changes, nil
 	}
@@ -353,5 +380,6 @@ func (s *Scanner) SyncCanonicalSkills(opts SyncSkillsOptions) ([]SkillLinkChange
 		desc = fmt.Sprintf("Sync 1 canonical skill link (%s)", scope)
 	}
 	s.CommitSkillSnapshot(snap, desc)
+	_ = s.updateSkillLock(opts.Project, valid, fullSync)
 	return changes, nil
 }

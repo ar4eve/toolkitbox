@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -106,27 +108,37 @@ func serverLabel(result map[string]any) string {
 	return name
 }
 
-// toolNames extracts the sorted tool names exposed via tools/list.
-func toolNames(result map[string]any) []string {
+// toolSchemaStats returns sorted tool names, total serialized bytes of tool
+// definitions, and per-tool fingerprints (sha256 of name/description/schema)
+// used to detect rug-pull changes between health checks.
+func toolSchemaStats(result map[string]any) ([]string, int, map[string]string) {
 	if result == nil {
-		return nil
+		return nil, 0, nil
 	}
 	tools, ok := result["tools"].([]any)
 	if !ok {
-		return nil
+		return nil, 0, nil
 	}
 	names := make([]string, 0, len(tools))
+	fps := make(map[string]string, len(tools))
+	total := 0
 	for _, t := range tools {
 		m, ok := t.(map[string]any)
 		if !ok {
 			continue
 		}
-		if n, _ := m["name"].(string); n != "" {
-			names = append(names, n)
+		raw, _ := json.Marshal(m)
+		total += len(raw)
+		name, _ := m["name"].(string)
+		if name == "" {
+			continue
 		}
+		sum := sha256.Sum256(raw)
+		fps[name] = hex.EncodeToString(sum[:])
+		names = append(names, name)
 	}
 	sort.Strings(names)
-	return names
+	return names, total, fps
 }
 
 func toolCount(result map[string]any) int {
@@ -183,7 +195,7 @@ func isAuthChallenge(resp *http.Response) bool {
 	return strings.Contains(challenge, "bearer")
 }
 
-func healthCheckRemote(url string, headers map[string]string, namesOut *[]string) (string, string, int) {
+func healthCheckRemote(url string, headers map[string]string, namesOut *[]string, schemaOut *int, fpsOut *map[string]string) (string, string, int) {
 	// Streamable-HTTP style: initialize, wait for its response, send
 	// notifications/initialized, then tools/list. Stored headers (the
 	// server's own auth from the user's config) are sent on every request
@@ -195,7 +207,8 @@ func healthCheckRemote(url string, headers map[string]string, namesOut *[]string
 	switch {
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed:
 		// Not a POST endpoint: fall back to the legacy GET liveness.
-		return healthCheckRemoteGet(url, headers)
+		s, m, t := healthCheckRemoteGet(url, headers)
+		return s, m, t
 	case isAuthChallenge(resp):
 		return "auth", "OAuth authorization required - toolkitbox cannot complete browser sign-in", 0
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
@@ -246,8 +259,15 @@ func healthCheckRemote(url string, headers map[string]string, namesOut *[]string
 		return "fail", "tools/list: missing result", 0
 	}
 	tools := toolCount(listEnv.Result)
+	names, schemaBytes, fps := toolSchemaStats(listEnv.Result)
 	if namesOut != nil {
-		*namesOut = toolNames(listEnv.Result)
+		*namesOut = names
+	}
+	if schemaOut != nil {
+		*schemaOut = schemaBytes
+	}
+	if fpsOut != nil {
+		*fpsOut = fps
 	}
 	msg := fmt.Sprintf("%d tools", tools)
 	if label != "" {
@@ -337,7 +357,7 @@ func readRPCResponse(lr *stdioLineReader, wantID string, timeout time.Duration) 
 	}
 }
 
-func healthCheckStdio(cmd string, args []string, env map[string]string, namesOut *[]string) (string, string, int) {
+func healthCheckStdio(cmd string, args []string, env map[string]string, namesOut *[]string, schemaOut *int, fpsOut *map[string]string) (string, string, int) {
 	if cmd == "" {
 		return "", "no command", 0
 	}
@@ -434,8 +454,15 @@ func healthCheckStdio(cmd string, args []string, env map[string]string, namesOut
 		return "fail", "tools/list: missing result", 0
 	}
 	tools := toolCount(listEnv.Result)
+	names, schemaBytes, fps := toolSchemaStats(listEnv.Result)
 	if namesOut != nil {
-		*namesOut = toolNames(listEnv.Result)
+		*namesOut = names
+	}
+	if schemaOut != nil {
+		*schemaOut = schemaBytes
+	}
+	if fpsOut != nil {
+		*fpsOut = fps
 	}
 	stop()
 
@@ -456,23 +483,43 @@ func firstLine(s string) string {
 // ProbeResult is the structured outcome of a health probe. Tools is the
 // number of tool definitions the server exposed via tools/list.
 type ProbeResult struct {
-	Status    string // "ok", "fail", "auth", or "" when there is nothing to probe
-	Message   string
-	Tools     int
-	ToolNames []string // names from tools/list on a successful probe
+	Status           string // "ok", "fail", "auth", or "" when there is nothing to probe
+	Message          string
+	Tools            int
+	ToolNames        []string          // names from tools/list on a successful probe
+	ToolSchemaBytes  int               // serialized bytes of tools/list definitions
+	ToolFingerprints map[string]string // tool name -> sha256 of its definition
+	LatencyMS        int64             // end-to-end probe latency
+}
+
+// EstimatedTokens is a conservative ~4 bytes/token estimate for the tool
+// definitions a client would load upfront from this probe.
+func (r ProbeResult) EstimatedTokens() int {
+	if r.ToolSchemaBytes <= 0 {
+		return 0
+	}
+	return (r.ToolSchemaBytes + 3) / 4
 }
 
 // ProbeServerDetailed runs the health probe for a server copy WITHOUT
 // mutating the snapshot, so it is safe from a background tea.Cmd goroutine.
 func ProbeServerDetailed(m config.MCPServer) ProbeResult {
-	if m.URL != "" {
-		var names []string
-		status, msg, tools := healthCheckRemote(m.URL, m.Headers, &names)
-		return ProbeResult{Status: status, Message: msg, Tools: tools, ToolNames: names}
-	}
+	start := time.Now()
 	var names []string
-	status, msg, tools := healthCheckStdio(m.Command, m.Args, m.Env, &names)
-	return ProbeResult{Status: status, Message: msg, Tools: tools, ToolNames: names}
+	var schemaBytes int
+	var fps map[string]string
+	var status, msg string
+	var tools int
+	if m.URL != "" {
+		status, msg, tools = healthCheckRemote(m.URL, m.Headers, &names, &schemaBytes, &fps)
+	} else {
+		status, msg, tools = healthCheckStdio(m.Command, m.Args, m.Env, &names, &schemaBytes, &fps)
+	}
+	return ProbeResult{
+		Status: status, Message: msg, Tools: tools, ToolNames: names,
+		ToolSchemaBytes: schemaBytes, ToolFingerprints: fps,
+		LatencyMS: time.Since(start).Milliseconds(),
+	}
 }
 
 // ProbeServer keeps the original two-value API for the TUI and older callers.
@@ -490,6 +537,12 @@ func (s *Scanner) SetHealthResult(server config.MCPServer, h, msg string, tools 
 // SetHealthResultNames records a probe result including the discovered
 // tools/list names for one exact server identity.
 func (s *Scanner) SetHealthResultNames(server config.MCPServer, h, msg string, tools int, names []string) {
+	s.SetHealthResultDetailed(server, h, msg, tools, names, 0, nil, 0)
+}
+
+// SetHealthResultDetailed records a probe result including tool names,
+// definition bytes, fingerprints, and latency for one exact server identity.
+func (s *Scanner) SetHealthResultDetailed(server config.MCPServer, h, msg string, tools int, names []string, schemaBytes int, fingerprints map[string]string, latencyMS int64) {
 	if s.health == nil {
 		s.health = map[string]healthState{}
 	}
@@ -498,7 +551,14 @@ func (s *Scanner) SetHealthResultNames(server config.MCPServer, h, msg string, t
 		names = append([]string(nil), names...)
 		sort.Strings(names)
 	}
-	s.health[key] = healthState{status: h, msg: msg, tools: tools, toolNames: names, checked: time.Now()}
+	var fpsCopy map[string]string
+	if fingerprints != nil {
+		fpsCopy = make(map[string]string, len(fingerprints))
+		for k, v := range fingerprints {
+			fpsCopy[k] = v
+		}
+	}
+	s.health[key] = healthState{status: h, msg: msg, tools: tools, toolNames: names, schemaBytes: schemaBytes, fingerprints: fpsCopy, latencyMS: latencyMS, checked: time.Now()}
 	s.bumpRev()
 	for i := range s.snap.MCPServers {
 		m := &s.snap.MCPServers[i]
@@ -525,7 +585,15 @@ func (s *Scanner) CachedProbe(m config.MCPServer) ProbeResult {
 	if !ok || h.status == "" {
 		return ProbeResult{}
 	}
-	return ProbeResult{Status: h.status, Message: h.msg, Tools: h.tools, ToolNames: append([]string(nil), h.toolNames...)}
+	var fps map[string]string
+	if h.fingerprints != nil {
+		fps = make(map[string]string, len(h.fingerprints))
+		for k, v := range h.fingerprints {
+			fps[k] = v
+		}
+	}
+	return ProbeResult{Status: h.status, Message: h.msg, Tools: h.tools, ToolNames: append([]string(nil), h.toolNames...),
+		ToolSchemaBytes: h.schemaBytes, ToolFingerprints: fps, LatencyMS: h.latencyMS}
 }
 
 // CachedToolNames returns the tools/list names discovered for this exact

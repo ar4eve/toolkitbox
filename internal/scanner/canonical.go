@@ -20,7 +20,9 @@ import (
 type CanonicalProfile struct {
 	Description string   `json:"description,omitempty"`
 	Servers     []string `json:"servers"`
-	Tools       []string `json:"tools,omitempty"` // optional target tool subset
+	Tools       []string `json:"tools,omitempty"`  // optional target tool subset
+	Skills      []string `json:"skills,omitempty"` // canonical skill names linked by stack apply
+	Agents      []string `json:"agents,omitempty"` // custom agent names enabled by stack apply
 }
 
 // ProfileInfo is the TUI/CLI view of one profile.
@@ -29,6 +31,8 @@ type ProfileInfo struct {
 	Description string
 	Servers     []string
 	Tools       []string
+	Skills      []string
+	Agents      []string
 	Active      bool
 }
 
@@ -146,6 +150,8 @@ func (s *Scanner) CanonicalProfiles() ([]ProfileInfo, string, error) {
 			Description: p.Description,
 			Servers:     servers,
 			Tools:       append([]string(nil), p.Tools...),
+			Skills:      append([]string(nil), p.Skills...),
+			Agents:      append([]string(nil), p.Agents...),
 			Active:      cf.ActiveProfile == n,
 		})
 	}
@@ -217,8 +223,10 @@ func (s *Scanner) SetProfile(name, desc string, servers []string) error {
 		Description: strings.TrimSpace(desc),
 		Servers:     cleaned,
 		Tools:       existing.Tools,
+		Skills:      existing.Skills,
+		Agents:      existing.Agents,
 	}
-	if err := s.saveCanonical(cf); err != nil {
+	if err := s.saveCanonicalUndo(cf, "Set profile "+name); err != nil {
 		return err
 	}
 	s.bumpRev()
@@ -248,7 +256,28 @@ func (s *Scanner) SetProfileTools(name string, tools []string) error {
 	}
 	p.Tools = cleaned
 	cf.Profiles[name] = p
-	if err := s.saveCanonical(cf); err != nil {
+	if err := s.saveCanonicalUndo(cf, "Set profile targets "+name); err != nil {
+		return err
+	}
+	s.bumpRev()
+	return nil
+}
+
+// SetProfileExtras sets the stack skill and agent selections for a profile.
+func (s *Scanner) SetProfileExtras(name string, skills, agents []string) error {
+	name = strings.TrimSpace(name)
+	cf, err := s.loadCanonical()
+	if err != nil {
+		return err
+	}
+	p, ok := cf.Profiles[name]
+	if !ok {
+		return fmt.Errorf("profile %q not found", name)
+	}
+	p.Skills = normalizeToolList(skills)
+	p.Agents = normalizeToolList(agents)
+	cf.Profiles[name] = p
+	if err := s.saveCanonicalUndo(cf, "Set stack extras "+name); err != nil {
 		return err
 	}
 	s.bumpRev()
@@ -272,7 +301,7 @@ func (s *Scanner) DeleteProfile(name string) error {
 	if cf.ActiveProfile == name {
 		cf.ActiveProfile = ""
 	}
-	if err := s.saveCanonical(cf); err != nil {
+	if err := s.saveCanonicalUndo(cf, "Delete profile "+name); err != nil {
 		return err
 	}
 	s.bumpRev()
@@ -295,7 +324,11 @@ func (s *Scanner) UseProfile(name string) error {
 		}
 	}
 	cf.ActiveProfile = name
-	if err := s.saveCanonical(cf); err != nil {
+	desc := "Activate profile " + name
+	if name == "" {
+		desc = "Activate all canonical servers"
+	}
+	if err := s.saveCanonicalUndo(cf, desc); err != nil {
 		return err
 	}
 	s.bumpRev()

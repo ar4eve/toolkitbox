@@ -419,7 +419,14 @@ func detailMCP(m Model, idx, w int) []string {
 		lines = append(lines, kv("Secret", "plaintext credential detected — use ${VAR} and rotate; see Audit tab", w)...)
 	}
 	if res := m.sc.CachedProbe(s); res.Tools > 0 && res.Status == "ok" {
-		lines = append(lines, kv("Tools", fmt.Sprintf("%d definitions", res.Tools), w)...)
+		line := fmt.Sprintf("%d definitions", res.Tools)
+		if est := res.EstimatedTokens(); est > 0 {
+			line += fmt.Sprintf(" · ~%d est. tokens (%d schema bytes)", est, res.ToolSchemaBytes)
+		}
+		if res.LatencyMS > 0 {
+			line += fmt.Sprintf(" · %d ms", res.LatencyMS)
+		}
+		lines = append(lines, kv("Tools", line, w)...)
 	}
 	if names := m.sc.CachedToolNames(s); len(names) > 0 {
 		lines = append(lines, kv("Tool list", strings.Join(names, ", "), w)...)

@@ -66,11 +66,14 @@ type undoOp struct {
 }
 
 type healthState struct {
-	status    string
-	msg       string
-	tools     int
-	toolNames []string
-	checked   time.Time
+	status       string
+	msg          string
+	tools        int
+	toolNames    []string
+	schemaBytes  int
+	fingerprints map[string]string
+	latencyMS    int64
+	checked      time.Time
 }
 
 // HistoryEntry is one row of the action log (apply, undo, redo).
@@ -229,6 +232,7 @@ func (s *Scanner) recordOp(op undoOp) {
 	s.history = append(s.history, op)
 	s.redo = nil
 	s.actionLog = append(s.actionLog, HistoryEntry{Action: "apply", Desc: op.desc, Time: time.Now()})
+	s.appendPersistentHistory(op)
 }
 
 func (s *Scanner) appendLog(action, desc string) {

@@ -237,14 +237,17 @@ type Model struct {
 type scanDoneMsg struct{ sc *scanner.Scanner }
 type scanErrMsg struct{ err error }
 type healthDoneMsg struct {
-	tool       string
-	name       string
-	scope      string
-	sourcePath string
-	health     string
-	msg        string
-	tools      int
-	names      []string
+	tool         string
+	name         string
+	scope        string
+	sourcePath   string
+	health       string
+	msg          string
+	tools        int
+	names        []string
+	schemaBytes  int
+	fingerprints map[string]string
+	latencyMS    int64
 }
 type healthAllDoneMsg struct {
 	servers []config.MCPServer
@@ -453,10 +456,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			Scope:      msg.scope,
 			SourcePath: msg.sourcePath,
 		}
-		m.sc.SetHealthResultNames(srv, msg.health, msg.msg, msg.tools, msg.names)
-		m.recordHealthBaseline([]config.MCPServer{srv}, []scanner.ProbeResult{{
-			Status: msg.health, Message: msg.msg, Tools: msg.tools, ToolNames: msg.names,
-		}})
+		res := scanner.ProbeResult{Status: msg.health, Message: msg.msg, Tools: msg.tools, ToolNames: msg.names,
+			ToolSchemaBytes: msg.schemaBytes, ToolFingerprints: msg.fingerprints, LatencyMS: msg.latencyMS}
+		m.sc.SetHealthResultDetailed(srv, res.Status, res.Message, res.Tools, res.ToolNames, res.ToolSchemaBytes, res.ToolFingerprints, res.LatencyMS)
+		m.recordHealthBaseline([]config.MCPServer{srv}, []scanner.ProbeResult{res})
 		m.healthPending = false
 		m.healthTarget = ""
 		switch msg.health {
@@ -480,7 +483,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				break
 			}
 			res := msg.results[i]
-			m.sc.SetHealthResultNames(srv, res.Status, res.Message, res.Tools, res.ToolNames)
+			m.sc.SetHealthResultDetailed(srv, res.Status, res.Message, res.Tools, res.ToolNames, res.ToolSchemaBytes, res.ToolFingerprints, res.LatencyMS)
 			switch res.Status {
 			case "ok":
 				okN++
@@ -711,14 +714,17 @@ func healthCheckCmd(srv config.MCPServer) tea.Cmd {
 	return func() tea.Msg {
 		r := scanner.ProbeServerDetailed(srv)
 		return healthDoneMsg{
-			tool:       srv.Tool,
-			name:       srv.Name,
-			scope:      srv.Scope,
-			sourcePath: srv.SourcePath,
-			health:     r.Status,
-			msg:        r.Message,
-			tools:      r.Tools,
-			names:      r.ToolNames,
+			tool:         srv.Tool,
+			name:         srv.Name,
+			scope:        srv.Scope,
+			sourcePath:   srv.SourcePath,
+			health:       r.Status,
+			msg:          r.Message,
+			tools:        r.Tools,
+			names:        r.ToolNames,
+			schemaBytes:  r.ToolSchemaBytes,
+			fingerprints: r.ToolFingerprints,
+			latencyMS:    r.LatencyMS,
 		}
 	}
 }

@@ -39,6 +39,12 @@ Usage:
   toolkitbox --tool-filter server [--allow a,b] [--deny c,d]
   toolkitbox --validate-canonical | canonical validate   check canonical.json and profiles
   toolkitbox --find-tool query   search tool names discovered by health probes (baseline)
+  toolkitbox doctor --tool name  diagnose config, env, command, and health for one client
+  toolkitbox --registry-search q | --registry-install name   official MCP Registry (canonical-first)
+  toolkitbox --stack-apply name [--dry-run]   apply profile MCP + skill + agent stack
+  toolkitbox history | show id | restore id [--force]   persistent action log and rollback
+  toolkitbox trust status | approve server    review/accept tool definition changes
+  toolkitbox skills outdated [--json]         canonical skills changed since last sync lock
   toolkitbox --doctor | doctor   show effective settings, scope, profiles, baseline
   toolkitbox check --project     exit 1 when repo configs drift from project canonical
   toolkitbox --help       show this help
@@ -72,7 +78,15 @@ Flags:
   --tool-filter server    set canonical tool allow/deny (--allow a,b --deny c,d)
   --force                 with --export-canonical: overwrite
   --find-tool query       search cached tool names from last health probe (use --json for JSON)
-  --doctor                print effective settings and state (alias: doctor)
+  --registry-search q     search official MCP Registry (use --json for JSON)
+  --registry-install name install pinned registry server into canonical.json only
+  --stack-apply name      apply profile MCP servers, skills, and agents (--dry-run previews)
+  --history | --restore id  persistent action history / rollback (aliases: history, restore)
+  --trust                 show/accept tool fingerprint changes (trust status, trust approve <server>)
+  --skills-outdated       report canonical skills changed since last sync lock
+  --profile-skills a,b    with --profile-set: stack skills linked by --stack-apply
+  --profile-agents a,b    with --profile-set: agents enabled by --stack-apply
+  --doctor [--tool name]  print effective settings/state or diagnose one client
   --help, -h              help
   --version, -v           version
 
@@ -347,6 +361,41 @@ func runAudit() int {
 func main() {
 	applyProjectDir()
 	warnSettings()
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "history":
+			os.Exit(runHistory(os.Args[2:]))
+		case "restore":
+			id := ""
+			if len(os.Args) > 2 {
+				id = os.Args[2]
+			}
+			os.Exit(runRestore(id))
+		case "trust":
+			os.Exit(runTrust(os.Args[2:]))
+		}
+	}
+	if hasArg("--history") {
+		os.Exit(runHistory(nil))
+	}
+	if hasArg("--restore") {
+		os.Exit(runRestore(argValue("--restore")))
+	}
+	if hasArg("--trust") {
+		os.Exit(runTrust(os.Args[1:]))
+	}
+	if hasArg("--registry-search") {
+		os.Exit(runRegistry())
+	}
+	if hasArg("--registry-install") {
+		os.Exit(runRegistry())
+	}
+	if hasArg("--stack-apply") {
+		os.Exit(runStackApply())
+	}
+	if hasArg("--skills-outdated") {
+		os.Exit(runSkillsOutdated())
+	}
 	if len(os.Args) > 2 && os.Args[1] == "canonical" && os.Args[2] == "validate" {
 		os.Exit(runValidateCanonical())
 	}
@@ -364,6 +413,9 @@ func main() {
 	}
 	if hasArg("--sync-skills") || (len(os.Args) > 2 && os.Args[1] == "skills" && os.Args[2] == "sync") {
 		os.Exit(runSyncSkills())
+	}
+	if len(os.Args) > 2 && os.Args[1] == "skills" && os.Args[2] == "outdated" {
+		os.Exit(runSkillsOutdated())
 	}
 	// Audit is checked before the other flags so `toolkitbox --json --audit`
 	// still produces the audit report rather than the full snapshot.
