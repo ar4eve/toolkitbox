@@ -83,7 +83,7 @@
 
 | Component | Technology |
 |-----------|------------|
-| Runtime | Go 1.25 (see `go.mod`) |
+| Runtime | Go 1.26 (see `go.mod`) |
 | TUI Framework | Bubble Tea v2 + Lip Gloss v2 (charm.land) |
 | Language | Go |
 | Build | Single binary (`go build`) |

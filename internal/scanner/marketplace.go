@@ -6,16 +6,20 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 )
 
 // MarketplaceItem is a minimal skills.sh search result.
 type MarketplaceItem struct {
+	ID          string `json:"id"`
+	SkillID     string `json:"skillId"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	InstallCmd  string `json:"installCmd"`
 	Repo        string `json:"repo"`
 	Source      string `json:"source"`
+	Installs    int    `json:"installs"`
 }
 
 // SearchMarketplace queries skills.sh (fallback to empty on network error).
@@ -55,7 +59,10 @@ func fetchMarketplace(u string) ([]MarketplaceItem, error) {
 	if _, err := body.ReadFrom(resp.Body); err != nil {
 		return nil, err
 	}
-	raw := body.Bytes()
+	return decodeMarketplaceBody(body.Bytes())
+}
+
+func decodeMarketplaceBody(raw []byte) ([]MarketplaceItem, error) {
 	var env struct {
 		Items   []MarketplaceItem `json:"items"`
 		Skills  []MarketplaceItem `json:"skills"`
@@ -64,16 +71,16 @@ func fetchMarketplace(u string) ([]MarketplaceItem, error) {
 	}
 	if err := json.Unmarshal(raw, &env); err == nil {
 		if len(env.Items) > 0 {
-			return env.Items, nil
+			return normalizeMarketplaceItems(env.Items), nil
 		}
 		if len(env.Skills) > 0 {
-			return env.Skills, nil
+			return normalizeMarketplaceItems(env.Skills), nil
 		}
 		if len(env.Data) > 0 {
-			return env.Data, nil
+			return normalizeMarketplaceItems(env.Data), nil
 		}
 		if len(env.Results) > 0 {
-			return env.Results, nil
+			return normalizeMarketplaceItems(env.Results), nil
 		}
 	}
 	// Bare-array fallback: [{"name": ...}, ...]
@@ -81,5 +88,37 @@ func fetchMarketplace(u string) ([]MarketplaceItem, error) {
 	if err := json.Unmarshal(raw, &bare); err != nil {
 		return nil, fmt.Errorf("marketplace: unexpected response shape")
 	}
-	return bare, nil
+	return normalizeMarketplaceItems(bare), nil
+}
+
+// normalizeMarketplaceItems fills derived fields from the live skills.sh
+// shape ({id, source, skillId, name, installs}): the install command is
+// npx skills add <source> --skill <skillId>.
+func normalizeMarketplaceItems(items []MarketplaceItem) []MarketplaceItem {
+	for i := range items {
+		it := &items[i]
+		if it.Source == "" {
+			it.Source = it.Repo
+		}
+		if it.Repo == "" {
+			it.Repo = it.Source
+		}
+		if it.Name == "" {
+			it.Name = it.SkillID
+		}
+		if it.SkillID == "" && it.ID != "" {
+			// id shape: owner/repo/skill
+			if idx := strings.LastIndex(it.ID, "/"); idx >= 0 && idx+1 < len(it.ID) {
+				it.SkillID = it.ID[idx+1:]
+			}
+		}
+		if it.InstallCmd == "" && it.Source != "" {
+			if it.SkillID != "" {
+				it.InstallCmd = "npx skills add " + it.Source + " --skill " + it.SkillID
+			} else {
+				it.InstallCmd = "npx skills add " + it.Source
+			}
+		}
+	}
+	return items
 }

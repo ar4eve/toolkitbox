@@ -81,16 +81,16 @@ func (m Model) View() tea.View {
 		content = m.centered(m.loadingView())
 	case m.showPalette:
 		content = m.centered(m.paletteView())
-	case m.showHelp:
-		content = m.centered(m.helpView())
-	case m.showConfirm:
-		content = m.centered(m.confirmView())
 	case m.showDetail:
 		content = m.centered(m.detailView())
 	case m.showMarket || m.marketLoading:
 		content = m.centered(m.marketView())
 	case m.showSync:
 		content = m.centered(m.syncView())
+	case m.showHelp:
+		content = m.centered(m.helpView())
+	case m.showConfirm:
+		content = m.centered(m.confirmView())
 	default:
 		lines := []string{m.renderHeader(), m.renderNav(), m.renderFilterBar()}
 		lines = append(lines, m.renderRule(), m.renderActivePanel(), m.renderRule(), m.renderStatusLine(), m.renderFooter())
@@ -1059,9 +1059,24 @@ func (m Model) marketView() string {
 						fmt.Sprintf("… +%d more (widen terminal)", len(m.marketItems)-maxItems)))
 					break
 				}
-				name := padOrTruncate(it.Name, 28)
-				desc := truncatePlain(it.Description, 44)
-				line := name + "  " + desc
+				marker := "  "
+				if i == m.marketSel {
+					marker = "› "
+				}
+				name := padOrTruncate(it.Name, 26)
+				desc := it.Description
+				if desc == "" {
+					var meta []string
+					if it.Source != "" {
+						meta = append(meta, it.Source)
+					}
+					if it.Installs > 0 {
+						meta = append(meta, fmt.Sprintf("%d installs", it.Installs))
+					}
+					desc = strings.Join(meta, " · ")
+				}
+				desc = truncatePlain(desc, 42)
+				line := marker + name + "  " + desc
 				if it.InstallCmd != "" {
 					line += "\n    " + truncatePlain(it.InstallCmd, 64)
 				} else if it.Repo != "" {
@@ -1072,7 +1087,7 @@ func (m Model) marketView() string {
 			body = strings.Join(rows, "\n")
 		}
 	}
-	hint := styles.EmptyHint.Render(fmt.Sprintf("%d result(s) · any key closes · install cmd shown per skill", len(m.marketItems)))
+	hint := styles.EmptyHint.Render(fmt.Sprintf("%d result(s) · ↑↓ select · enter install · esc closes", len(m.marketItems)))
 	return styles.DialogBox.Render(title + "\n\n" + body + "\n\n" + hint)
 }
 

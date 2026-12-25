@@ -10,23 +10,35 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/ar4eve/toolkitbox/internal/config"
 	toml "github.com/pelletier/go-toml/v2"
 	"github.com/samber/lo"
-	"github.com/ar4eve/toolkitbox/internal/config"
 )
 
 type ScanError struct {
-	Tool string
-	Path string
-	Err  error
+	Tool string `json:"tool"`
+	Path string `json:"path"`
+	Err  error  `json:"-"`
+}
+
+func (e ScanError) MarshalJSON() ([]byte, error) {
+	msg := ""
+	if e.Err != nil {
+		msg = e.Err.Error()
+	}
+	return json.Marshal(struct {
+		Tool  string `json:"tool"`
+		Path  string `json:"path"`
+		Error string `json:"error"`
+	}{e.Tool, e.Path, msg})
 }
 
 type Snapshot struct {
-	Tools      []config.Tool
-	MCPServers []config.MCPServer
-	Skills     []config.Skill
-	Agents     []config.Agent
-	Errors     []ScanError
+	Tools      []config.Tool      `json:"tools"`
+	MCPServers []config.MCPServer `json:"mcpServers"`
+	Skills     []config.Skill     `json:"skills"`
+	Agents     []config.Agent     `json:"agents"`
+	Errors     []ScanError        `json:"errors"`
 }
 
 type opKind int
@@ -45,10 +57,17 @@ type undoOp struct {
 	curArg  string
 }
 
+type healthState struct {
+	status string
+	msg    string
+}
+
 type Scanner struct {
-	home    string
-	snap    Snapshot
-	history []undoOp
+	home        string
+	snap        Snapshot
+	history     []undoOp
+	health      map[string]healthState
+	syncSkipped map[string]string
 }
 
 func New() *Scanner {
@@ -56,7 +75,7 @@ func New() *Scanner {
 }
 
 func NewWithHome(home string) *Scanner {
-	return &Scanner{home: home}
+	return &Scanner{home: home, health: map[string]healthState{}}
 }
 
 func (s *Scanner) Home() string {
@@ -102,6 +121,16 @@ func (s *Scanner) HistoryTopDesc() (string, bool) {
 // HistoryLen is the undo depth (number of restorable changes).
 func (s *Scanner) HistoryLen() int {
 	return len(s.history)
+}
+
+// LastSyncSkipped reports tools the most recent SyncCanonical run skipped
+// and why (comments, undecodable config, layout mismatch).
+func (s *Scanner) LastSyncSkipped() map[string]string {
+	out := make(map[string]string, len(s.syncSkipped))
+	for k, v := range s.syncSkipped {
+		out[k] = v
+	}
+	return out
 }
 
 func (s *Scanner) ScanAll() error {
@@ -256,6 +285,25 @@ func (s *Scanner) ScanAll() error {
 	})
 
 	computeDrift(&snap)
+	// Health results are live state remembered by the Scanner so a rescan
+	// (r, editor exit, canonical sync) does not wipe the health column.
+	if len(s.health) > 0 {
+		for i := range snap.MCPServers {
+			if h, ok := s.health[snap.MCPServers[i].Key()]; ok {
+				snap.MCPServers[i].Health = h.status
+				snap.MCPServers[i].HealthMsg = h.msg
+			}
+		}
+		for ti := range snap.Tools {
+			for mi := range snap.Tools[ti].MCPServers {
+				m := &snap.Tools[ti].MCPServers[mi]
+				if h, ok := s.health[m.Key()]; ok {
+					m.Health = h.status
+					m.HealthMsg = h.msg
+				}
+			}
+		}
+	}
 	s.snap = snap
 	return nil
 }
@@ -277,6 +325,9 @@ func (s *Scanner) scanToolMCPsAtPath(def config.ToolDefinition, path string, sna
 	if err != nil {
 		snap.Errors = append(snap.Errors, ScanError{Tool: def.Name, Path: path, Err: err})
 		return nil
+	}
+	if def.Name == "claude" {
+		return s.scanClaudeMCPs(def, path, data)
 	}
 	root := findRootKey(data)
 	if root == "" {
@@ -314,6 +365,110 @@ func (s *Scanner) scanToolMCPsAtPath(def config.ToolDefinition, path string, sna
 		servers[i].SourcePath = path
 	}
 	return servers
+}
+
+// scanClaudeMCPs handles Claude Code's three scopes:
+//   - user scope: top-level mcpServers in ~/.claude.json
+//   - local scope (the default): projects["<cwd>"].mcpServers in ~/.claude.json
+//   - project scope: .mcp.json in the repo, disabled via
+//     disabledMcpjsonServers in .claude/settings*.json
+//
+// Claude records the per-project toggle choice in
+// projects["<cwd>"].disabledMcpServers, so that list applies to both user
+// and local servers for the current project. Top-level disabledMcpServers
+// is still honored for older configs.
+func (s *Scanner) scanClaudeMCPs(def config.ToolDefinition, path string, data map[string]any) []config.MCPServer {
+	if filepath.Base(path) != ".claude.json" {
+		// Project .mcp.json (or legacy settings-like JSON with servers).
+		root := findRootKey(data)
+		if root == "" {
+			return nil
+		}
+		servers := parseServerEntries(data[root], def.Name, def.DisabledKey)
+		disabled := claudeProjectDisabled(filepath.Dir(path), s.home)
+		for i := range servers {
+			servers[i].SourcePath = path
+			servers[i].Scope = "project"
+			if disabled[servers[i].Name] {
+				servers[i].Enabled = false
+			}
+		}
+		return servers
+	}
+
+	var servers []config.MCPServer
+	if section, ok := asObject(data["mcpServers"]); ok {
+		for _, srv := range parseServerEntries(section, def.Name, def.DisabledKey) {
+			srv.SourcePath = path
+			srv.Scope = "global"
+			servers = append(servers, srv)
+		}
+	}
+	disabled := map[string]bool{}
+	for _, n := range jsonStringList(data["disabledMcpServers"]) {
+		disabled[n] = true
+	}
+	if cwd, err := os.Getwd(); err == nil {
+		if projects, ok := asObject(data["projects"]); ok {
+			if local, ok := asObject(projects[cwd]); ok {
+				for _, n := range jsonStringList(local["disabledMcpServers"]) {
+					disabled[n] = true
+				}
+				if section, ok := asObject(local["mcpServers"]); ok {
+					for _, srv := range parseServerEntries(section, def.Name, def.DisabledKey) {
+						srv.SourcePath = path
+						srv.Scope = "local"
+						servers = append(servers, srv)
+					}
+				}
+			}
+		}
+	}
+	for i := range servers {
+		if disabled[servers[i].Name] {
+			servers[i].Enabled = false
+		}
+	}
+	return servers
+}
+
+func jsonStringList(v any) []string {
+	arr, ok := v.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(arr))
+	for _, item := range arr {
+		if s, ok := item.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// claudeProjectDisabled collects disabledMcpjsonServers names from the
+// project settings files and the user settings file.
+func claudeProjectDisabled(projectRoot, home string) map[string]bool {
+	disabled := map[string]bool{}
+	paths := []string{
+		filepath.Join(projectRoot, ".claude", "settings.local.json"),
+		filepath.Join(projectRoot, ".claude", "settings.json"),
+		filepath.Join(home, ".claude", "settings.json"),
+	}
+	for _, p := range paths {
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		data, _, err := decodeConfig(raw, config.FormatJSON)
+		if err != nil {
+			continue
+		}
+		for _, n := range jsonStringList(data["disabledMcpjsonServers"]) {
+			disabled[n] = true
+		}
+	}
+	return disabled
 }
 
 // stateListNames resolves the disabled-name list for list-based tools
@@ -669,13 +824,31 @@ func (s *Scanner) recountTool(toolName string) {
 }
 
 func (s *Scanner) ApplyMCPToggle(toolName, serverName string, enabled bool) error {
-	def := config.FindToolByName(toolName)
-	if def == nil {
-		return fmt.Errorf("unknown tool: %s", toolName)
-	}
 	idx, ok := s.findMCPServer(toolName, serverName)
 	if !ok {
 		return fmt.Errorf("server %q not found for %s", serverName, toolName)
+	}
+	return s.ApplyServerToggle(s.snap.MCPServers[idx], enabled)
+}
+
+// ApplyServerToggle toggles one exact server definition (identity includes
+// scope and source path), so a global row and a project/local row with the
+// same name edit the right file and state list.
+func (s *Scanner) ApplyServerToggle(server config.MCPServer, enabled bool) error {
+	def := config.FindToolByName(server.Tool)
+	if def == nil {
+		return fmt.Errorf("unknown tool: %s", server.Tool)
+	}
+	key := server.Key()
+	idx := -1
+	for i := range s.snap.MCPServers {
+		if s.snap.MCPServers[i].Key() == key {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return fmt.Errorf("server %q not found for %s (%s)", server.Name, server.Tool, server.Scope)
 	}
 	srv := s.snap.MCPServers[idx]
 	path := srv.SourcePath
@@ -686,31 +859,35 @@ func (s *Scanner) ApplyMCPToggle(toolName, serverName string, enabled bool) erro
 		return fmt.Errorf("config not found: %s", path)
 	}
 
-	bk, err := ToggleMCPServerInFile(s.home, path, def.Format, def.Name, serverName, enabled, def.DisabledKey, def.StateList)
+	modified, bk, err := toggleMCPTargets(s.home, path, def, map[string]bool{srv.Name: enabled})
 	if err != nil {
 		return err
 	}
 
 	s.history = append(s.history, undoOp{
 		kind:   opConfigWrite,
-		desc:   fmt.Sprintf("%s %s (%s)", toggleVerb(enabled), serverName, def.DisplayName),
-		path:   path,
+		desc:   fmt.Sprintf("%s %s (%s)", toggleVerb(enabled), srv.Name, def.DisplayName),
+		path:   modified,
 		backup: bk,
 	})
 
-	s.snap.MCPServers[idx].Enabled = enabled
+	for i := range s.snap.MCPServers {
+		if s.snap.MCPServers[i].Key() == key {
+			s.snap.MCPServers[i].Enabled = enabled
+		}
+	}
 	for ti := range s.snap.Tools {
 		t := &s.snap.Tools[ti]
-		if t.Name != toolName {
+		if t.Name != srv.Tool {
 			continue
 		}
 		for mi := range t.MCPServers {
-			if t.MCPServers[mi].Name == serverName {
+			if t.MCPServers[mi].Key() == key {
 				t.MCPServers[mi].Enabled = enabled
 			}
 		}
 	}
-	s.recountTool(toolName)
+	s.recountTool(srv.Tool)
 	computeDrift(&s.snap)
 	return nil
 }
@@ -749,7 +926,7 @@ func (s *Scanner) ApplyToolWideToggle(toolName string, enable bool) (int, error)
 			}
 			continue
 		}
-		bk, err := ToggleMCPsInFile(s.home, path, def.Format, def.Name, targets, def.DisabledKey, def.StateList)
+		modified, bk, err := toggleMCPTargets(s.home, path, def, targets)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -759,7 +936,7 @@ func (s *Scanner) ApplyToolWideToggle(toolName string, enable bool) (int, error)
 		s.history = append(s.history, undoOp{
 			kind:   opConfigWrite,
 			desc:   fmt.Sprintf("%s %d %s (%s) %s", toggleVerb(enable), len(targets), pluralMCP(len(targets)), def.DisplayName, filepath.Base(path)),
-			path:   path,
+			path:   modified,
 			backup: bk,
 		})
 		total += len(targets)
@@ -864,7 +1041,7 @@ func (s *Scanner) ApplyBulkToggle(servers []config.MCPServer, enable bool) (int,
 			}
 			continue
 		}
-		bk, err := ToggleMCPsInFile(s.home, path, b.def.Format, b.def.Name, b.targets, b.def.DisabledKey, b.def.StateList)
+		modified, bk, err := toggleMCPTargets(s.home, path, b.def, b.targets)
 		if err != nil {
 			if firstErr == nil {
 				firstErr = err
@@ -874,7 +1051,7 @@ func (s *Scanner) ApplyBulkToggle(servers []config.MCPServer, enable bool) (int,
 		s.history = append(s.history, undoOp{
 			kind:   opConfigWrite,
 			desc:   fmt.Sprintf("%s %d %s (%s) %s", toggleVerb(enable), len(b.targets), pluralMCP(len(b.targets)), b.def.DisplayName, filepath.Base(path)),
-			path:   path,
+			path:   modified,
 			backup: bk,
 		})
 		for i := range s.snap.MCPServers {
@@ -1239,7 +1416,13 @@ func (s *Scanner) UndoLast() (string, error) {
 
 	switch op.kind {
 	case opConfigWrite:
-		if err := RestoreBackup(op.path, op.backup); err != nil {
+		if op.backup == "" {
+			// The write created a new file (e.g. Claude project settings):
+			// undo removes it.
+			if err := os.Remove(op.path); err != nil && !os.IsNotExist(err) {
+				return op.desc, err
+			}
+		} else if err := RestoreBackup(op.path, op.backup); err != nil {
 			return op.desc, err
 		}
 	case opSkillRename:

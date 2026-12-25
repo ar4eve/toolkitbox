@@ -21,7 +21,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/ar4eve/toolkitbox/internal/scanner"
 )
 
 // inputLayer selects which binding table owns a key press, mirroring
@@ -110,7 +109,7 @@ func init() {
 	defCommand(command{name: "rescan", title: "Rescan", desc: "rescan configs",
 		run: func(m *Model) tea.Cmd {
 			m.refreshing = true
-			return tea.Batch(scanCmd(), spinCmd())
+			return tea.Batch(m.rescanCmd(), spinCmd())
 		}}, "r")
 	defCommand(command{name: "toggle.enter", title: "Toggle (enter)", desc: "toggle (confirm with y)",
 		run: func(m *Model) tea.Cmd { m.requestToggle(false); return nil }}, "enter")
@@ -196,6 +195,9 @@ func init() {
 		run: func(m *Model) tea.Cmd {
 			if m.marketMode {
 				q := strings.TrimSpace(m.searchQuery)
+				if q == "" {
+					q = "popular"
+				}
 				m.marketMode = false
 				m.searching = false
 				m.searchQuery = ""
@@ -284,6 +286,11 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.overlayOpen() {
+		// Sync preview advertises ctrl+s apply: handle it before the
+		// generic any-key-dismisses fallback swallows it.
+		if m.showSync && key == "ctrl+s" {
+			return m, m.syncApply()
+		}
 		if c := lookupKey(overlayBindings, key); c != nil {
 			return m, c.run(&m)
 		}
@@ -373,7 +380,7 @@ func (m *Model) syncApply() tea.Cmd {
 	m.showSync = false
 	m.refreshing = true
 	toastCmd := m.showToast("", m.statusMsg, toastOk, 0)
-	return tea.Batch(scanCmd(), spinCmd(), toastCmd)
+	return tea.Batch(m.rescanCmd(), spinCmd(), toastCmd)
 }
 
 // requestEdit opens the selected error's path in $EDITOR, or explains
@@ -388,8 +395,9 @@ func (m *Model) requestEdit() tea.Cmd {
 		return nil
 	}
 	if m.errorMsg != "" {
-		// generic 'e' opens failing config (if path present in errorMsg)
-		m.errorMsg = humanizeErr(scanner.ErrCommentedConfig) + " (press e in Errors tab)"
+		// Generic 'e' outside Errors tab: point to the right tab instead
+		// of overwriting the real error text.
+		m.statusMsg = "Open the Errors tab (E) and press e to edit the failing config"
 	} else {
 		m.statusMsg = "Nothing to edit here (switch to Errors tab with 'E')"
 	}

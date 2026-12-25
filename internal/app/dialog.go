@@ -38,11 +38,6 @@ type overlayFrame struct {
 	wasSearching bool
 }
 
-// overlays is the dialog stack: append-only on open, popped on close.
-// It lives on the Model (OpenCode ties its stack to the renderer
-// instance) so headless test models never share state.
-var overlayStack []overlayFrame
-
 // overlayOpen reports modal state: any overlay owns the screen and the
 // base layer is inert.
 func (m Model) overlayOpen() bool {
@@ -140,7 +135,39 @@ func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.showMarket {
-		m.showMarket = false
+		switch msg.String() {
+		case "up", "k":
+			if n := len(m.marketItems); n > 0 {
+				m.marketSel = (m.marketSel - 1 + n) % n
+			}
+			return m, nil
+		case "down", "j":
+			if n := len(m.marketItems); n > 0 {
+				m.marketSel = (m.marketSel + 1) % n
+			}
+			return m, nil
+		case "enter":
+			if m.marketSel < 0 || m.marketSel >= len(m.marketItems) {
+				return m, nil
+			}
+			it := m.marketItems[m.marketSel]
+			if it.Source == "" {
+				return m, nil
+			}
+			m.closeTopOverlay()
+			skill := it.SkillID
+			if skill == "" {
+				skill = it.Name
+			}
+			m.pending = pendingAction{
+				kind:         confirmInstallMarket,
+				marketSource: it.Source,
+				marketSkill:  skill,
+				label:        "Install skill " + it.Name + " from " + it.Source + "? Runs: npx skills add " + it.Source + " --skill " + skill,
+			}
+			m.openOverlay(overlayConfirm)
+			return m, nil
+		}
 		return m, nil
 	}
 	if m.showSync {

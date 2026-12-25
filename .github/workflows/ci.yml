@@ -41,6 +41,9 @@ jobs:
       - name: Run tests
         run: go test -v ./...
 
+      - name: Vet
+        run: go vet ./...
+
   lint:
     runs-on: ubuntu-latest
     

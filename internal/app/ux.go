@@ -5,11 +5,14 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/ui/styles"
 )
 
 // markKey is the stable identity for an MCP server across rescans.
-func markKey(tool, name string) string { return tool + "\x00" + name }
+// Scope and source path are part of it so a global row and a project or
+// local row with the same name can be marked independently.
+func markKey(s config.MCPServer) string { return s.Key() }
 
 func (m Model) markCount() int {
 	n := 0
@@ -31,7 +34,7 @@ func (m *Model) toggleMark() {
 		return
 	}
 	srv := m.sc.MCPServers()[refs[m.sel[TabMCPs]].idx]
-	k := markKey(srv.Tool, srv.Name)
+	k := markKey(srv)
 	if m.marks[k] {
 		delete(m.marks, k)
 		m.statusMsg = "Unmarked " + srv.Name
@@ -54,7 +57,7 @@ func (m Model) markedRefs() []ref {
 	servers := m.sc.MCPServers()
 	idx := map[string]int{}
 	for i := range servers {
-		idx[markKey(servers[i].Tool, servers[i].Name)] = i
+		idx[markKey(servers[i])] = i
 	}
 	var out []ref
 	for k := range m.marks {
@@ -108,6 +111,18 @@ func (m Model) syncView() string {
 				body += "\n" + styles.PanelMeta.Render(strings.Join(m.syncLines, "\n"))
 			}
 		}
+	}
+	if skipped := m.sc.LastSyncSkipped(); len(skipped) > 0 {
+		keys := make([]string, 0, len(skipped))
+		for k := range skipped {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		rows := make([]string, 0, len(keys))
+		for _, k := range keys {
+			rows = append(rows, fmt.Sprintf("skipped %s: %s", k, skipped[k]))
+		}
+		body += "\n" + styles.PanelMeta.Render(strings.Join(rows, "\n"))
 	}
 	hint := styles.EmptyHint.Render("ctrl+s apply · esc cancel · every write is backed up")
 	return styles.DialogBox.Render(title + "\n\n" + body + "\n\n" + hint)

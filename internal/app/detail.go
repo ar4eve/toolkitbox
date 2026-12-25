@@ -374,10 +374,11 @@ func detailMCP(m Model, idx, w int) []string {
 	lines = append(lines, rule(w))
 	lines = append(lines, kv("Scope", s.Scope+" · "+displayPath(m.sc.Home(), s.SourcePath), w)...)
 	if s.Command != "" {
-		lines = append(lines, kv("Run", strings.Join(append([]string{s.Command}, s.Args...), " "), w)...)
+		run := strings.Join(append([]string{s.Command}, secrets.SanitizeArgs(s.Args)...), " ")
+		lines = append(lines, kv("Run", run, w)...)
 	}
 	if s.URL != "" {
-		lines = append(lines, kv("URL", s.URL, w)...)
+		lines = append(lines, kv("URL", secrets.SanitizeURL(s.URL), w)...)
 	}
 	if len(s.Headers) > 0 {
 		// Header values are secrets (Bearer/API keys): show key names
@@ -427,9 +428,9 @@ func detailMCP(m Model, idx, w int) []string {
 				if !d.Enabled {
 					state = "off"
 				}
-				what := d.URL
+				what := secrets.SanitizeURL(d.URL)
 				if d.Command != "" {
-					what = strings.Join(append([]string{d.Command}, d.Args...), " ")
+					what = strings.Join(append([]string{d.Command}, secrets.SanitizeArgs(d.Args)...), " ")
 				}
 				var extra []string
 				if len(d.Env) > 0 {
@@ -562,7 +563,7 @@ func (m Model) detailView() string {
 	}
 	vp.SetWidth(w - 4)
 	vp.SetHeight(maxLines)
-	hint := "i / esc closes · wheel scrolls · space toggles · H health-checks (MCPs)"
+	hint := "i / esc closes · wheel scrolls"
 	lines := append(strings.Split(vp.View(), "\n"), "", styles.EmptyHint.Render(hint))
 	return styles.DialogBox.Render(strings.Join(lines, "\n"))
 }

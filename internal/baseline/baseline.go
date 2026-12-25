@@ -58,7 +58,7 @@ func Load(home string) (*Baseline, error) {
 
 func Save(home string, b *Baseline) error {
 	dir := config.ToolkitDir(home)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	raw, err := json.MarshalIndent(b, "", "  ")
@@ -89,11 +89,18 @@ func Save(home string, b *Baseline) error {
 
 // Observe compares one probe result with the stored state, updates that state,
 // and returns a regression message (empty when nothing notable changed).
+// The key is tool|name for legacy callers; ObserveKey takes the full server
+// identity (tool + scope + source path + name) so global/project duplicates
+// do not collide.
 func (b *Baseline) Observe(tool, name string, res scanner.ProbeResult, now time.Time) string {
+	return b.ObserveKey(tool+"|"+name, res, now)
+}
+
+// ObserveKey is Observe with an explicit stable server key.
+func (b *Baseline) ObserveKey(key string, res scanner.ProbeResult, now time.Time) string {
 	if res.Status == "auth" || res.Status == "" {
 		return ""
 	}
-	key := tool + "|" + name
 	prev := b.Servers[key]
 	var msg string
 

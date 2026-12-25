@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ar4eve/toolkitbox/internal/baseline"
@@ -27,20 +28,20 @@ const DefaultToolBudget = 15
 type Options struct {
 	Health     bool
 	Probe      func(config.MCPServer) scanner.ProbeResult
-	ToolBudget int               // 0 means DefaultToolBudget
+	ToolBudget int                // 0 means DefaultToolBudget
 	Baseline   *baseline.Baseline // optional last-known-good state; mutated in place
-	Now        time.Time         // zero means time.Now()
+	Now        time.Time          // zero means time.Now()
 }
 
 type Summary struct {
-	ToolsInstalled int `json:"tools_installed"`
-	ToolsTotal     int `json:"tools_total"`
-	MCPServers     int `json:"mcp_servers"`
-	MCPEnabled     int `json:"mcp_enabled"`
-	Skills         int `json:"skills"`
-	Agents         int `json:"agents"`
-	Drifted        int `json:"drifted"`
-	ScanErrors     int `json:"scan_errors"`
+	ToolsInstalled   int `json:"tools_installed"`
+	ToolsTotal       int `json:"tools_total"`
+	MCPServers       int `json:"mcp_servers"`
+	MCPEnabled       int `json:"mcp_enabled"`
+	Skills           int `json:"skills"`
+	Agents           int `json:"agents"`
+	Drifted          int `json:"drifted"`
+	ScanErrors       int `json:"scan_errors"`
 	HealthChecked    int `json:"health_checked"`
 	HealthFailed     int `json:"health_failed"`
 	AuthRequired     int `json:"auth_required"`
@@ -72,10 +73,16 @@ type Report struct {
 	Findings      []Finding `json:"findings"`
 }
 
-// ExitCode returns 1 for --strict when findings exist; otherwise 0.
+// ExitCode returns 1 for --strict when actionable (error/warning) findings
+// exist; info notices such as OAuth-required servers do not fail CI.
 func (r Report) ExitCode(strict bool) int {
-	if strict && len(r.Findings) > 0 {
-		return 1
+	if !strict {
+		return 0
+	}
+	for _, f := range r.Findings {
+		if f.Severity != "info" {
+			return 1
+		}
 	}
 	return 0
 }
@@ -84,9 +91,13 @@ func (r Report) ExitCode(strict bool) int {
 // per tool: Tool.HasConfigDrift is derived from MCPServer.Drift by the
 // scanner, so reporting both would double-count the same problem.
 func Build(snap scanner.Snapshot, opts Options) Report {
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
 	r := Report{
 		SchemaVersion: SchemaVersion,
-		GeneratedAt:   time.Now().UTC(),
+		GeneratedAt:   now.UTC(),
 		Findings:      []Finding{},
 	}
 
@@ -136,6 +147,17 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 	}
 
 	// Report key names only. Values never enter the report, JSON or logs.
+	addSecret := func(tool, name, source, key string) {
+		r.Summary.Secrets++
+		r.Findings = append(r.Findings, Finding{
+			Severity: "error",
+			Kind:     "secret",
+			Tool:     tool,
+			Name:     name,
+			Key:      key,
+			Message:  "plaintext credential in " + source + " " + key + " - use an environment variable reference",
+		})
+	}
 	addSecrets := func(tool, name, source string, values map[string]string) {
 		keys := make([]string, 0, len(values))
 		for k := range values {
@@ -146,20 +168,18 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 			if !secrets.LooksLikeSecret(k, values[k]) {
 				continue
 			}
-			r.Summary.Secrets++
-			r.Findings = append(r.Findings, Finding{
-				Severity: "error",
-				Kind:     "secret",
-				Tool:     tool,
-				Name:     name,
-				Key:      k,
-				Message:  "plaintext credential in " + source + " " + k + " - use an environment variable reference",
-			})
+			addSecret(tool, name, source, k)
 		}
 	}
 	for _, m := range snap.MCPServers {
 		addSecrets(m.Tool, m.Name, "env", m.Env)
 		addSecrets(m.Tool, m.Name, "headers", m.Headers)
+		for _, k := range secrets.ScanArgs(m.Args) {
+			addSecret(m.Tool, m.Name, "args", k)
+		}
+		for _, k := range secrets.ScanURL(m.URL) {
+			addSecret(m.Tool, m.Name, "url", k)
+		}
 	}
 
 	budget := opts.ToolBudget
@@ -168,17 +188,39 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 	}
 	toolsByAgent := map[string]int{}
 	loadsByAgent := map[string][]serverToolLoad{}
-	now := opts.Now
-	if now.IsZero() {
-		now = time.Now()
-	}
 
 	if opts.Health && opts.Probe != nil {
-		for _, m := range snap.MCPServers {
-			res := opts.Probe(m)
+		// Probe concurrently (bounded) so dead servers do not serialize
+		// 6-8s timeouts; aggregate and update the baseline in stable order.
+		servers := snap.MCPServers
+		results := make([]scanner.ProbeResult, len(servers))
+		workers := 4
+		if len(servers) < workers {
+			workers = len(servers)
+		}
+		if workers > 0 {
+			jobs := make(chan int)
+			var wg sync.WaitGroup
+			for w := 0; w < workers; w++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for i := range jobs {
+						results[i] = opts.Probe(servers[i])
+					}
+				}()
+			}
+			for i := range servers {
+				jobs <- i
+			}
+			close(jobs)
+			wg.Wait()
+		}
+		for i, m := range servers {
+			res := results[i]
 			r.Summary.HealthChecked++
 			if opts.Baseline != nil {
-				if msg := opts.Baseline.Observe(m.Tool, m.Name, res, now); msg != "" {
+				if msg := opts.Baseline.ObserveKey(m.Key(), res, now); msg != "" {
 					r.Summary.Regressions++
 					r.Findings = append(r.Findings, Finding{
 						Severity: "warning",
