@@ -40,8 +40,41 @@ func (m *Model) recordHealthBaseline(servers []config.MCPServer, results []scann
 			})
 		}
 	}
-	_ = baseline.Save(home, b)
+	if err := baseline.Save(home, b); err != nil {
+		return regressions
+	}
+	// Reload from the persisted baseline so local findings match stored
+	// state (for example an older regression remains until a good probe).
+	m.loadBaselineRegressions()
 	return regressions
+}
+
+// loadBaselineRegressions seeds Audit findings from persisted regressions
+// so warnings survive restarts without re-probing.
+func (m *Model) loadBaselineRegressions() {
+	if m.sc == nil {
+		return
+	}
+	b, err := baseline.Load(m.sc.Home())
+	if err != nil {
+		return
+	}
+	list := b.RegressionList()
+	if len(list) == 0 {
+		m.regressions = nil
+		return
+	}
+	out := make([]audit.Finding, 0, len(list))
+	for _, r := range list {
+		out = append(out, audit.Finding{
+			Severity: "warning",
+			Kind:     "health_regression",
+			Tool:     r.Tool,
+			Name:     r.Name,
+			Message:  r.Message,
+		})
+	}
+	m.regressions = out
 }
 
 func (m *Model) removeRegression(tool, name string) {

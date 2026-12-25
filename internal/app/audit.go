@@ -184,7 +184,7 @@ func auditRemediation(f audit.Finding) string {
 	case "drift":
 		return "Press enter to inspect copies, c adopts the selected definition into canonical.json, then S previews sync."
 	case "secret":
-		return "Press v to replace a canonical env/header literal with ${VAR}, export the variable, S previews sync, then rotate the exposed credential."
+		return "Press v to replace the literal with ${VAR} (canonical or this client config, always previewed and undoable); export the variable and rotate the credential."
 	case "health":
 		return "Press H on the MCPs tab to re-probe; check the command, URL, network, and server logs."
 	case "health_regression":
@@ -261,7 +261,7 @@ func detailAudit(m Model, idx, w int) []string {
 	lines = append(lines, kv("Finding", f.Message, w)...)
 	lines = append(lines, kv("Fix", auditRemediation(f), w)...)
 	if f.Kind == "secret" {
-		lines = append(lines, kv("Action", "v replaces a literal env/header in canonical.json with ${VAR}", w)...)
+		lines = append(lines, kv("Action", "v replaces a literal env/header in "+m.secretFixScope(f)+" with ${VAR}", w)...)
 	}
 	if f.Kind == "drift" {
 		lines = append(lines, kv("Action", "enter shows copies; c on MCPs adopts one into canonical.json", w)...)

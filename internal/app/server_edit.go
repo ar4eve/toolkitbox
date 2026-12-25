@@ -3,12 +3,16 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"unicode"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/ar4eve/toolkitbox/internal/audit"
 	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/scanner"
 	"github.com/ar4eve/toolkitbox/internal/ui/styles"
 )
 
@@ -62,6 +66,8 @@ func (m *Model) openServerEditor(original string, srv config.MCPServer) {
 	m.serverEditFocus = 0
 	m.serverEditOriginal = original
 	m.serverEditErr = ""
+	m.serverTestResult = ""
+	m.serverTestPending = false
 	m.addServerField(srv.Name, "github")
 	m.addServerField(srv.Command, "npx")
 	m.addServerField(strings.Join(srv.Args, " "), "-y @modelcontextprotocol/server-github")
@@ -190,17 +196,16 @@ func parseStringMapField(raw, kvSep string) map[string]string {
 	return out
 }
 
-func (m *Model) saveServerEditor() {
+func (m *Model) buildServerFromFields() (config.MCPServer, error) {
 	if len(m.serverFields) < len(serverFieldNames) {
-		return
+		return config.MCPServer{}, fmt.Errorf("editor fields unavailable")
 	}
 	vals := make([]string, len(m.serverFields))
 	for i, f := range m.serverFields {
 		vals[i] = strings.TrimSpace(f.Value())
 	}
-	name := vals[0]
 	srv := config.MCPServer{
-		Name:         name,
+		Name:         vals[0],
 		Command:      vals[1],
 		Args:         shellSplit(vals[2]),
 		URL:          vals[3],
@@ -210,6 +215,34 @@ func (m *Model) saveServerEditor() {
 		ExcludeTools: splitToolList(vals[7]),
 		Enabled:      true,
 	}
+	if !validEditorName(srv.Name) {
+		return srv, fmt.Errorf("server name is required (no spaces or slashes)")
+	}
+	if srv.Command == "" && srv.URL == "" {
+		return srv, fmt.Errorf("server needs a command or URL")
+	}
+	return srv, nil
+}
+
+func validEditorName(name string) bool {
+	if name == "" || len(name) > 80 {
+		return false
+	}
+	for _, r := range name {
+		if r <= ' ' || r == '/' || r == '\\' {
+			return false
+		}
+	}
+	return true
+}
+
+func (m *Model) saveServerEditor() {
+	srv, err := m.buildServerFromFields()
+	if err != nil {
+		m.serverEditErr = err.Error()
+		return
+	}
+	name := srv.Name
 	if err := m.sc.SaveCanonicalServer(name, srv); err != nil {
 		m.serverEditErr = err.Error()
 		return
@@ -242,6 +275,19 @@ func (m Model) serverEditKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "enter":
 		m.saveServerEditor()
 		return m, nil
+	case "ctrl+t":
+		srv, err := m.buildServerFromFields()
+		if err != nil {
+			m.serverEditErr = err.Error()
+			return m, nil
+		}
+		m.serverTestPending = true
+		m.serverTestResult = ""
+		m.serverEditErr = ""
+		srv.Tool = "editor"
+		return m, func() tea.Msg {
+			return serverEditTestMsg{tool: srv.Tool, res: scanner.ProbeServerDetailed(srv)}
+		}
 	}
 	var cmd tea.Cmd
 	m.serverFields[m.serverEditFocus], cmd = m.serverFields[m.serverEditFocus].Update(msg)
@@ -278,10 +324,234 @@ func (m Model) serverEditView() string {
 	if m.serverEditErr != "" {
 		lines = append(lines, "", styles.StatusErr.Render(truncatePlain("✘ "+m.serverEditErr, bodyW)))
 	}
+	if note := m.serverDuplicateNote(); note != "" {
+		lines = append(lines, "", styles.StatusWarn.Render(truncatePlain("! "+note, bodyW)))
+	}
+	if m.serverTestPending {
+		lines = append(lines, "", styles.PanelMeta.Render("Testing connection (runs command / HTTP)…"))
+	} else if m.serverTestResult != "" {
+		lines = append(lines, "", styles.PanelMeta.Render(truncatePlain("Test: "+m.serverTestResult, bodyW)))
+	}
 	lines = append(lines, "",
-		styles.PanelMeta.Render(truncatePlain("Use ${VAR} for credentials; literal secrets are flagged by Audit.", bodyW)),
-		styles.EmptyHint.Render(truncatePlain("tab/↑↓ switch field · enter saves to canonical.json · esc cancels", bodyW)))
+		styles.PanelMeta.Render(truncatePlain("Use ${VAR} for credentials; literal secrets are flagged by Audit. Env/headers accept KEY=VALUE lists or JSON objects.", bodyW)),
+		styles.EmptyHint.Render(truncatePlain("tab/↑↓ field · enter saves · ctrl+t test connection · esc cancels · I import JSON from MCPs", bodyW)))
 	return styles.DialogBox.Render(strings.Join(lines, "\n"))
+}
+
+func (m Model) serverDuplicateNote() string {
+	if len(m.serverFields) == 0 {
+		return ""
+	}
+	name := strings.TrimSpace(m.serverFields[0].Value())
+	if name == "" {
+		return ""
+	}
+	var parts []string
+	if _, err := m.sc.CanonicalServer(name); err == nil {
+		if name == m.serverEditOriginal {
+			parts = append(parts, "updates existing canonical entry")
+		} else {
+			parts = append(parts, "replaces existing canonical entry")
+		}
+	}
+	copies := 0
+	for _, s := range m.sc.MCPServers() {
+		if s.Name == name {
+			copies++
+		}
+	}
+	if copies > 0 {
+		parts = append(parts, fmt.Sprintf("exists in %d client cop%s (S sync updates them)", copies, pluralS(copies)))
+	}
+	return strings.Join(parts, " · ")
+}
+
+func pluralS(n int) string {
+	if n == 1 {
+		return "y"
+	}
+	return "ies"
+}
+
+// --- server JSON import overlay ---
+
+func (m *Model) ensureServerImportInput() {
+	if m.serverImportInit {
+		return
+	}
+	in := textinput.New()
+	in.Prompt = "› "
+	in.Placeholder = `{"mcpServers":{"name":{"command":"npx"}}}`
+	in.SetStyles(searchFieldStyles())
+	m.serverImportInput = in
+	m.serverImportInit = true
+}
+
+func (m *Model) openServerImport() {
+	if m.sc == nil {
+		return
+	}
+	m.ensureServerImportInput()
+	m.serverImportInput.SetValue("")
+	m.serverImportInput.SetWidth(overlayBodyWidth(*m) - 4)
+	m.serverImportInput.Focus()
+	m.serverImportErr = ""
+	m.openOverlay(overlayServerImport)
+}
+
+func parseImportedServer(raw string) (string, config.MCPServer, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", config.MCPServer{}, fmt.Errorf("paste a server JSON object first")
+	}
+	var root map[string]any
+	if err := json.Unmarshal([]byte(raw), &root); err != nil {
+		return "", config.MCPServer{}, fmt.Errorf("invalid JSON: %v", err)
+	}
+	// Unwrap common root shapes: {"mcpServers": {"name": {...}}}, mcp/servers.
+	for _, k := range []string{"mcpServers", "mcp_servers", "mcp", "servers"} {
+		if inner, ok := root[k].(map[string]any); ok {
+			if nested, ok := inner["servers"].(map[string]any); ok {
+				inner = nested
+			}
+			if name, fields, ok := firstImportedEntry(inner); ok {
+				srv := scanner.ParseServerEntry(fields, name, "claude")
+				if srv.Command == "" && srv.URL == "" {
+					return "", config.MCPServer{}, fmt.Errorf("server %q has no command or URL", name)
+				}
+				return name, srv, nil
+			}
+		}
+	}
+	if _, _, ok := firstImportedEntry(root); ok {
+		name, fields, _ := firstImportedEntry(root)
+		srv := scanner.ParseServerEntry(fields, name, "claude")
+		if srv.Command == "" && srv.URL == "" {
+			return "", config.MCPServer{}, fmt.Errorf("server %q has no command or URL", name)
+		}
+		return name, srv, nil
+	}
+	// Single server object: {"command": "npx", ...}.
+	for _, k := range []string{"command", "cmd", "url", "serverUrl", "httpUrl"} {
+		if _, ok := root[k]; ok {
+			name, _ := root["name"].(string)
+			if name == "" {
+				name = "imported"
+			}
+			srv := scanner.ParseServerEntry(root, name, "claude")
+			if srv.Command == "" && srv.URL == "" {
+				return "", config.MCPServer{}, fmt.Errorf("server has no command or URL")
+			}
+			return name, srv, nil
+		}
+	}
+	return "", config.MCPServer{}, fmt.Errorf("could not find a server definition in the JSON")
+}
+
+func firstImportedEntry(m map[string]any) (string, map[string]any, bool) {
+	if len(m) == 0 {
+		return "", nil, false
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	for i := 0; i < len(keys); i++ {
+		for j := i + 1; j < len(keys); j++ {
+			if keys[j] < keys[i] {
+				keys[i], keys[j] = keys[j], keys[i]
+			}
+		}
+	}
+	for _, k := range keys {
+		fields, ok := m[k].(map[string]any)
+		if !ok {
+			continue
+		}
+		looks := false
+		for _, f := range []string{"command", "cmd", "url", "serverUrl", "httpUrl", "args", "env", "headers"} {
+			if _, exists := fields[f]; exists {
+				looks = true
+				break
+			}
+		}
+		if looks {
+			if n, _ := fields["name"].(string); n != "" {
+				return n, fields, true
+			}
+			return k, fields, true
+		}
+	}
+	return "", nil, false
+}
+
+func (m Model) serverImportKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "enter":
+		name, srv, err := parseImportedServer(m.serverImportInput.Value())
+		if err != nil {
+			m.serverImportErr = err.Error()
+			return m, nil
+		}
+		m.closeTopOverlay()
+		m.openServerEditor("", srv)
+		m.statusMsg = "Imported " + name + " — review fields and press enter to save to canonical.json"
+		return m, nil
+	}
+	var cmd tea.Cmd
+	m.serverImportInput, cmd = m.serverImportInput.Update(msg)
+	return m, cmd
+}
+
+func (m Model) serverImportView() string {
+	bodyW := overlayBodyWidth(m)
+	lines := []string{
+		styles.DialogTitle.Render("Import server JSON"),
+		styles.PanelMeta.Render(truncatePlain("Paste a one-line mcpServers block or a single server object.", bodyW)),
+		"",
+		truncatePlain(m.serverImportInput.View(), bodyW),
+	}
+	if m.serverImportErr != "" {
+		lines = append(lines, "", styles.StatusErr.Render(truncatePlain("✘ "+m.serverImportErr, bodyW)))
+	}
+	lines = append(lines, "",
+		styles.EmptyHint.Render(truncatePlain("enter loads into the server editor for review · esc cancels", bodyW)))
+	return styles.DialogBox.Render(strings.Join(lines, "\n"))
+}
+
+type serverEditTestMsg struct {
+	tool string
+	res  scanner.ProbeResult
+}
+
+// --- project canonical init ---
+
+func (m *Model) requestProjectInit() {
+	if m.sc == nil {
+		return
+	}
+	root := m.sc.ProjectRoot()
+	if root == "" {
+		m.statusMsg = "No git repo detected; project canonical needs a repository root"
+		return
+	}
+	path := filepath.Join(root, ".toolkitbox", "canonical.json")
+	if _, err := os.Stat(path); err == nil {
+		m.statusMsg = "Project canonical already exists: " + displayPath(m.sc.Home(), path)
+		return
+	}
+	count := 0
+	for _, s := range m.sc.MCPServers() {
+		if s.Scope == "project" {
+			count++
+		}
+	}
+	m.pending = pendingAction{
+		kind:  confirmProjectInit,
+		label: "Create project canonical at " + filepath.Join(".toolkitbox", "canonical.json") + "?",
+		desc:  fmt.Sprintf("seeds %d project-scope server%s; client configs are not changed · y yes · n no · esc cancel", count, plural(count)),
+	}
+	m.openOverlay(overlayConfirm)
 }
 
 // requestServerDelete removes the selected server from canonical.json only.
@@ -371,22 +641,102 @@ func (m *Model) requestSecretFix() {
 		return
 	}
 	envVar := deriveEnvName(f.Key)
-	if f.Tool == "canonical" {
-		// No change of server name.
-	} else if _, err := m.sc.CanonicalServer(f.Name); err != nil {
-		m.statusMsg = "Server " + f.Name + " is not in canonical.json; adopt or edit it first"
+	canonicalTarget := f.Tool == "canonical"
+	var clientServer config.MCPServer
+	if !canonicalTarget {
+		if cs, err := m.sc.CanonicalServer(f.Name); err == nil && cs != nil {
+			if canonicalHasLiteral(cs, source, f.Key) {
+				canonicalTarget = true
+			}
+		}
+	}
+	if canonicalTarget {
+		m.pending = pendingAction{
+			kind:         confirmSecretFix,
+			serverName:   f.Name,
+			secretSource: source,
+			secretKey:    f.Key,
+			envVar:       envVar,
+			label:        fmt.Sprintf("Replace literal %s in canonical.json server %s with ${%s}?", f.Key, f.Name, envVar),
+			desc:         "writes canonical.json only (backed up, undoable) · export " + envVar + ", then S syncs · y yes · n no · esc cancel",
+		}
+		m.openOverlay(overlayConfirm)
+		return
+	}
+	// Client-only literal: locate the exact server copy and rewrite its
+	// config file with the format-aware writer.
+	found := false
+	for _, s := range m.sc.MCPServers() {
+		if s.Tool == f.Tool && s.Name == f.Name && (f.Path == "" || s.SourcePath == f.Path) {
+			clientServer = s
+			found = true
+			break
+		}
+	}
+	if !found {
+		for _, s := range m.sc.MCPServers() {
+			if s.Tool == f.Tool && s.Name == f.Name {
+				clientServer = s
+				found = true
+				break
+			}
+		}
+	}
+	if !found {
+		m.statusMsg = "Could not locate " + f.Tool + "/" + f.Name + " in the current snapshot; press r to rescan"
 		return
 	}
 	m.pending = pendingAction{
-		kind:         confirmSecretFix,
+		kind:         confirmClientSecretFix,
 		serverName:   f.Name,
 		secretSource: source,
 		secretKey:    f.Key,
 		envVar:       envVar,
-		label:        fmt.Sprintf("Replace literal %s in canonical.json server %s with ${%s}?", f.Key, f.Name, envVar),
-		desc:         "writes canonical.json only (backed up, undoable) · export " + envVar + ", then S syncs · y yes · n no · esc cancel",
+		secretClient: true,
+		secretServer: clientServer,
+		label:        fmt.Sprintf("Replace literal %s in %s/%s (%s) with ${%s}?", f.Key, clientServer.Tool, clientServer.Name, displayPath(m.sc.Home(), clientServer.SourcePath), envVar),
+		desc:         "writes this client config only (backed up, undoable) · export " + envVar + " in shell · y yes · n no · esc cancel",
 	}
 	m.openOverlay(overlayConfirm)
+}
+
+func canonicalHasLiteral(cs *config.MCPServer, source, key string) bool {
+	if cs == nil {
+		return false
+	}
+	switch source {
+	case "env":
+		if v, ok := cs.Env[key]; ok {
+			return !strings.Contains(v, "${")
+		}
+	case "headers":
+		if v, ok := cs.Headers[key]; ok {
+			return !strings.Contains(v, "${")
+		}
+	}
+	return false
+}
+
+// secretFixScope describes where pressing v will write for a secret
+// finding (used by the Audit detail pane).
+func (m Model) secretFixScope(f audit.Finding) string {
+	if f.Tool == "canonical" {
+		return "canonical.json"
+	}
+	if cs, err := m.sc.CanonicalServer(f.Name); err == nil && cs != nil && canonicalHasLiteral(cs, secretSourceForFinding(f), f.Key) {
+		return "canonical.json"
+	}
+	return f.Tool + " config"
+}
+
+func secretSourceForFinding(f audit.Finding) string {
+	if strings.Contains(f.Message, "credential in env ") {
+		return "env"
+	}
+	if strings.Contains(f.Message, "credential in headers ") {
+		return "headers"
+	}
+	return ""
 }
 
 func deriveEnvName(key string) string {

@@ -213,6 +213,13 @@ func parseServerEntries(raw any, toolName string, disabledKey bool) []config.MCP
 // aliases across tools (cmd, envs, environment, serverUrl, uri,
 // httpUrl, array-style command). Entries with no addressable payload
 // (no command/url/state key) are skipped — e.g. Zed extension stubs.
+// ParseServerEntry parses one raw server map using the same aliases and
+// normalization the scanner applies (used by the TUI JSON import flow).
+func ParseServerEntry(fields map[string]any, name, toolName string) config.MCPServer {
+	srv, _ := parseServerEntry(fields, name, toolName, false)
+	return srv
+}
+
 func parseServerEntry(fields map[string]any, name, toolName string, disabledKey bool) (config.MCPServer, bool) {
 	server := config.MCPServer{
 		Name:    name,
@@ -296,7 +303,7 @@ func parseServerEntry(fields map[string]any, name, toolName string, disabledKey 
 			names := coerceStringSlice(tools)
 			server.Enabled = len(names) > 0
 			hasStateKey = true
-			if len(names) > 0 && !(len(names) == 1 && names[0] == "*") {
+			if len(names) > 0 && (len(names) != 1 || names[0] != "*") {
 				server.Tools = names
 			}
 		}

@@ -28,6 +28,8 @@ const (
 	overlayMarket
 	overlayInstall
 	overlayServerEdit
+	overlayServerImport
+	overlayPresets
 	overlaySync
 	overlayProfiles
 	overlayLog
@@ -46,7 +48,7 @@ type overlayFrame struct {
 // overlayOpen reports modal state: any overlay owns the screen and the
 // base layer is inert.
 func (m Model) overlayOpen() bool {
-	return m.showPalette || m.showDetail || m.showMarket || m.showInstall || m.showServerEdit || m.showSync || m.showProfiles || m.showLog || m.showToolFilter || m.showHelp || m.showConfirm
+	return m.showPalette || m.showDetail || m.showMarket || m.showInstall || m.showServerEdit || m.showServerImport || m.showPresets || m.showSync || m.showProfiles || m.showLog || m.showToolFilter || m.showHelp || m.showConfirm
 }
 
 // openOverlay shows one overlay, saving focus first.
@@ -64,6 +66,10 @@ func (m *Model) openOverlay(o overlay) {
 		m.showInstall = true
 	case overlayServerEdit:
 		m.showServerEdit = true
+	case overlayServerImport:
+		m.showServerImport = true
+	case overlayPresets:
+		m.showPresets = true
 	case overlaySync:
 		m.showSync = true
 	case overlayProfiles:
@@ -92,6 +98,10 @@ func (m Model) topOverlay() (overlay, bool) {
 		return overlayInstall, true
 	case m.showServerEdit:
 		return overlayServerEdit, true
+	case m.showServerImport:
+		return overlayServerImport, true
+	case m.showPresets:
+		return overlayPresets, true
 	case m.showSync:
 		return overlaySync, true
 	case m.showProfiles:
@@ -137,12 +147,20 @@ func (m *Model) closeTopOverlay() {
 		m.showServerEdit = false
 		m.serverFields = nil
 		m.serverEditErr = ""
+	case overlayServerImport:
+		m.showServerImport = false
+		m.serverImportErr = ""
+		m.serverImportInput.Blur()
+	case overlayPresets:
+		m.showPresets = false
 	case overlaySync:
 		m.showSync = false
 	case overlayProfiles:
 		m.showProfiles = false
 		m.profileCreating = false
 		m.profileInput.Blur()
+		m.profileEditing = false
+		m.profileEditFields = nil
 	case overlayLog:
 		m.showLog = false
 	case overlayToolFilter:
@@ -176,6 +194,12 @@ func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.showServerEdit {
 		return m.serverEditKey(msg)
+	}
+	if m.showServerImport {
+		return m.serverImportKey(msg)
+	}
+	if m.showPresets {
+		return m.presetsKey(msg)
 	}
 	if m.showProfiles {
 		return m.profilesKey(msg)

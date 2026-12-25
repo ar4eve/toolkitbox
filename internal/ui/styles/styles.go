@@ -114,14 +114,11 @@ var (
 
 func Init() {
 	mono = os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb"
-	dark := true
 	// Guarded to real terminals: in CI/pipes the query is meaningless
 	// and would flip the palette unexpectedly (e.g. under go test).
 	// v2 moved detection behind an explicit writer; compat preserves
 	// the v1 stdin/stdout behavior.
-	if !mono && stdoutIsTTY() && !compat.HasDarkBackground {
-		dark = false
-	}
+	dark := mono || !stdoutIsTTY() || compat.HasDarkBackground
 	themeName = "storm"
 	darkMode = dark
 	themeFromEnv() // TOOLKITBOX_THEME picks the family; default storm

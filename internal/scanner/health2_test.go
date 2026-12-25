@@ -69,7 +69,7 @@ func TestHandshakeRemotePostWithHeaders(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuth, gotMethod = r.Header.Get("Authorization"), r.Method
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","capabilities":{}}}`))
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2024-11-05","capabilities":{}}}`))
 	}))
 	defer srv.Close()
 	h, _ := ProbeServer(config.MCPServer{Name: "r", URL: srv.URL, Headers: map[string]string{"Authorization": "Bearer test"}})

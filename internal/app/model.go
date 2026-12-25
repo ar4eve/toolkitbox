@@ -54,6 +54,8 @@ const (
 	confirmSecretFix
 	confirmSkillRemove
 	confirmSkillsUpdate
+	confirmProjectInit
+	confirmClientSecretFix
 )
 
 type pendingAction struct {
@@ -76,6 +78,8 @@ type pendingAction struct {
 	installGlobal bool
 	installAgents []string
 	healthServers []config.MCPServer
+	secretClient  bool
+	secretServer  config.MCPServer
 }
 
 type Model struct {
@@ -148,6 +152,7 @@ type Model struct {
 	// status line. showSync owns the screen; syncRes holds per-tool
 	// change counts and syncLines the human diff.
 	showSync  bool
+	syncFull  bool
 	syncRes   map[string]int
 	syncLines []string
 	syncErr   string
@@ -159,12 +164,26 @@ type Model struct {
 	auditMemo    *auditMemo
 
 	// Profiles overlay (tool budgets stored in canonical.json).
-	showProfiles     bool
-	profileSel       int
-	profileCreating  bool
-	profileErr       string
-	profileInput     textinput.Model
-	profileInputInit bool
+	showProfiles      bool
+	profileSel        int
+	profileCreating   bool
+	profileErr        string
+	profileInput      textinput.Model
+	profileInputInit  bool
+	profileEditing    bool
+	profileEditOrig   string
+	profileEditFields []textinput.Model
+	profileEditFocus  int
+
+	// Server import overlay (paste one-line mcpServers JSON into the editor).
+	showServerImport  bool
+	serverImportInput textinput.Model
+	serverImportErr   string
+	serverImportInit  bool
+
+	// Curated preset browser (pinned npx packages).
+	showPresets bool
+	presetSel   int
 
 	// Command log overlay (apply / undo / redo history).
 	showLog   bool
@@ -176,6 +195,8 @@ type Model struct {
 	toolFilterAllow  textinput.Model
 	toolFilterDeny   textinput.Model
 	toolFilterFocus  int
+	toolFilterSel    int
+	toolFilterKnown  []string
 	toolFilterErr    string
 	toolFilterInit   bool
 
@@ -186,6 +207,8 @@ type Model struct {
 	serverEditFocus    int
 	serverEditOriginal string
 	serverEditErr      string
+	serverTestResult   string
+	serverTestPending  bool
 
 	// Marketplace install target picker (scope + agent directories).
 	showInstall   bool
@@ -221,6 +244,7 @@ type healthDoneMsg struct {
 	health     string
 	msg        string
 	tools      int
+	names      []string
 }
 type healthAllDoneMsg struct {
 	servers []config.MCPServer
@@ -233,8 +257,10 @@ type marketDoneMsg struct {
 }
 type editorDoneMsg struct{ err error }
 type installDoneMsg struct {
-	err   error
-	label string
+	err     error
+	label   string
+	snapDir string
+	desc    string
 }
 
 // workPending reports whether background work is in flight. The spinner
@@ -289,12 +315,21 @@ func (m *Model) refreshComponentStyles() {
 		m.toolFilterAllow.SetStyles(searchFieldStyles())
 		m.toolFilterDeny.SetStyles(searchFieldStyles())
 	}
+	if m.serverImportInit {
+		m.serverImportInput.SetStyles(searchFieldStyles())
+	}
+	for i := range m.profileEditFields {
+		m.profileEditFields[i].SetStyles(searchFieldStyles())
+	}
+	for i := range m.serverFields {
+		m.serverFields[i].SetStyles(searchFieldStyles())
+	}
 	m.helpM.Styles = footerHelpStyles()
 	m.spin.Style = styles.StatusHint
 }
 
 func New() Model {
-	st, _ := settings.Load(config.UserHome())
+	st, settingsErr := settings.Load(config.UserHome())
 	st = settings.Normalize(st)
 	styles.Init()
 	if st.Theme != "" && strings.TrimSpace(os.Getenv("TOOLKITBOX_THEME")) == "" {
@@ -331,6 +366,10 @@ func New() Model {
 		pinBG:            !st.FollowBackground(),
 		probeWorkers:     st.ProbeWorkers,
 		auditMemo:        &auditMemo{},
+	}
+	m.loadBaselineRegressions()
+	if settingsErr != nil {
+		m.statusMsg = "config.json invalid: " + settingsErr.Error() + " (using defaults)"
 	}
 	return m
 }
@@ -389,6 +428,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.sc = msg.sc
 		m.loading = false
 		m.refreshing = false
+		m.loadBaselineRegressions()
 		m.clampSelections()
 		return m, nil
 
@@ -398,26 +438,35 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.errorMsg = "Scan failed: " + msg.err.Error()
 		return m, m.showToast("", m.errorMsg, toastErr, 0)
 
+	case serverEditTestMsg:
+		m.serverTestPending = false
+		if msg.res.Status == "ok" {
+			m.serverTestResult = fmt.Sprintf("ok · %s", msg.res.Message)
+		} else {
+			m.serverTestResult = msg.res.Status + ": " + msg.res.Message
+		}
+		return m, nil
+
 	case healthDoneMsg:
-		srv := config.MCPServer{
-			Tool:       msg.tool,
+		srv := config.MCPServer{Tool: msg.tool,
 			Name:       msg.name,
 			Scope:      msg.scope,
 			SourcePath: msg.sourcePath,
 		}
-		m.sc.SetHealthResult(srv, msg.health, msg.msg, msg.tools)
+		m.sc.SetHealthResultNames(srv, msg.health, msg.msg, msg.tools, msg.names)
 		m.recordHealthBaseline([]config.MCPServer{srv}, []scanner.ProbeResult{{
-			Status: msg.health, Message: msg.msg, Tools: msg.tools,
+			Status: msg.health, Message: msg.msg, Tools: msg.tools, ToolNames: msg.names,
 		}})
 		m.healthPending = false
 		m.healthTarget = ""
-		if msg.health == "ok" {
+		switch msg.health {
+		case "ok":
 			m.statusMsg = "✓ " + msg.name + " healthy: " + msg.msg
 			return m, m.showToast("", m.statusMsg, toastOk, 0)
-		} else if msg.health == "fail" {
+		case "fail":
 			m.errorMsg = "✘ " + msg.name + " unhealthy: " + msg.msg
 			return m, m.showToast("", m.errorMsg, toastErr, 0)
-		} else {
+		default:
 			m.statusMsg = msg.name + " health unknown: " + msg.msg
 			return m, m.showToast("", m.statusMsg, toastInfo, 0)
 		}
@@ -431,7 +480,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				break
 			}
 			res := msg.results[i]
-			m.sc.SetHealthResult(srv, res.Status, res.Message, res.Tools)
+			m.sc.SetHealthResultNames(srv, res.Status, res.Message, res.Tools, res.ToolNames)
 			switch res.Status {
 			case "ok":
 				okN++
@@ -480,8 +529,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 
 	case installDoneMsg:
+		if msg.snapDir != "" {
+			if msg.err != nil {
+				_ = m.sc.AbortSkillSnapshot(msg.snapDir)
+				m.errorMsg = "Skill operation failed and was rolled back: " + msg.err.Error()
+				return m, tea.Batch(m.rescanCmd(), m.showToast("", m.errorMsg, toastErr, 0))
+			}
+			m.sc.CommitSkillSnapshot(msg.snapDir, msg.desc)
+		}
 		if msg.err != nil {
-			m.errorMsg = "Install failed: " + msg.err.Error()
+			m.errorMsg = "Skill operation failed: " + msg.err.Error()
 			return m, m.showToast("", m.errorMsg, toastErr, 0)
 		}
 		label := msg.label
@@ -661,6 +718,7 @@ func healthCheckCmd(srv config.MCPServer) tea.Cmd {
 			health:     r.Status,
 			msg:        r.Message,
 			tools:      r.Tools,
+			names:      r.ToolNames,
 		}
 	}
 }
@@ -923,6 +981,21 @@ func (m Model) execPending() (tea.Model, tea.Cmd) {
 			m.statusMsg = fmt.Sprintf("Replaced literal %s in canonical %s with ${%s} · export %s, then S syncs", act.secretKey, act.serverName, act.envVar, act.envVar)
 		}
 
+	case confirmClientSecretFix:
+		if err := m.sc.ReplaceClientSecret(act.secretServer, act.secretSource, act.secretKey, act.envVar); err != nil {
+			m.errorMsg = "Replace secret failed: " + err.Error()
+		} else {
+			m.statusMsg = fmt.Sprintf("Replaced literal %s in %s/%s with ${%s} · export %s in your shell", act.secretKey, act.secretServer.Tool, act.secretServer.Name, act.envVar, act.envVar)
+		}
+
+	case confirmProjectInit:
+		path, count, err := m.sc.InitProjectCanonical()
+		if err != nil {
+			m.errorMsg = "Project canonical init failed: " + err.Error()
+		} else {
+			m.statusMsg = fmt.Sprintf("Created project canonical (%d server%s) at %s · S previews project sync", count, plural(count), displayPath(m.sc.Home(), path))
+		}
+
 	case confirmSkillRemove:
 		if len(act.installAgents) == 0 || act.marketSkill == "" {
 			m.errorMsg = "Missing skill removal target"
@@ -931,16 +1004,12 @@ func (m Model) execPending() (tea.Model, tea.Cmd) {
 		args := skillRemoveArgs(act.marketSkill, act.installGlobal, act.installAgents[0])
 		c := exec.Command("npx", args...)
 		m.statusMsg = "Removing skill " + act.marketSkill + "…"
-		return m, tea.ExecProcess(c, func(err error) tea.Msg {
-			return installDoneMsg{err: err, label: "Skill removed"}
-		})
+		return m, m.skillExecCmd(c, "Skill removed", "Remove skill "+act.marketSkill+" via skills CLI")
 
 	case confirmSkillsUpdate:
 		c := exec.Command("npx", "skills", "update", "-y")
 		m.statusMsg = "Updating installed skills…"
-		return m, tea.ExecProcess(c, func(err error) tea.Msg {
-			return installDoneMsg{err: err, label: "Skills updated"}
-		})
+		return m, m.skillExecCmd(c, "Skills updated", "Update installed skills via skills CLI")
 
 	case confirmHealth:
 		server := m.sc.MCPServers()[act.mcp.idx]
@@ -971,11 +1040,22 @@ func (m Model) execPending() (tea.Model, tea.Cmd) {
 			scope = "global"
 		}
 		m.statusMsg = "Installing " + act.marketSkill + " (" + scope + ") from " + act.marketSource + "…"
-		return m, tea.ExecProcess(c, func(err error) tea.Msg {
-			return installDoneMsg{err: err}
-		})
+		return m, m.skillExecCmd(c, "Skill installed", "Install skill "+act.marketSkill+" via skills CLI")
 	}
 	return m, nil
+}
+
+// skillExecCmd snapshots skill directories before an external skills CLI
+// run so it can be rolled back on failure and undone from history.
+func (m *Model) skillExecCmd(c *exec.Cmd, label, desc string) tea.Cmd {
+	snapDir, err := m.sc.BeginSkillSnapshot()
+	if err != nil {
+		m.errorMsg = "Cannot snapshot skills before operation: " + err.Error()
+		return nil
+	}
+	return tea.ExecProcess(c, func(err error) tea.Msg {
+		return installDoneMsg{err: err, label: label, snapDir: snapDir, desc: desc}
+	})
 }
 
 func (m *Model) toggleAllListed(enable bool) (int, error) {

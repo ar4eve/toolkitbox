@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -105,6 +106,29 @@ func serverLabel(result map[string]any) string {
 	return name
 }
 
+// toolNames extracts the sorted tool names exposed via tools/list.
+func toolNames(result map[string]any) []string {
+	if result == nil {
+		return nil
+	}
+	tools, ok := result["tools"].([]any)
+	if !ok {
+		return nil
+	}
+	names := make([]string, 0, len(tools))
+	for _, t := range tools {
+		m, ok := t.(map[string]any)
+		if !ok {
+			continue
+		}
+		if n, _ := m["name"].(string); n != "" {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
 func toolCount(result map[string]any) int {
 	if result == nil {
 		return 0
@@ -159,7 +183,7 @@ func isAuthChallenge(resp *http.Response) bool {
 	return strings.Contains(challenge, "bearer")
 }
 
-func healthCheckRemote(url string, headers map[string]string) (string, string, int) {
+func healthCheckRemote(url string, headers map[string]string, namesOut *[]string) (string, string, int) {
 	// Streamable-HTTP style: initialize, wait for its response, send
 	// notifications/initialized, then tools/list. Stored headers (the
 	// server's own auth from the user's config) are sent on every request
@@ -222,6 +246,9 @@ func healthCheckRemote(url string, headers map[string]string) (string, string, i
 		return "fail", "tools/list: missing result", 0
 	}
 	tools := toolCount(listEnv.Result)
+	if namesOut != nil {
+		*namesOut = toolNames(listEnv.Result)
+	}
 	msg := fmt.Sprintf("%d tools", tools)
 	if label != "" {
 		msg += " · " + label
@@ -247,7 +274,7 @@ func healthCheckRemoteGet(url string, headers map[string]string) (string, string
 	if err != nil {
 		return "fail", firstLine(err.Error()), 0
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 200 && resp.StatusCode < 400 {
 		return "ok", fmt.Sprintf("HTTP %d", resp.StatusCode), 0
 	}
@@ -310,7 +337,7 @@ func readRPCResponse(lr *stdioLineReader, wantID string, timeout time.Duration) 
 	}
 }
 
-func healthCheckStdio(cmd string, args []string, env map[string]string) (string, string, int) {
+func healthCheckStdio(cmd string, args []string, env map[string]string, namesOut *[]string) (string, string, int) {
 	if cmd == "" {
 		return "", "no command", 0
 	}
@@ -407,6 +434,9 @@ func healthCheckStdio(cmd string, args []string, env map[string]string) (string,
 		return "fail", "tools/list: missing result", 0
 	}
 	tools := toolCount(listEnv.Result)
+	if namesOut != nil {
+		*namesOut = toolNames(listEnv.Result)
+	}
 	stop()
 
 	msg := fmt.Sprintf("%d tools", tools)
@@ -426,20 +456,23 @@ func firstLine(s string) string {
 // ProbeResult is the structured outcome of a health probe. Tools is the
 // number of tool definitions the server exposed via tools/list.
 type ProbeResult struct {
-	Status  string // "ok", "fail", "auth", or "" when there is nothing to probe
-	Message string
-	Tools   int
+	Status    string // "ok", "fail", "auth", or "" when there is nothing to probe
+	Message   string
+	Tools     int
+	ToolNames []string // names from tools/list on a successful probe
 }
 
 // ProbeServerDetailed runs the health probe for a server copy WITHOUT
 // mutating the snapshot, so it is safe from a background tea.Cmd goroutine.
 func ProbeServerDetailed(m config.MCPServer) ProbeResult {
 	if m.URL != "" {
-		status, msg, tools := healthCheckRemote(m.URL, m.Headers)
-		return ProbeResult{Status: status, Message: msg, Tools: tools}
+		var names []string
+		status, msg, tools := healthCheckRemote(m.URL, m.Headers, &names)
+		return ProbeResult{Status: status, Message: msg, Tools: tools, ToolNames: names}
 	}
-	status, msg, tools := healthCheckStdio(m.Command, m.Args, m.Env)
-	return ProbeResult{Status: status, Message: msg, Tools: tools}
+	var names []string
+	status, msg, tools := healthCheckStdio(m.Command, m.Args, m.Env, &names)
+	return ProbeResult{Status: status, Message: msg, Tools: tools, ToolNames: names}
 }
 
 // ProbeServer keeps the original two-value API for the TUI and older callers.
@@ -451,11 +484,21 @@ func ProbeServer(m config.MCPServer) (string, string) {
 // SetHealthResult records a probe result plus its tools/list count for
 // one exact server identity (scope + source path + name).
 func (s *Scanner) SetHealthResult(server config.MCPServer, h, msg string, tools int) {
+	s.SetHealthResultNames(server, h, msg, tools, nil)
+}
+
+// SetHealthResultNames records a probe result including the discovered
+// tools/list names for one exact server identity.
+func (s *Scanner) SetHealthResultNames(server config.MCPServer, h, msg string, tools int, names []string) {
 	if s.health == nil {
 		s.health = map[string]healthState{}
 	}
 	key := server.Key()
-	s.health[key] = healthState{status: h, msg: msg, tools: tools, checked: time.Now()}
+	if names != nil {
+		names = append([]string(nil), names...)
+		sort.Strings(names)
+	}
+	s.health[key] = healthState{status: h, msg: msg, tools: tools, toolNames: names, checked: time.Now()}
 	s.bumpRev()
 	for i := range s.snap.MCPServers {
 		m := &s.snap.MCPServers[i]
@@ -482,7 +525,37 @@ func (s *Scanner) CachedProbe(m config.MCPServer) ProbeResult {
 	if !ok || h.status == "" {
 		return ProbeResult{}
 	}
-	return ProbeResult{Status: h.status, Message: h.msg, Tools: h.tools}
+	return ProbeResult{Status: h.status, Message: h.msg, Tools: h.tools, ToolNames: append([]string(nil), h.toolNames...)}
+}
+
+// CachedToolNames returns the tools/list names discovered for this exact
+// server copy on the last successful probe.
+func (s *Scanner) CachedToolNames(m config.MCPServer) []string {
+	h, ok := s.health[m.Key()]
+	if !ok {
+		return nil
+	}
+	return append([]string(nil), h.toolNames...)
+}
+
+// KnownToolNames returns sorted, deduplicated tool names discovered for
+// any probed copy of a server name across tools.
+func (s *Scanner) KnownToolNames(serverName string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range s.snap.MCPServers {
+		if m.Name != serverName {
+			continue
+		}
+		for _, n := range s.CachedToolNames(m) {
+			if !seen[n] {
+				seen[n] = true
+				out = append(out, n)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // ProbeConcurrent runs probe over servers with bounded workers, preserving

@@ -223,15 +223,6 @@ func wrapKV(s string, firstW, restW int) []string {
 	return lines
 }
 
-func onOff(b bool) string {
-	if b {
-		return "on"
-	}
-	return "off"
-}
-
-// detailLines builds the inspect body for the current selection.
-// All lines are plain-text widths ≤ w (styles applied inline).
 func (m Model) detailLines(w int) []string {
 	switch m.activeTab {
 	case TabTools:
@@ -321,9 +312,15 @@ func detailTool(m Model, idx, w int) []string {
 		lines = append(lines, kv("Scope", strings.Join(scopes, " · ")+" scoped", w)...)
 	}
 	loaded := 0
+	type serverLoad struct {
+		name  string
+		tools int
+	}
+	var loads []serverLoad
 	for _, s := range t.MCPServers {
 		if res := m.sc.CachedProbe(s); res.Tools > 0 {
 			loaded += res.Tools
+			loads = append(loads, serverLoad{name: s.Name, tools: res.Tools})
 		}
 	}
 	if loaded > 0 {
@@ -332,6 +329,21 @@ func detailTool(m Model, idx, w int) []string {
 			label += " · over budget"
 		}
 		lines = append(lines, kv("Loaded", label, w)...)
+		sort.Slice(loads, func(i, j int) bool {
+			if loads[i].tools != loads[j].tools {
+				return loads[i].tools > loads[j].tools
+			}
+			return loads[i].name < loads[j].name
+		})
+		var parts []string
+		for i, l := range loads {
+			if i >= 6 {
+				parts = append(parts, fmt.Sprintf("+%d more", len(loads)-6))
+				break
+			}
+			parts = append(parts, fmt.Sprintf("%s %d", l.name, l.tools))
+		}
+		lines = append(lines, kv("By server", strings.Join(parts, " · "), w)...)
 	}
 	lines = append(lines, kv("Skills", fmt.Sprintf("%d", len(t.Skills)), w)...)
 	lines = append(lines, kv("Agents", fmt.Sprintf("%d", len(t.Agents)), w)...)
@@ -409,11 +421,19 @@ func detailMCP(m Model, idx, w int) []string {
 	if res := m.sc.CachedProbe(s); res.Tools > 0 && res.Status == "ok" {
 		lines = append(lines, kv("Tools", fmt.Sprintf("%d definitions", res.Tools), w)...)
 	}
+	if names := m.sc.CachedToolNames(s); len(names) > 0 {
+		lines = append(lines, kv("Tool list", strings.Join(names, ", "), w)...)
+	}
 	if checked := m.sc.HealthCheckedAt(s); !checked.IsZero() {
 		lines = append(lines, kv("Checked", checked.Format("2006-01-02 15:04:05"), w)...)
 	}
 	if s.Drift {
 		lines = append(lines, kv("Drift", "press c to adopt this definition as canonical", w)...)
+	}
+	if cs, err := m.sc.CanonicalServer(s.Name); err == nil && cs != nil {
+		if diffs := scanner.DiffServerFields(s, *cs); len(diffs) > 0 {
+			lines = append(lines, kv("Canonical diff", strings.Join(diffs, "; "), w)...)
+		}
 	}
 	if len(s.Tools) > 0 {
 		lines = append(lines, kv("Tool allow", strings.Join(s.Tools, ", "), w)...)

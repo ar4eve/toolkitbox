@@ -17,9 +17,6 @@ func (m Model) matchQuery(candidates ...string) bool {
 		}
 		return false
 	}
-	if q == "drift" || q == "drift:true" {
-		// caller must pass drift token as candidate; fallback to substring
-	}
 	for _, candidate := range candidates {
 		if strings.Contains(strings.ToLower(candidate), q) {
 			return true
@@ -70,7 +67,8 @@ func (m Model) filteredMCPRefs() []ref {
 		if s.Enabled {
 			enabledTok = "enabled"
 		}
-		if m.matchQuery(s.Name, s.Tool, s.Command, s.URL, driftTok, enabledTok, strings.Join(s.Args, " ")) {
+		names := m.sc.CachedToolNames(s)
+		if m.matchQuery(s.Name, s.Tool, s.Command, s.URL, driftTok, enabledTok, strings.Join(s.Args, " "), strings.Join(names, " ")) {
 			refs = append(refs, ref{idx: i})
 		}
 	}

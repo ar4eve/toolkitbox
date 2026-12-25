@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -56,9 +57,79 @@ func (m *Model) openProfiles() {
 	m.showProfiles = true
 	m.profileSel = 0
 	m.profileCreating = false
+	m.profileEditing = false
+	m.profileEditFields = nil
 	m.profileErr = ""
 	m.profileInput.SetValue("")
 	m.openOverlay(overlayProfiles)
+}
+
+func (m *Model) openProfileEditor(p scanner.ProfileInfo) {
+	makeInput := func(value, placeholder string) textinput.Model {
+		in := textinput.New()
+		in.Prompt = "› "
+		in.Placeholder = placeholder
+		in.SetStyles(searchFieldStyles())
+		in.SetValue(value)
+		in.SetWidth(overlayBodyWidth(*m) - 4)
+		return in
+	}
+	m.profileEditFields = []textinput.Model{
+		makeInput(p.Name, "name"),
+		makeInput(p.Description, "description"),
+		makeInput(strings.Join(p.Servers, ", "), "servers (comma separated)"),
+		makeInput(strings.Join(p.Tools, ", "), "tools (blank = all clients)"),
+	}
+	m.profileEditOrig = p.Name
+	m.profileEditing = true
+	m.profileCreating = false
+	m.profileErr = ""
+	m.profileEditFocus = 0
+	m.profileEditFields[0].Focus()
+}
+
+func (m *Model) cancelProfileEdit() {
+	m.profileEditing = false
+	for i := range m.profileEditFields {
+		m.profileEditFields[i].Blur()
+	}
+	m.profileEditFields = nil
+	m.profileErr = ""
+}
+
+func (m Model) profileEditKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	n := len(m.profileEditFields)
+	if n == 0 {
+		return m, nil
+	}
+	switch msg.String() {
+	case "tab", "down":
+		m.profileEditFields[m.profileEditFocus].Blur()
+		m.profileEditFocus = (m.profileEditFocus + 1) % n
+		m.profileEditFields[m.profileEditFocus].Focus()
+		return m, nil
+	case "shift+tab", "up":
+		m.profileEditFields[m.profileEditFocus].Blur()
+		m.profileEditFocus = (m.profileEditFocus - 1 + n) % n
+		m.profileEditFields[m.profileEditFocus].Focus()
+		return m, nil
+	case "enter":
+		orig := m.profileEditOrig
+		name := strings.TrimSpace(m.profileEditFields[0].Value())
+		desc := strings.TrimSpace(m.profileEditFields[1].Value())
+		servers := splitToolList(m.profileEditFields[2].Value())
+		tools := splitToolList(m.profileEditFields[3].Value())
+		if err := m.sc.UpdateProfile(orig, name, desc, servers, tools); err != nil {
+			m.profileErr = err.Error()
+			return m, nil
+		}
+		m.cancelProfileEdit()
+		m.statusMsg = fmt.Sprintf("Updated profile %s (%d servers, %d target tools) · S previews sync", name, len(servers), len(tools))
+		return m, nil
+	}
+	var cmd tea.Cmd
+	m.profileEditFields[m.profileEditFocus], cmd = m.profileEditFields[m.profileEditFocus].Update(msg)
+	return m, cmd
 }
 
 func (m Model) profileEntries() ([]scanner.ProfileInfo, string, error) {
@@ -92,6 +163,9 @@ func (m Model) profilesKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	entries, _, err := m.profileEntries()
 	if err != nil {
 		m.profileErr = err.Error()
+	}
+	if m.profileEditing {
+		return m.profileEditKey(msg)
 	}
 	if m.profileCreating {
 		switch key {
@@ -143,6 +217,13 @@ func (m Model) profilesKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.profileErr = ""
 		m.profileInput.SetValue("")
 		m.profileInput.Focus()
+		return m, nil
+	case "e":
+		if m.profileSel == 0 {
+			m.profileErr = "Select a profile row to edit (all servers cannot be edited)"
+			return m, nil
+		}
+		m.openProfileEditor(entries[m.profileSel-1])
 		return m, nil
 	case "d":
 		if m.profileSel == 0 {
@@ -246,6 +327,22 @@ func (m Model) profilesView() string {
 	if end < total {
 		lines = append(lines, styles.PanelMeta.Render(fmt.Sprintf("… +%d more", total-end)))
 	}
+	if m.profileEditing && len(m.profileEditFields) == 4 {
+		labels := []string{"Name", "Description", "Servers (comma separated)", "Target tools (blank = all)"}
+		lines = append(lines, "", styles.PanelMeta.Render(truncatePlain("Edit profile "+m.profileEditOrig, bodyW)))
+		for i, f := range m.profileEditFields {
+			marker := "  "
+			if i == m.profileEditFocus {
+				marker = "› "
+			}
+			lines = append(lines, styles.PanelMeta.Render(truncatePlain(marker+labels[i], bodyW)))
+			view := f.View()
+			if i == m.profileEditFocus {
+				view = styles.DialogContent.Render(view)
+			}
+			lines = append(lines, truncatePlain(view, bodyW))
+		}
+	}
 	if m.profileCreating {
 		src := m.profileSourceNames()
 		lines = append(lines, "",
@@ -256,9 +353,12 @@ func (m Model) profilesView() string {
 	if m.profileErr != "" {
 		lines = append(lines, "", styles.StatusErr.Render(truncatePlain("✘ "+m.profileErr, bodyW)))
 	}
-	hint := "↑↓ select · enter activate · n new from marked/listed MCPs · d delete · esc closes"
+	hint := "↑↓ select · enter activate · n new from marked/listed MCPs · e edit · d delete · esc closes"
 	if m.profileCreating {
 		hint = "type profile name · enter save · esc cancel"
+	}
+	if m.profileEditing {
+		hint = "tab/↑↓ field · enter saves profile · esc cancels edit"
 	}
 	lines = append(lines, "", styles.EmptyHint.Render(truncatePlain(hint, bodyW)))
 	return styles.DialogBox.Render(title + "\n\n" + strings.Join(lines, "\n"))
@@ -354,6 +454,8 @@ func (m *Model) openToolFilter() {
 	}
 	m.ensureToolFilterInputs()
 	m.toolFilterServer = srv
+	m.toolFilterKnown = m.sc.KnownToolNames(srv.Name)
+	m.toolFilterSel = 0
 	m.toolFilterAllow.SetValue(strings.Join(allow, ", "))
 	m.toolFilterDeny.SetValue(strings.Join(deny, ", "))
 	m.toolFilterAllow.SetWidth(overlayBodyWidth(*m) - 4)
@@ -363,6 +465,63 @@ func (m *Model) openToolFilter() {
 	m.toolFilterDeny.Blur()
 	m.toolFilterErr = ""
 	m.openOverlay(overlayToolFilter)
+}
+
+func unknownFilterNames(allow, deny, known []string) []string {
+	if len(known) == 0 {
+		return nil
+	}
+	valid := map[string]bool{}
+	for _, n := range known {
+		valid[n] = true
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, list := range [][]string{allow, deny} {
+		for _, n := range list {
+			if !valid[n] && !seen[n] {
+				seen[n] = true
+				out = append(out, n)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func containsString(list []string, want string) bool {
+	for _, v := range list {
+		if v == want {
+			return true
+		}
+	}
+	return false
+}
+
+func removeString(list []string, drop string) []string {
+	out := make([]string, 0, len(list))
+	for _, v := range list {
+		if v != drop {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func (m *Model) cycleToolFilterFocus(step int) {
+	count := 2
+	if len(m.toolFilterKnown) > 0 {
+		count = 3
+	}
+	m.toolFilterFocus = (m.toolFilterFocus + step + count) % count
+	m.toolFilterAllow.Blur()
+	m.toolFilterDeny.Blur()
+	switch m.toolFilterFocus {
+	case 0:
+		m.toolFilterAllow.Focus()
+	case 1:
+		m.toolFilterDeny.Focus()
+	}
 }
 
 func splitToolList(raw string) []string {
@@ -379,17 +538,29 @@ func splitToolList(raw string) []string {
 }
 
 func (m Model) toolFilterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "tab", "shift+tab", "up", "down":
-		if m.toolFilterFocus == 0 {
-			m.toolFilterFocus = 1
-			m.toolFilterAllow.Blur()
-			m.toolFilterDeny.Focus()
-		} else {
-			m.toolFilterFocus = 0
-			m.toolFilterDeny.Blur()
-			m.toolFilterAllow.Focus()
+	key := msg.String()
+	switch key {
+	case "tab":
+		m.cycleToolFilterFocus(1)
+		return m, nil
+	case "shift+tab":
+		m.cycleToolFilterFocus(-1)
+		return m, nil
+	case "up", "down":
+		if m.toolFilterFocus == 2 && len(m.toolFilterKnown) > 0 {
+			n := len(m.toolFilterKnown)
+			step := -1
+			if key == "down" {
+				step = 1
+			}
+			m.toolFilterSel = (m.toolFilterSel + step + n) % n
+			return m, nil
 		}
+		step := 1
+		if key == "up" {
+			step = -1
+		}
+		m.cycleToolFilterFocus(step)
 		return m, nil
 	case "enter":
 		allow := splitToolList(m.toolFilterAllow.Value())
@@ -399,8 +570,31 @@ func (m Model) toolFilterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		name := m.toolFilterServer.Name
+		unknown := unknownFilterNames(allow, deny, m.toolFilterKnown)
 		m.closeTopOverlay()
-		m.statusMsg = "Saved tool filter for " + name + " in canonical.json · S syncs (Gemini/Qwen/Codex/Crush/Copilot)"
+		if len(unknown) > 0 {
+			m.statusMsg = "Saved tool filter for " + name + " · unknown tool" + plural(len(unknown)) + ": " + strings.Join(unknown, ", ")
+		} else {
+			m.statusMsg = "Saved tool filter for " + name + " in canonical.json · S syncs (Gemini/Qwen/Codex/Crush/Copilot)"
+		}
+		return m, nil
+	}
+	if m.toolFilterFocus == 2 && len(m.toolFilterKnown) > 0 {
+		if key == " " || key == "space" || key == "x" {
+			allow := splitToolList(m.toolFilterAllow.Value())
+			deny := splitToolList(m.toolFilterDeny.Value())
+			name := m.toolFilterKnown[m.toolFilterSel]
+			if containsString(allow, name) {
+				allow = removeString(allow, name)
+			} else {
+				allow = append(allow, name)
+				sort.Strings(allow)
+				deny = removeString(deny, name)
+			}
+			m.toolFilterAllow.SetValue(strings.Join(allow, ", "))
+			m.toolFilterDeny.SetValue(strings.Join(deny, ", "))
+			m.toolFilterErr = ""
+		}
 		return m, nil
 	}
 	var cmd tea.Cmd
@@ -416,6 +610,8 @@ func (m Model) toolFilterView() string {
 	bodyW := overlayBodyWidth(m)
 	srv := m.toolFilterServer
 	title := styles.DialogTitle.Render("Tool filter — " + srv.Name + " (" + srv.Tool + ")")
+	allow := splitToolList(m.toolFilterAllow.Value())
+	deny := splitToolList(m.toolFilterDeny.Value())
 	lines := []string{
 		styles.PanelMeta.Render("Allowlist (comma separated; blank = all tools):"),
 		truncatePlain(m.toolFilterAllow.View(), bodyW),
@@ -423,12 +619,70 @@ func (m Model) toolFilterView() string {
 		styles.PanelMeta.Render("Denylist (comma separated; must not overlap the allowlist):"),
 		truncatePlain(m.toolFilterDeny.View(), bodyW),
 	}
+	if unknown := unknownFilterNames(allow, deny, m.toolFilterKnown); len(unknown) > 0 {
+		lines = append(lines, "", styles.StatusWarn.Render(truncatePlain("! unknown tool"+plural(len(unknown))+": "+strings.Join(unknown, ", "), bodyW)))
+	}
+	if len(m.toolFilterKnown) > 0 {
+		lines = append(lines, "", styles.PanelMeta.Render(truncatePlain("Known tools from last probe (space toggles allowlist):", bodyW)))
+		maxRows := m.height - 22
+		if maxRows < 3 {
+			maxRows = 3
+		}
+		if maxRows > 8 {
+			maxRows = 8
+		}
+		start := 0
+		if m.toolFilterSel >= maxRows {
+			start = m.toolFilterSel - maxRows + 1
+		}
+		if start > len(m.toolFilterKnown)-maxRows {
+			start = len(m.toolFilterKnown) - maxRows
+		}
+		if start < 0 {
+			start = 0
+		}
+		end := start + maxRows
+		if end > len(m.toolFilterKnown) {
+			end = len(m.toolFilterKnown)
+		}
+		if start > 0 {
+			lines = append(lines, styles.PanelMeta.Render(fmt.Sprintf("  … %d above", start)))
+		}
+		for i := start; i < end; i++ {
+			name := m.toolFilterKnown[i]
+			mark := "[ ] "
+			if containsString(allow, name) {
+				mark = "[x] "
+			} else if containsString(deny, name) {
+				mark = "[-] "
+			}
+			marker := "  "
+			if m.toolFilterFocus == 2 && i == m.toolFilterSel {
+				marker = "› "
+			}
+			row := truncatePlain(marker+mark+name, bodyW)
+			if m.toolFilterFocus == 2 && i == m.toolFilterSel {
+				lines = append(lines, styles.SelRow.Render(row))
+			} else {
+				lines = append(lines, styles.DialogContent.Render(row))
+			}
+		}
+		if end < len(m.toolFilterKnown) {
+			lines = append(lines, styles.PanelMeta.Render(fmt.Sprintf("  … %d below", len(m.toolFilterKnown)-end)))
+		}
+	}
 	if m.toolFilterErr != "" {
 		lines = append(lines, "", styles.StatusErr.Render(truncatePlain("✘ "+m.toolFilterErr, bodyW)))
+	}
+	hint := "tab/↑↓ fields · enter saves · esc cancels"
+	if len(m.toolFilterKnown) > 0 {
+		hint = "tab fields · focus list with ↑↓ then space toggles allowlist · enter saves · esc cancels"
+	} else {
+		lines = append(lines, "", styles.PanelMeta.Render(truncatePlain("Run H or ctrl+h on this server to discover tools/list names for a picker.", bodyW)))
 	}
 	lines = append(lines, "",
 		styles.PanelMeta.Render(truncatePlain("Stored in canonical.json; sync writes includeTools/excludeTools (Gemini/Qwen), enabled_tools/disabled_tools (Codex/Crush), tools (Copilot allow only); other clients keep the server unchanged.", bodyW)),
 		"",
-		styles.EmptyHint.Render("tab switches fields · enter saves · esc cancels"))
+		styles.EmptyHint.Render(truncatePlain(hint, bodyW)))
 	return styles.DialogBox.Render(title + "\n\n" + strings.Join(lines, "\n"))
 }

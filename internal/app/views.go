@@ -90,6 +90,10 @@ func (m Model) View() tea.View {
 		content = m.centered(m.installView())
 	case m.showServerEdit:
 		content = m.centered(m.serverEditView())
+	case m.showServerImport:
+		content = m.centered(m.serverImportView())
+	case m.showPresets:
+		content = m.centered(m.presetsView())
 	case m.showSync:
 		content = m.centered(m.syncView())
 	case m.showProfiles:
@@ -952,6 +956,16 @@ func (m Model) statusContext() (left, right string) {
 	}
 	if m.searchQuery != "" {
 		left += fmt.Sprintf(" · /%s", truncatePlain(m.searchQuery, 18))
+	}
+	if scope := m.sc.CanonicalScope(); scope != "" {
+		if m.width >= 100 {
+			left += " · canonical:" + scope
+			if p := m.sc.ActiveProfileName(); p != "" {
+				left += " · profile:" + p
+			}
+		} else if scope == "project" {
+			left += " · [project]"
+		}
 	}
 	if n, r := m.sc.HistoryLen(), m.sc.RedoLen(); n > 0 && r > 0 {
 		right = fmt.Sprintf("u undo (%d) · ^r redo (%d)", n, r)

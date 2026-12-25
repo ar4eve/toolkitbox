@@ -11,8 +11,9 @@ import (
 )
 
 // formatSyncChangeLines groups per-server changes by tool for the preview
-// overlay: "claude  +github  ~fs  -old". Long lists collapse to +N more.
-func formatSyncChangeLines(changes []scanner.SyncChange, width int) []string {
+// overlay: "claude  +github  ~fs  -old". maxTools=0 means show all lines
+// (full diff); width<=4 disables truncation.
+func formatSyncChangeLines(changes []scanner.SyncChange, width, maxTools int) []string {
 	if len(changes) == 0 {
 		return nil
 	}
@@ -24,10 +25,9 @@ func formatSyncChangeLines(changes []scanner.SyncChange, width int) []string {
 		}
 		byTool[c.Tool] = append(byTool[c.Tool], c)
 	}
-	const maxLines = 12
 	var lines []string
 	for _, tool := range order {
-		if len(lines) >= maxLines {
+		if maxTools > 0 && len(lines) >= maxTools {
 			break
 		}
 		var parts []string
@@ -47,17 +47,8 @@ func formatSyncChangeLines(changes []scanner.SyncChange, width int) []string {
 		}
 		lines = append(lines, line)
 	}
-	if len(order) > len(lines) {
-		lines = append(lines, fmt.Sprintf("… +%d more tools", len(order)-len(lines)))
-	} else {
-		// Account for tools partially skipped by maxLines above.
-		shown := 0
-		for _, tool := range order {
-			shown += len(byTool[tool])
-		}
-		if shown > maxLines && len(lines) == maxLines {
-			lines = append(lines, "… more changes truncated")
-		}
+	if maxTools > 0 && len(order) > len(lines) {
+		lines = append(lines, fmt.Sprintf("… +%d more tools (press d for full diff)", len(order)-len(lines)))
 	}
 	return lines
 }
@@ -165,8 +156,14 @@ func (m Model) syncView() string {
 			}
 			rows = append(rows, "", fmt.Sprintf("%d server%s would change", total, plural(total)))
 			body = styles.DialogContent.Render(strings.Join(rows, "\n"))
-			if len(m.syncLines) > 0 {
-				body += "\n\n" + styles.SectionHead.Render("Changes") + "\n" + styles.PanelMeta.Render(strings.Join(m.syncLines, "\n"))
+			lines := m.syncLines
+			mode := "compact"
+			if m.syncFull {
+				lines = formatSyncChangeLines(m.sc.LastSyncChanges(), overlayBodyWidth(m), 0)
+				mode = "full"
+			}
+			if len(lines) > 0 {
+				body += "\n\n" + styles.SectionHead.Render("Changes ("+mode+")") + "\n" + styles.PanelMeta.Render(strings.Join(lines, "\n"))
 			}
 		}
 	}
@@ -185,7 +182,7 @@ func (m Model) syncView() string {
 		}
 		body += "\n" + styles.PanelMeta.Render(strings.Join(rows, "\n"))
 	}
-	hint := styles.EmptyHint.Render("ctrl+s apply · esc cancel · every write is backed up")
+	hint := styles.EmptyHint.Render("ctrl+s apply · d full diff · esc cancel · every write is backed up and undone as one step")
 	return styles.DialogBox.Render(title + "\n\n" + body + "\n\n" + hint)
 }
 

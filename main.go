@@ -32,10 +32,14 @@ Usage:
   toolkitbox --audit      report drift, scan errors and health findings
   toolkitbox --json       dump full snapshot as JSON (works piped)
   toolkitbox --export-canonical [--project]   seed canonical.json from current snapshot
-  toolkitbox --sync-canonical [--dry-run] [--profile name] [--diff]  push canonical → tools
+  toolkitbox --sync-canonical [--dry-run] [--profile name] [--tools a,b] [--diff]  push canonical → tools
   toolkitbox --profile-list | --profile-use name | --profile-delete name
   toolkitbox --profile-set name --servers a,b [--profile-tools claude,cursor] [--profile-desc text]
   toolkitbox --tool-filter server [--allow a,b] [--deny c,d]
+  toolkitbox --validate-canonical | canonical validate   check canonical.json and profiles
+  toolkitbox --find-tool query   search tool names discovered by health probes (baseline)
+  toolkitbox --doctor | doctor   show effective settings, scope, profiles, baseline
+  toolkitbox check --project     exit 1 when repo configs drift from project canonical
   toolkitbox --help       show this help
   toolkitbox --version    show version
 
@@ -49,8 +53,11 @@ Flags:
   --export-canonical      create canonical.json (fails if exists; use --force)
   --project               with --export-canonical: write <repo>/.toolkitbox/canonical.json;
                           sync auto-detects a project canonical and targets project configs
+  --project-dir path      run audit/sync/check/profile/export against another repo path
   --sync-canonical        push canonical to tool configs (honors active profile; --profile all ignores it)
+  --tools a,b             with --sync-canonical: explicit target tools (default auto)
   --diff                  with --sync-canonical: print per-server add/update/remove lines
+                          (combine with --json for structured changes/notes/counts)
   --profile name          with --sync-canonical: sync a specific profile (prunes other canonical servers)
   --profile-list          list profiles and active profile
   --profile-use name      activate a profile ("all" clears it)
@@ -60,17 +67,21 @@ Flags:
   --tool-filter server    set canonical tool allow/deny (--allow a,b --deny c,d)
   --dry-run               with --sync-canonical: preview only
   --force                 with --export-canonical: overwrite
+  --find-tool query       search cached tool names from last health probe (use --json for JSON)
+  --doctor                print effective settings and state (alias: doctor)
   --help, -h              help
   --version, -v           version
 
-Settings: ~/.toolkitbox/config.json (optional; env vars override)
+Settings: ~/.toolkitbox/config.json (optional; env vars override; invalid file warns)
   {"theme":"nord","follow_bg":false,"probe_workers":4,"backup_retention":10,"default_profile":""}
 
 TUI keys:
   1-6/t/m/s/A/E/6 switch tabs   / filter   x/X mark/clear   a toggle marked/all   H health   ctrl+h health all
-  n add server   e edit server/error   d remove canonical server   c adopt as canonical   f tool filter
-  P profiles   l command log   u/ctrl+r undo/redo   S/Ctrl+S sync preview/apply   B marketplace   R remove skill   U update skills
-  v replace secret literal (Audit)   : palette
+  n add server   e edit server/error   d remove canonical server   c adopt as canonical   I import server JSON
+  N server presets   C init project canonical   f tool filter (picker from probed tools)   P profiles (e edits)
+  l command log   u/ctrl+r undo/redo (sync batches and skill ops are one step)   S/Ctrl+S sync preview/apply (d full diff)
+  B marketplace   R remove skill   U update skills (snapshot + undoable)   v replace secret literal (canonical or client)
+  : palette
 
 TTY fallback:
   When stdout is not a TTY (piped), toolkitbox auto-dumps JSON instead of
@@ -330,6 +341,23 @@ func runAudit() int {
 }
 
 func main() {
+	applyProjectDir()
+	warnSettings()
+	if len(os.Args) > 2 && os.Args[1] == "canonical" && os.Args[2] == "validate" {
+		os.Exit(runValidateCanonical())
+	}
+	if hasArg("--validate-canonical") {
+		os.Exit(runValidateCanonical())
+	}
+	if (len(os.Args) > 1 && os.Args[1] == "doctor") || hasArg("--doctor") {
+		os.Exit(runDoctor())
+	}
+	if (len(os.Args) > 1 && os.Args[1] == "check") || hasArg("--check") {
+		os.Exit(runCheckProject())
+	}
+	if hasArg("--find-tool") {
+		os.Exit(runFindTool(argValue("--find-tool")))
+	}
 	// Audit is checked before the other flags so `toolkitbox --json --audit`
 	// still produces the audit report rather than the full snapshot.
 	if hasArg("--audit") || hasArg("audit") {
@@ -361,12 +389,37 @@ func main() {
 			dry := hasArg("--dry-run")
 			sc := scanner.New()
 			_ = sc.ScanAll()
-			res, err := sc.SyncCanonicalOptions(scanner.SyncOptions{DryRun: dry, Profile: argValue("--profile")})
+			res, err := sc.SyncCanonicalOptions(scanner.SyncOptions{
+				Targets: splitCSV(argValue("--tools")),
+				DryRun:  dry,
+				Profile: argValue("--profile"),
+			})
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "sync-canonical: %v\n", err)
 				os.Exit(1)
 			}
 			if hasArg("--diff") {
+				if hasArg("--json") || hasArg("-j") {
+					payload := struct {
+						Scope   string               `json:"scope"`
+						Profile string               `json:"profile,omitempty"`
+						Counts  map[string]int       `json:"counts"`
+						Changes []scanner.SyncChange `json:"changes"`
+						Notes   []string             `json:"notes,omitempty"`
+						Skipped map[string]string    `json:"skipped,omitempty"`
+					}{
+						Scope:   sc.CanonicalScope(),
+						Profile: sc.LastSyncProfile(),
+						Counts:  res,
+						Changes: sc.LastSyncChanges(),
+						Notes:   sc.LastSyncNotes(),
+						Skipped: sc.LastSyncSkipped(),
+					}
+					enc := json.NewEncoder(os.Stdout)
+					enc.SetIndent("", "  ")
+					_ = enc.Encode(payload)
+					os.Exit(0)
+				}
 				for _, c := range sc.LastSyncChanges() {
 					fmt.Printf("%-10s %-6s %s\n", c.Tool, c.Action, c.Name)
 				}
