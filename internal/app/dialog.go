@@ -27,6 +27,9 @@ const (
 	overlayDetail
 	overlayMarket
 	overlaySync
+	overlayProfiles
+	overlayLog
+	overlayToolFilter
 	overlayHelp
 	overlayConfirm
 )
@@ -41,7 +44,7 @@ type overlayFrame struct {
 // overlayOpen reports modal state: any overlay owns the screen and the
 // base layer is inert.
 func (m Model) overlayOpen() bool {
-	return m.showPalette || m.showDetail || m.showMarket || m.showSync || m.showHelp || m.showConfirm
+	return m.showPalette || m.showDetail || m.showMarket || m.showSync || m.showProfiles || m.showLog || m.showToolFilter || m.showHelp || m.showConfirm
 }
 
 // openOverlay shows one overlay, saving focus first.
@@ -57,6 +60,12 @@ func (m *Model) openOverlay(o overlay) {
 		m.showMarket = true
 	case overlaySync:
 		m.showSync = true
+	case overlayProfiles:
+		m.showProfiles = true
+	case overlayLog:
+		m.showLog = true
+	case overlayToolFilter:
+		m.showToolFilter = true
 	case overlayHelp:
 		m.showHelp = true
 	case overlayConfirm:
@@ -75,6 +84,12 @@ func (m Model) topOverlay() (overlay, bool) {
 		return overlayMarket, true
 	case m.showSync:
 		return overlaySync, true
+	case m.showProfiles:
+		return overlayProfiles, true
+	case m.showLog:
+		return overlayLog, true
+	case m.showToolFilter:
+		return overlayToolFilter, true
 	case m.showHelp:
 		return overlayHelp, true
 	case m.showConfirm:
@@ -108,6 +123,16 @@ func (m *Model) closeTopOverlay() {
 		m.showMarket = false
 	case overlaySync:
 		m.showSync = false
+	case overlayProfiles:
+		m.showProfiles = false
+		m.profileCreating = false
+		m.profileInput.Blur()
+	case overlayLog:
+		m.showLog = false
+	case overlayToolFilter:
+		m.showToolFilter = false
+		m.toolFilterAllow.Blur()
+		m.toolFilterDeny.Blur()
 	case overlayHelp:
 		m.showHelp = false
 	case overlayConfirm:
@@ -129,6 +154,35 @@ func (m *Model) restoreFrame(f overlayFrame) {
 func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.showPalette {
 		return m.paletteKey(msg)
+	}
+	if m.showProfiles {
+		return m.profilesKey(msg)
+	}
+	if m.showToolFilter {
+		return m.toolFilterKey(msg)
+	}
+	if m.showLog {
+		switch msg.String() {
+		case "up", "k":
+			if m.logScroll > 0 {
+				m.logScroll--
+			}
+		case "down", "j":
+			m.logScroll++
+		case "pgup":
+			m.logScroll -= 5
+			if m.logScroll < 0 {
+				m.logScroll = 0
+			}
+		case "pgdown":
+			m.logScroll += 5
+		case "g":
+			m.logScroll = 0
+		case "G":
+			m.logScroll = len(m.sc.ActionLog())
+		}
+		m.clampLogScroll()
+		return m, nil
 	}
 	if m.showDetail {
 		m.showDetail = false

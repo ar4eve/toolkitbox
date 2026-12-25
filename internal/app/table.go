@@ -174,6 +174,9 @@ func flagBadges(styled, plain *string, badges ...string) {
 		case "secret":
 			*styled += "  " + styles.BadgeError.Render("! secret")
 			*plain += "  ! secret"
+		case "filter":
+			*styled += "  " + styles.PanelMeta.Render("filter")
+			*plain += "  filter"
 		}
 	}
 }
@@ -259,6 +262,9 @@ func (m Model) mcpCells(r ref, selected bool) table.Row {
 	}
 	if serverHasSecret(server) {
 		badges = append(badges, "secret")
+	}
+	if len(server.Tools) > 0 || len(server.ExcludeTools) > 0 {
+		badges = append(badges, "filter")
 	}
 	flagBadges(&name, &plain, badges...)
 	if selected {

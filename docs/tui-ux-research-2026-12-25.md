@@ -57,11 +57,13 @@ hygiene tool, not a clone of any one app or a generic "AI dashboard" look.
 - Heavy borders, emoji-heavy headers, and rainbow palettes: the app keeps
   a transparent, terminal-native surface with ASCII-safe status glyphs.
 
-## Next opportunities (not implemented)
+## Follow-up status (implemented after this note)
 
-- Health-all with bounded concurrency and one confirmation, inspired by
-  mcpsm `test` and k9s bulk actions.
-- Profiles/namespaces for tool budgets ("work" vs "personal" server sets),
-  inspired by mcpm/mcpsm but stored in `~/.toolkitbox/canonical.json`.
-- Per-server tool allow/deny filters for the tool-budget pain point.
-- Redo alongside undo, and a command log view, inspired by lazygit.
+- Health-all with bounded concurrency (4 workers) and one confirmation: `ctrl+h`,
+  wired into the Audit tab's cached health and tool-budget findings.
+- Profiles/namespaces for tool budgets in `canonical.json`: TUI `P`, CLI
+  `--profile-set/--profile-use/--profile-list/--profile-delete`, and profile
+  sync pruning.
+- Per-server tool allow/deny filters: TUI `f`, CLI `--tool-filter`, synced to
+  Gemini/Qwen (`includeTools`/`excludeTools`) and Copilot (`tools`).
+- Redo alongside undo (`ctrl+r`) and a scrollable command log (`l`).

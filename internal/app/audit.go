@@ -14,7 +14,16 @@ import (
 // auditReport builds the read-only hygiene report shown on the Audit tab.
 // Health probing stays opt-in via the CLI (`audit --health`).
 func (m Model) auditReport() audit.Report {
-	return audit.Build(m.sc.Snapshot(), audit.Options{})
+	if m.sc == nil {
+		return audit.Report{}
+	}
+	// CachedProbe returns status "" for unchecked servers, which Build
+	// skips, so health and tool-budget findings appear only after H /
+	// ctrl+h without re-running commands on every render.
+	return audit.Build(m.sc.Snapshot(), audit.Options{
+		Health: true,
+		Probe:  m.sc.CachedProbe,
+	})
 }
 
 func (m Model) auditFindings() []audit.Finding {
@@ -126,7 +135,7 @@ func auditRemediation(f audit.Finding) string {
 	case "auth_required":
 		return "Complete the OAuth browser sign-in in the client itself; toolkitbox cannot finish that flow."
 	case "tool_budget":
-		return "Disable unneeded servers on the MCPs tab (space, x mark, a all) to reduce loaded tool schemas."
+		return "Disable unneeded servers (MCPs tab, space/x/a) or trim tools with f (allow/deny filter), then re-run ctrl+h."
 	default:
 		return "Review the finding in toolkitbox audit --json for details."
 	}

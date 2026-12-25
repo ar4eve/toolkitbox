@@ -218,6 +218,11 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 		}
 		for i, m := range servers {
 			res := results[i]
+			if res.Status == "" {
+				// Not probed yet (cached-health callers): skip rather
+				// than reporting a failure.
+				continue
+			}
 			r.Summary.HealthChecked++
 			if opts.Baseline != nil {
 				if msg := opts.Baseline.ObserveKey(m.Key(), res, now); msg != "" {

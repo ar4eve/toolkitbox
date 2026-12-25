@@ -31,7 +31,10 @@ Usage:
   toolkitbox --audit      report drift, scan errors and health findings
   toolkitbox --json       dump full snapshot as JSON (works piped)
   toolkitbox --export-canonical   seed ~/.toolkitbox/canonical.json from current snapshot
-  toolkitbox --sync-canonical [--dry-run]  push canonical → all tools
+  toolkitbox --sync-canonical [--dry-run] [--profile name]  push canonical → tools
+  toolkitbox --profile-list | --profile-use name | --profile-delete name
+  toolkitbox --profile-set name --servers a,b [--profile-desc text]
+  toolkitbox --tool-filter server [--allow a,b] [--deny c,d]
   toolkitbox --help       show this help
   toolkitbox --version    show version
 
@@ -43,14 +46,20 @@ Flags:
   --json, -j              JSON output to stdout (Snapshot: tools/mcpServers/skills/errors)
                           secrets are masked; --show-secrets includes raw values (unsafe)
   --export-canonical      create canonical.json (fails if exists; use --force)
-  --sync-canonical        push canonical to tool configs
+  --sync-canonical        push canonical to tool configs (honors active profile; --profile all ignores it)
+  --profile name          with --sync-canonical: sync a specific profile (prunes other canonical servers)
+  --profile-list          list profiles and active profile
+  --profile-use name      activate a profile ("all" clears it)
+  --profile-set name      create/update profile from --servers a,b (--profile-desc optional)
+  --profile-delete name   delete a profile (servers stay)
+  --tool-filter server    set canonical tool allow/deny (--allow a,b --deny c,d)
   --dry-run               with --sync-canonical: preview only
   --force                 with --export-canonical: overwrite
   --help, -h              help
   --version, -v           version
 
 TUI keys:
-  1-6/t/m/s/A/E/6 switch tabs (Tools/MCPs/Skills/Agents/Errors/Audit)   / filter   x/X mark/clear (MCP bulk)   a toggle marked/all   H health (MCPs)   S/Ctrl+S sync preview/apply   B marketplace   e edit error   : palette
+  1-6/t/m/s/A/E/6 switch tabs (Tools/MCPs/Skills/Agents/Errors/Audit)   / filter   x/X mark/clear (MCP bulk)   a toggle marked/all   H health (MCPs)   ctrl+h health all   f tool filter   P profiles   l command log   u/ctrl+r undo/redo   S/Ctrl+S sync preview/apply   B marketplace   e edit error   : palette
 
 TTY fallback:
   When stdout is not a TTY (piped), toolkitbox auto-dumps JSON instead of
@@ -97,6 +106,110 @@ func hasArg(name string) bool {
 		}
 	}
 	return false
+}
+
+// argValue reads the value after a flag, supporting "--flag value" and
+// "--flag=value".
+func argValue(name string) string {
+	args := os.Args[1:]
+	for i, a := range args {
+		if a == name && i+1 < len(args) {
+			return args[i+1]
+		}
+		if strings.HasPrefix(a, name+"=") {
+			return strings.TrimPrefix(a, name+"=")
+		}
+	}
+	return ""
+}
+
+func splitCSV(raw string) []string {
+	var out []string
+	for _, p := range strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == ';' }) {
+		if t := strings.TrimSpace(p); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func runProfileCLI() int {
+	sc := scanner.New()
+	if err := sc.ScanAll(); err != nil {
+		fmt.Fprintf(os.Stderr, "scan error: %v\n", err)
+		return 1
+	}
+	if hasArg("--profile-list") {
+		profiles, active, err := sc.CanonicalProfiles()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "profile-list: %v\n", err)
+			return 1
+		}
+		if active == "" {
+			fmt.Println("active: all canonical servers")
+		} else {
+			fmt.Println("active:", active)
+		}
+		if len(profiles) == 0 {
+			fmt.Println("no profiles (create with --profile-set <name> --servers a,b)")
+			return 0
+		}
+		for _, p := range profiles {
+			mark := " "
+			if p.Active {
+				mark = "*"
+			}
+			line := fmt.Sprintf("%s %-14s %d server(s): %s", mark, p.Name, len(p.Servers), strings.Join(p.Servers, ", "))
+			if p.Description != "" {
+				line += " — " + p.Description
+			}
+			fmt.Println(line)
+		}
+		return 0
+	}
+	if hasArg("--profile-set") {
+		name := argValue("--profile-set")
+		desc := argValue("--profile-desc")
+		servers := splitCSV(argValue("--servers"))
+		if err := sc.SetProfile(name, desc, servers); err != nil {
+			fmt.Fprintf(os.Stderr, "profile-set: %v\n", err)
+			return 1
+		}
+		fmt.Printf("Saved profile %s (%d servers)\n", name, len(servers))
+		return 0
+	}
+	if hasArg("--profile-use") {
+		name := argValue("--profile-use")
+		if err := sc.UseProfile(name); err != nil {
+			fmt.Fprintf(os.Stderr, "profile-use: %v\n", err)
+			return 1
+		}
+		if name == "" || strings.EqualFold(name, "all") {
+			fmt.Println("Profiles: using all canonical servers")
+		} else {
+			fmt.Printf("Active profile: %s\n", name)
+		}
+		return 0
+	}
+	if hasArg("--profile-delete") {
+		name := argValue("--profile-delete")
+		if err := sc.DeleteProfile(name); err != nil {
+			fmt.Fprintf(os.Stderr, "profile-delete: %v\n", err)
+			return 1
+		}
+		fmt.Printf("Deleted profile %s\n", name)
+		return 0
+	}
+	if hasArg("--tool-filter") {
+		name := argValue("--tool-filter")
+		if err := sc.SetServerToolFilter(name, splitCSV(argValue("--allow")), splitCSV(argValue("--deny"))); err != nil {
+			fmt.Fprintf(os.Stderr, "tool-filter: %v\n", err)
+			return 1
+		}
+		fmt.Printf("Saved tool filter for %s in canonical.json\n", name)
+		return 0
+	}
+	return -1
 }
 
 // renderAuditText is intentionally plain ASCII: audit output is piped and
@@ -222,7 +335,7 @@ func main() {
 			dry := hasArg("--dry-run")
 			sc := scanner.New()
 			_ = sc.ScanAll()
-			res, err := sc.SyncCanonical(nil, dry)
+			res, err := sc.SyncCanonicalOptions(scanner.SyncOptions{DryRun: dry, Profile: argValue("--profile")})
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "sync-canonical: %v\n", err)
 				os.Exit(1)
@@ -231,6 +344,10 @@ func main() {
 			enc.SetIndent("", "  ")
 			_ = enc.Encode(res)
 			os.Exit(0)
+		case "--profile-list", "--profile-set", "--profile-use", "--profile-delete", "--tool-filter":
+			if code := runProfileCLI(); code >= 0 {
+				os.Exit(code)
+			}
 		}
 	}
 	if !isTTY() {

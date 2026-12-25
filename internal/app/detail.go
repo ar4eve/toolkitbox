@@ -392,6 +392,12 @@ func detailMCP(m Model, idx, w int) []string {
 	if serverHasSecret(s) {
 		lines = append(lines, kv("Secret", "plaintext credential detected — use ${VAR} and rotate; see Audit tab", w)...)
 	}
+	if len(s.Tools) > 0 {
+		lines = append(lines, kv("Tool allow", strings.Join(s.Tools, ", "), w)...)
+	}
+	if len(s.ExcludeTools) > 0 {
+		lines = append(lines, kv("Tool deny", strings.Join(s.ExcludeTools, ", "), w)...)
+	}
 	if s.Command != "" {
 		run := strings.Join(append([]string{s.Command}, secrets.SanitizeArgs(s.Args)...), " ")
 		lines = append(lines, kv("Run", run, w)...)

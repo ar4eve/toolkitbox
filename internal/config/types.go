@@ -32,19 +32,21 @@ type Tool struct {
 }
 
 type MCPServer struct {
-	Name       string            `json:"name" yaml:"name"`
-	Command    string            `json:"command" yaml:"command"`
-	Args       []string          `json:"args" yaml:"args"`
-	Env        map[string]string `json:"env" yaml:"env"`
-	URL        string            `json:"url" yaml:"url"`
-	Headers    map[string]string `json:"headers,omitempty" yaml:"headers,omitempty"` // remote auth (values masked in TUI)
-	Enabled    bool              `json:"enabled" yaml:"enabled"`
-	Tool       string            `json:"tool" yaml:"tool"`
-	Drift      bool              `json:"drift" yaml:"drift"`
-	SourcePath string            `json:"source_path" yaml:"source_path"`           // file that defined this server
-	Scope      string            `json:"scope" yaml:"scope"`                       // "global" | "project" | "local" (Claude per-project entry in ~/.claude.json)
-	Health     string            `json:"health,omitempty" yaml:"health,omitempty"` // "" unknown, "ok", "fail"
-	HealthMsg  string            `json:"health_msg,omitempty" yaml:"health_msg,omitempty"`
+	Name         string            `json:"name" yaml:"name"`
+	Command      string            `json:"command" yaml:"command"`
+	Args         []string          `json:"args" yaml:"args"`
+	Env          map[string]string `json:"env" yaml:"env"`
+	URL          string            `json:"url" yaml:"url"`
+	Headers      map[string]string `json:"headers,omitempty" yaml:"headers,omitempty"` // remote auth (values masked in TUI)
+	Enabled      bool              `json:"enabled" yaml:"enabled"`
+	Tool         string            `json:"tool" yaml:"tool"`
+	Tools        []string          `json:"tools,omitempty" yaml:"tools,omitempty"`                 // allow-list of tool names exposed by this server (empty = all)
+	ExcludeTools []string          `json:"exclude_tools,omitempty" yaml:"exclude_tools,omitempty"` // deny-list of tool names
+	Drift        bool              `json:"drift" yaml:"drift"`
+	SourcePath   string            `json:"source_path" yaml:"source_path"`           // file that defined this server
+	Scope        string            `json:"scope" yaml:"scope"`                       // "global" | "project" | "local" (Claude per-project entry in ~/.claude.json)
+	Health       string            `json:"health,omitempty" yaml:"health,omitempty"` // "" unknown, "ok", "fail"
+	HealthMsg    string            `json:"health_msg,omitempty" yaml:"health_msg,omitempty"`
 }
 
 // Key is the stable identity of a server definition. tool + name is not
