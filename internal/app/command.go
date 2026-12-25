@@ -24,18 +24,6 @@ import (
 	"github.com/ar4eve/toolkitbox/internal/config"
 )
 
-// inputLayer selects which binding table owns a key press, mirroring
-// OpenTUI's 3-level input model: L1 globals are checked before layers,
-// L2 component fallbacks (text field, huh form) handle what no binding
-// claims, and L3 is this registry.
-type inputLayer int
-
-const (
-	layerBase inputLayer = iota
-	layerSearch
-	layerOverlay
-)
-
 // command is a named action: stable name, help metadata, tab scope,
 // and the effect. Run mutates the model and optionally returns a Cmd.
 type command struct {
@@ -188,7 +176,13 @@ func init() {
 	defCommand(command{name: "sync.dry", title: "Canonical sync dry-run", desc: "canonical sync dry-run / apply",
 		run: func(m *Model) tea.Cmd { m.syncDryRun(); return nil }}, "S")
 	defCommand(command{name: "sync.apply", title: "Canonical sync apply", desc: "canonical sync dry-run / apply",
-		run: func(m *Model) tea.Cmd { return m.syncApply() }}, "ctrl+s")
+		run: func(m *Model) tea.Cmd {
+			if !m.showSync {
+				m.syncDryRun()
+				return nil
+			}
+			return m.syncApply()
+		}}, "ctrl+s")
 	defCommand(command{name: "inspect", title: "Inspect", desc: "inspect selected item (full details)",
 		run: func(m *Model) tea.Cmd {
 			if m.listLen() > 0 {
@@ -226,6 +220,22 @@ func init() {
 		m.requestSecretFix()
 		return nil
 	}}, "v")
+	defCommand(command{name: "server.import", title: "Import server JSON", desc: "paste mcpServers JSON into the server editor (MCPs tab)", tabs: []Tab{TabMCPs}, run: func(m *Model) tea.Cmd {
+		m.openServerImport()
+		return nil
+	}}, "I")
+	defCommand(command{name: "server.presets", title: "Server presets", desc: "pinned MCP presets that open the prefilled editor (MCPs tab)", tabs: []Tab{TabMCPs}, run: func(m *Model) tea.Cmd {
+		m.openPresets()
+		return nil
+	}}, "N")
+	defCommand(command{name: "project.init", title: "Init project canonical", desc: "create <repo>/.toolkitbox/canonical.json from project-scope servers", run: func(m *Model) tea.Cmd {
+		m.requestProjectInit()
+		return nil
+	}}, "C")
+	defCommand(command{name: "canonical.validate", title: "Validate canonical", desc: "check canonical.json and profiles for problems", run: func(m *Model) tea.Cmd {
+		m.validateCanonicalNow()
+		return nil
+	}})
 	defCommand(command{name: "skill.remove", title: "Remove skill", desc: "remove selected skill via npx skills remove (Skills tab)", tabs: []Tab{TabSkills}, run: func(m *Model) tea.Cmd {
 		m.requestSkillRemove()
 		return nil
@@ -363,15 +373,23 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if m.overlayOpen() {
-		// Sync preview advertises ctrl+s apply: handle it before the
-		// generic any-key-dismisses fallback swallows it.
+		// Sync preview advertises ctrl+s apply and d full diff: handle
+		// before the generic any-key-dismisses fallback swallows them.
 		if m.showSync && key == "ctrl+s" {
 			return m, m.syncApply()
+		}
+		if m.showSync && key == "d" {
+			m.syncFull = !m.syncFull
+			return m, nil
 		}
 		// Profile name entry owns esc to cancel creation, not close all.
 		if m.showProfiles && m.profileCreating && (key == "esc" || key == "escape") {
 			m.profileCreating = false
 			m.profileInput.Blur()
+			return m, nil
+		}
+		if m.showProfiles && m.profileEditing && (key == "esc" || key == "escape") {
+			m.cancelProfileEdit()
 			return m, nil
 		}
 		if c := lookupKey(overlayBindings, key); c != nil {
@@ -481,7 +499,8 @@ func (m *Model) syncDryRun() {
 	}
 	m.syncErr = ""
 	m.syncRes = res
-	m.syncLines = formatSyncChangeLines(m.sc.LastSyncChanges(), overlayBodyWidth(*m))
+	m.syncFull = false
+	m.syncLines = formatSyncChangeLines(m.sc.LastSyncChanges(), overlayBodyWidth(*m), 12)
 	total := 0
 	for _, c := range res {
 		total += c
@@ -510,11 +529,31 @@ func (m *Model) syncApply() tea.Cmd {
 	for _, c := range res {
 		total += c
 	}
-	m.statusMsg = fmt.Sprintf("Synced canonical → %d servers", total)
+	scopeNote := "[" + m.sc.CanonicalScope() + "]"
+	if profile := m.sc.LastSyncProfile(); profile != "" {
+		scopeNote += " · " + profile
+	}
+	m.statusMsg = fmt.Sprintf("Synced canonical %s → %d change%s (u undoes the whole sync)", scopeNote, total, plural(total))
 	m.showSync = false
 	m.refreshing = true
 	toastCmd := m.showToast("", m.statusMsg, toastOk, 0)
 	return tea.Batch(m.rescanCmd(), spinCmd(), toastCmd)
+}
+
+func (m *Model) validateCanonicalNow() {
+	if m.sc == nil {
+		return
+	}
+	issues, err := m.sc.ValidateCanonical()
+	if err != nil {
+		m.errorMsg = "Canonical validate failed: " + err.Error()
+		return
+	}
+	if len(issues) == 0 {
+		m.statusMsg = "canonical.json valid (" + m.sc.CanonicalScope() + " scope)"
+		return
+	}
+	m.errorMsg = fmt.Sprintf("canonical.json: %d issue%s — %s", len(issues), plural(len(issues)), issues[0])
 }
 
 // requestEdit opens the selected error's path in $EDITOR, or opens the

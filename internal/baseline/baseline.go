@@ -1,6 +1,6 @@
 // Package baseline stores the last known good state of each MCP server so
-// silent regressions (tool-count drops, repeated failures) can be reported
-// without keeping a growing history.
+// silent regressions (tool-count drops, repeated failures) and the last
+// discovered tool names can be reported without keeping a growing history.
 package baseline
 
 import (
@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/ar4eve/toolkitbox/internal/config"
@@ -18,17 +20,27 @@ const Version = 1
 
 type ServerState struct {
 	Tools           int       `json:"tools"`
+	ToolNames       []string  `json:"tool_names,omitempty"`
 	LastGood        time.Time `json:"last_good,omitempty"`
 	ConsecutiveFail int       `json:"consecutive_fail,omitempty"`
 }
 
+// Regression is the latest active health regression for one server key.
+type Regression struct {
+	Tool    string    `json:"tool,omitempty"`
+	Name    string    `json:"name,omitempty"`
+	Message string    `json:"message"`
+	At      time.Time `json:"at"`
+}
+
 type Baseline struct {
-	Version int                    `json:"version"`
-	Servers map[string]ServerState `json:"servers"`
+	Version     int                    `json:"version"`
+	Servers     map[string]ServerState `json:"servers"`
+	Regressions map[string]Regression  `json:"regressions,omitempty"`
 }
 
 func New() *Baseline {
-	return &Baseline{Version: Version, Servers: map[string]ServerState{}}
+	return &Baseline{Version: Version, Servers: map[string]ServerState{}, Regressions: map[string]Regression{}}
 }
 
 func path(home string) string {
@@ -49,6 +61,9 @@ func Load(home string) (*Baseline, error) {
 	}
 	if b.Servers == nil {
 		b.Servers = map[string]ServerState{}
+	}
+	if b.Regressions == nil {
+		b.Regressions = map[string]Regression{}
 	}
 	if b.Version == 0 {
 		b.Version = Version
@@ -80,11 +95,24 @@ func Save(home string, b *Baseline) error {
 		_ = os.Remove(name)
 		return err
 	}
+	_ = os.Chmod(name, 0o600)
 	if err := os.Rename(name, path(home)); err != nil {
 		_ = os.Remove(name)
 		return err
 	}
 	return nil
+}
+
+// KeyIdentity splits a full server key (tool\0scope\0path\0name) into
+// tool and server name; legacy tool|name keys also parse.
+func KeyIdentity(key string) (tool, name string) {
+	if parts := strings.Split(key, "\x00"); len(parts) >= 4 {
+		return parts[0], parts[len(parts)-1]
+	}
+	if i := strings.LastIndex(key, "|"); i > 0 {
+		return key[:i], key[i+1:]
+	}
+	return "", key
 }
 
 // Observe compares one probe result with the stored state, updates that state,
@@ -101,8 +129,16 @@ func (b *Baseline) ObserveKey(key string, res scanner.ProbeResult, now time.Time
 	if res.Status == "auth" || res.Status == "" {
 		return ""
 	}
+	if b.Regressions == nil {
+		b.Regressions = map[string]Regression{}
+	}
 	prev := b.Servers[key]
 	var msg string
+	names := prev.ToolNames
+	if res.Status == "ok" && res.ToolNames != nil {
+		names = append([]string(nil), res.ToolNames...)
+		sort.Strings(names)
+	}
 
 	switch res.Status {
 	case "ok":
@@ -110,14 +146,40 @@ func (b *Baseline) ObserveKey(key string, res scanner.ProbeResult, now time.Time
 			msg = fmt.Sprintf("tool count dropped from %d to %d since last good check (%s)",
 				prev.Tools, res.Tools, prev.LastGood.Format(time.RFC3339))
 		}
-		b.Servers[key] = ServerState{Tools: res.Tools, LastGood: now, ConsecutiveFail: 0}
+		b.Servers[key] = ServerState{Tools: res.Tools, ToolNames: names, LastGood: now, ConsecutiveFail: 0}
+		if msg != "" {
+			tool, name := KeyIdentity(key)
+			b.Regressions[key] = Regression{Tool: tool, Name: name, Message: msg, At: now}
+		} else {
+			delete(b.Regressions, key)
+		}
 	case "fail":
 		n := prev.ConsecutiveFail + 1
-		b.Servers[key] = ServerState{Tools: prev.Tools, LastGood: prev.LastGood, ConsecutiveFail: n}
+		b.Servers[key] = ServerState{Tools: prev.Tools, ToolNames: names, LastGood: prev.LastGood, ConsecutiveFail: n}
 		if !prev.LastGood.IsZero() && n >= 2 {
 			msg = fmt.Sprintf("failed %d consecutive checks since last good (%s)",
 				n, prev.LastGood.Format(time.RFC3339))
+			tool, name := KeyIdentity(key)
+			b.Regressions[key] = Regression{Tool: tool, Name: name, Message: msg, At: now}
 		}
 	}
 	return msg
+}
+
+// RegressionList returns active regressions sorted by tool/name.
+func (b *Baseline) RegressionList() []Regression {
+	if b == nil || len(b.Regressions) == 0 {
+		return nil
+	}
+	out := make([]Regression, 0, len(b.Regressions))
+	for _, r := range b.Regressions {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Tool != out[j].Tool {
+			return out[i].Tool < out[j].Tool
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
 }

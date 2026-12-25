@@ -1,0 +1,266 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+
+	"github.com/ar4eve/toolkitbox/internal/baseline"
+	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/scanner"
+	"github.com/ar4eve/toolkitbox/internal/settings"
+)
+
+func applyProjectDir() {
+	dir := argValue("--project-dir")
+	if dir == "" {
+		return
+	}
+	if err := os.Chdir(dir); err != nil {
+		fmt.Fprintf(os.Stderr, "--project-dir: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func warnSettings() {
+	if _, err := settings.Load(config.UserHome()); err != nil {
+		fmt.Fprintf(os.Stderr, "settings warning: %v (using defaults)\n", err)
+	}
+}
+
+func effectiveSettings() (settings.Settings, string) {
+	home := config.UserHome()
+	st, err := settings.Load(home)
+	source := "file"
+	if err != nil {
+		source = "defaults (config.json invalid: " + err.Error() + ")"
+		st = settings.Settings{}
+	} else if _, statErr := os.Stat(settings.Path(home)); statErr != nil {
+		source = "defaults (no config.json)"
+	}
+	st = settings.Normalize(st)
+	return st, source
+}
+
+func runValidateCanonical() int {
+	sc := scanner.New()
+	issues, err := sc.ValidateCanonical()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "canonical validate: %v\n", err)
+		return 1
+	}
+	if len(issues) == 0 {
+		fmt.Printf("canonical.json valid (%s) %s\n", sc.CanonicalScope(), sc.CanonicalPath())
+		return 0
+	}
+	fmt.Fprintf(os.Stderr, "canonical.json has %d issue(s) (%s):\n", len(issues), sc.CanonicalPath())
+	for _, issue := range issues {
+		fmt.Fprintf(os.Stderr, "  - %s\n", issue)
+	}
+	return 1
+}
+
+type foundTool struct {
+	Tool  string   `json:"tool"`
+	Name  string   `json:"name"`
+	Key   string   `json:"key"`
+	Tools []string `json:"tools"`
+}
+
+func runFindTool(query string) int {
+	home := config.UserHome()
+	b, err := baseline.Load(home)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "find-tool: %v\n", err)
+		return 1
+	}
+	q := strings.ToLower(strings.TrimSpace(query))
+	keys := make([]string, 0, len(b.Servers))
+	for k := range b.Servers {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var found []foundTool
+	for _, key := range keys {
+		state := b.Servers[key]
+		tool, name := baseline.KeyIdentity(key)
+		var matches []string
+		for _, tn := range state.ToolNames {
+			if q == "" || strings.Contains(strings.ToLower(tn), q) {
+				matches = append(matches, tn)
+			}
+		}
+		if len(matches) > 0 {
+			found = append(found, foundTool{Tool: tool, Name: name, Key: key, Tools: matches})
+		}
+	}
+	if hasArg("--json") || hasArg("-j") {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(found)
+		return 0
+	}
+	if len(b.Servers) == 0 {
+		fmt.Println("No probed tool names yet. Run `toolkitbox audit --health` or press ctrl+h in the TUI first.")
+		return 0
+	}
+	if len(found) == 0 {
+		fmt.Printf("No tool names match %q. Probed servers: %d; run health checks again for fresh tool lists.\n", query, len(b.Servers))
+		return 0
+	}
+	for _, f := range found {
+		for _, tn := range f.Tools {
+			fmt.Printf("%s/%s  %s\n", f.Tool, f.Name, tn)
+		}
+	}
+	return 0
+}
+
+func runDoctor() int {
+	home := config.UserHome()
+	st, source := effectiveSettings()
+	fmt.Printf("toolkitbox doctor\n\n")
+	fmt.Printf("version:          %s\n", version)
+	fmt.Printf("home:             %s\n", home)
+	fmt.Printf("settings file:    %s\n", settings.Path(home))
+	fmt.Printf("settings source:  %s\n", source)
+	theme := st.Theme
+	if theme == "" {
+		theme = "storm"
+	}
+	if env := os.Getenv("TOOLKITBOX_THEME"); env != "" {
+		theme = env + " (env)"
+	}
+	fmt.Printf("theme:            %s\n", theme)
+	follow := st.FollowBackground()
+	if os.Getenv("TOOLKITBOX_FOLLOW_BG") == "0" {
+		follow = false
+	}
+	fmt.Printf("follow_bg:        %v\n", follow)
+	fmt.Printf("probe_workers:    %d\n", st.ProbeWorkers)
+	fmt.Printf("backup_retention: %d (dir %s)\n", st.BackupRetention, config.BackupsDir(home))
+	fmt.Printf("default_profile:  %s\n", st.DefaultProfile)
+	sc := scanner.New()
+	if st.DefaultProfile != "" && sc.ActiveProfileName() == "" {
+		fmt.Printf("  (applies when canonical has no active_profile)\n")
+	}
+	fmt.Printf("project root:     %s\n", sc.ProjectRoot())
+	fmt.Printf("canonical scope:  %s\n", sc.CanonicalScope())
+	fmt.Printf("canonical path:   %s\n", sc.CanonicalPath())
+	if active := sc.ActiveProfileName(); active != "" {
+		fmt.Printf("active profile:   %s\n", active)
+	} else {
+		fmt.Printf("active profile:   all servers\n")
+	}
+	profiles, _, err := sc.CanonicalProfiles()
+	if err == nil {
+		fmt.Printf("profiles:         %d\n", len(profiles))
+	}
+	issues, err := sc.ValidateCanonical()
+	if err != nil {
+		fmt.Printf("canonical check:  error: %v\n", err)
+	} else if len(issues) == 0 {
+		fmt.Printf("canonical check:  valid\n")
+	} else {
+		fmt.Printf("canonical check:  %d issue(s)\n", len(issues))
+		for _, issue := range issues {
+			fmt.Printf("  - %s\n", issue)
+		}
+	}
+	if b, err := baseline.Load(home); err == nil {
+		fmt.Printf("health baseline:  %d server(s), %d active regression(s)\n", len(b.Servers), len(b.Regressions))
+	} else {
+		fmt.Printf("health baseline:  error: %v\n", err)
+	}
+	if err := sc.ScanAll(); err == nil {
+		installed := 0
+		for _, t := range sc.Tools() {
+			if t.Installed {
+				installed++
+			}
+		}
+		fmt.Printf("tools installed:  %d/%d\n", installed, len(sc.Tools()))
+		fmt.Printf("mcp servers:      %d (%d enabled)\n", len(sc.MCPServers()), sc.EnabledMCPServers())
+		fmt.Printf("skills/agents:    %d/%d\n", len(sc.Skills()), len(sc.Agents()))
+		fmt.Printf("scan errors:      %d\n", len(sc.Errors()))
+	}
+	return 0
+}
+
+func runCheckProject() int {
+	sc := scanner.New()
+	if sc.ProjectRoot() == "" {
+		fmt.Fprintln(os.Stderr, "check: no git repository root detected (run inside a repo or use --project-dir)")
+		return 1
+	}
+	if sc.CanonicalScope() != "project" {
+		fmt.Fprintln(os.Stderr, "check: no project canonical at <repo>/.toolkitbox/canonical.json (create with toolkitbox --export-canonical --project or C in the TUI)")
+		return 1
+	}
+	if issues, err := sc.ValidateCanonical(); err != nil {
+		fmt.Fprintf(os.Stderr, "check: %v\n", err)
+		return 1
+	} else if len(issues) > 0 {
+		fmt.Fprintf(os.Stderr, "check: canonical.json has %d issue(s):\n", len(issues))
+		for _, issue := range issues {
+			fmt.Fprintf(os.Stderr, "  - %s\n", issue)
+		}
+		return 1
+	}
+	if err := sc.ScanAll(); err != nil {
+		fmt.Fprintf(os.Stderr, "check scan: %v\n", err)
+		return 1
+	}
+	res, err := sc.SyncCanonicalOptions(scanner.SyncOptions{DryRun: true})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "check sync: %v\n", err)
+		return 1
+	}
+	total := 0
+	for _, n := range res {
+		total += n
+	}
+	if total > 0 {
+		fmt.Fprintf(os.Stderr, "check: project configs drift from project canonical (%d change(s)):\n", total)
+		changes := sc.LastSyncChanges()
+		byTool := map[string][]scanner.SyncChange{}
+		var tools []string
+		for _, c := range changes {
+			if _, ok := byTool[c.Tool]; !ok {
+				tools = append(tools, c.Tool)
+			}
+			byTool[c.Tool] = append(byTool[c.Tool], c)
+		}
+		sort.Strings(tools)
+		for _, tool := range tools {
+			var parts []string
+			for _, c := range byTool[tool] {
+				mark := "+"
+				switch c.Action {
+				case "update":
+					mark = "~"
+				case "remove":
+					mark = "-"
+				}
+				parts = append(parts, mark+c.Name)
+			}
+			fmt.Fprintf(os.Stderr, "  %-10s %s\n", tool, strings.Join(parts, " "))
+		}
+		for _, note := range sc.LastSyncNotes() {
+			fmt.Fprintf(os.Stderr, "  note: %s\n", note)
+		}
+		return 1
+	}
+	fmt.Printf("project configs match project canonical (%s)\n", displayHomePath(sc.CanonicalPath()))
+	return 0
+}
+
+func displayHomePath(p string) string {
+	home := config.UserHome()
+	if home != "" && strings.HasPrefix(p, home+string(os.PathSeparator)) {
+		return "~" + strings.TrimPrefix(p, home)
+	}
+	return p
+}

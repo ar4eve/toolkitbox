@@ -37,12 +37,6 @@ var refPattern = regexp.MustCompile(`\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*|\{\{[^
 
 const urlMask = "REDACTED"
 
-func containsRef(v string) bool {
-	return refPattern.MatchString(v)
-}
-
-// stripReferences removes reference tokens so a value like
-// "Bearer ${GITHUB_TOKEN}" is judged by its literal remainder ("Bearer").
 func stripReferences(v string) string {
 	out := refPattern.ReplaceAllString(v, " ")
 	return strings.Join(strings.Fields(out), " ")

@@ -353,8 +353,7 @@ func TestLiveThemeFollow(t *testing.T) {
 		t.Error("white background should select the light palette")
 	}
 	black := tea.BackgroundColorMsg{Color: color.RGBA{0, 0, 0, 255}}
-	um, _ = m.Update(black)
-	m = um.(Model)
+	_, _ = m.Update(black)
 	if !styles.IsDark() {
 		t.Error("black background should select the dark palette")
 	}

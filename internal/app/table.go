@@ -21,7 +21,7 @@ import (
 func tableStyles() table.Styles {
 	return table.Styles{
 		Header:   styles.TableHeader,
-		Cell:     styles.RowDetail.Copy().Padding(0).UnsetBackground().UnsetForeground(),
+		Cell:     styles.RowDetail.Padding(0).UnsetBackground().UnsetForeground(),
 		Selected: styles.SelRow,
 	}
 }
@@ -253,11 +253,12 @@ func (m Model) mcpCells(r ref, selected bool) table.Row {
 	if server.Drift {
 		badges = append(badges, "drift")
 	}
-	if server.Health == "ok" {
+	switch server.Health {
+	case "ok":
 		badges = append(badges, "live")
-	} else if server.Health == "fail" {
+	case "fail":
 		badges = append(badges, "fail")
-	} else if server.Health == "auth" {
+	case "auth":
 		badges = append(badges, "auth")
 	}
 	if m.serverHasSecret(server) {

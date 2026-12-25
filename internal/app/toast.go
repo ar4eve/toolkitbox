@@ -40,7 +40,6 @@ type toastShowMsg struct {
 	message string
 	variant toastVariant
 	id      int
-	ttl     time.Duration
 }
 
 type toastExpireMsg struct{ id int }

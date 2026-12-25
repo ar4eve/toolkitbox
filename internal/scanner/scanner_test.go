@@ -337,7 +337,7 @@ func TestBackupPruning(t *testing.T) {
 			count++
 		}
 	}
-	if count > backupRetention {
+	if count > 10 {
 		t.Errorf("backup pruning failed: %d backups kept", count)
 	}
 }

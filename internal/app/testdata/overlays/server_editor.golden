@@ -1,0 +1,24 @@
+╭────────────────────────────────────────────────────────────────────────────────────╮
+│New canonical server                                                                │
+│writes global canonical.json · client configs change on S sync                      │
+│                                                                                    │
+│› Name                                                                              │
+│› github                                                                            │
+│  Command (stdio)                                                                   │
+│› npx                                                                               │
+│  Args (space separated, or JSON array)                                             │
+│› -y @modelcontextprotocol/server-github                                            │
+│  URL (remote)                                                                      │
+│› https://example.com/mcp                                                           │
+│  Env (KEY=VALUE, ... or JSON object)                                               │
+│› GITHUB_TOKEN=${GITHUB_TOKEN}                                                      │
+│  Headers (Key: Value, ... or JSON object)                                          │
+│› Authorization: Bearer ${TOKEN}                                                    │
+│  Allow tools (comma separated)                                                     │
+│› search_repos, create_issue                                                        │
+│  Deny tools (comma separated)                                                      │
+│› delete_repo                                                                       │
+│                                                                                    │
+│Use ${VAR} for credentials; literal secrets are flagged by Audit. Env/headers accep…│
+│tab/↑↓ field · enter saves · ctrl+t test connection · esc cancels · I import JSON f…│
+╰────────────────────────────────────────────────────────────────────────────────────╯

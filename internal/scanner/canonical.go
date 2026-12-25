@@ -44,6 +44,7 @@ type SyncChange struct {
 // Users edit this once, then SyncCanonical pushes to N tools. Stored at
 // ~/.toolkitbox/canonical.json.
 type CanonicalFile struct {
+	SchemaVersion int                         `json:"schema_version,omitempty"`
 	Servers       map[string]config.MCPServer `json:"servers"` // name -> definition (tool ignored)
 	Profiles      map[string]CanonicalProfile `json:"profiles,omitempty"`
 	ActiveProfile string                      `json:"active_profile,omitempty"`
@@ -102,6 +103,9 @@ func loadCanonicalPath(path string) (*CanonicalFile, error) {
 	}
 	if cf.Profiles == nil {
 		cf.Profiles = map[string]CanonicalProfile{}
+	}
+	if cf.SchemaVersion == 0 {
+		cf.SchemaVersion = 1
 	}
 	return &cf, nil
 }
@@ -620,6 +624,9 @@ func SaveCanonical(home string, cf *CanonicalFile) error {
 }
 
 func saveCanonicalPath(path string, cf *CanonicalFile) error {
+	if cf.SchemaVersion == 0 {
+		cf.SchemaVersion = 1
+	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -1250,6 +1257,7 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 	skipped := map[string]string{}
 	changes := []SyncChange{}
 	notes := []string{}
+	plans := []syncWritePlan{}
 	wroteAny := false
 	defer func() {
 		s.syncSkipped = skipped
@@ -1480,41 +1488,74 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 			out, err = raw2, e2
 		}
 		if err != nil {
+			result[def.Name] = 0
+			skipped[def.Name] = "cannot encode config"
 			continue
 		}
-		var bk string
-		if existed {
-			bk, err = backupFile(s.home, path)
-			if err != nil {
-				continue
-			}
-		} else {
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				continue
-			}
-		}
-		mode := os.FileMode(0o600)
-		if existed {
-			mode = currentMode(path)
-		}
-		if err := atomicWrite(path, out, mode); err != nil {
-			_ = bk
-			continue
-		}
-		wroteAny = true
 		desc := fmt.Sprintf("Sync canonical %d servers → %s", changed, def.DisplayName)
 		if profileActive {
 			desc = fmt.Sprintf("Sync profile %s (%d changes) → %s", profileName, changed, def.DisplayName)
 		}
-		s.recordOp(undoOp{
-			kind:   opConfigWrite,
-			desc:   desc,
-			path:   path,
-			backup: bk,
+		plans = append(plans, syncWritePlan{
+			def: def, path: path, out: out, existed: existed, changed: changed, desc: desc,
 		})
+	}
+
+	// Second phase: all targets were validated above; only now touch files.
+	// Every successful write joins one undo batch so u reverses the whole sync.
+	if !dryRun && len(plans) > 0 {
+		var ops []undoOp
+		for _, pl := range plans {
+			var bk string
+			var err error
+			if pl.existed {
+				bk, err = backupFile(s.home, pl.path)
+				if err != nil {
+					result[pl.def.Name] = 0
+					skipped[pl.def.Name] = "backup failed"
+					continue
+				}
+			} else if err := os.MkdirAll(filepath.Dir(pl.path), 0o755); err != nil {
+				result[pl.def.Name] = 0
+				skipped[pl.def.Name] = "mkdir failed"
+				continue
+			}
+			mode := os.FileMode(0o600)
+			if pl.existed {
+				mode = currentMode(pl.path)
+			}
+			if err := atomicWrite(pl.path, pl.out, mode); err != nil {
+				_ = bk
+				result[pl.def.Name] = 0
+				skipped[pl.def.Name] = "write failed"
+				continue
+			}
+			wroteAny = true
+			ops = append(ops, undoOp{kind: opConfigWrite, desc: pl.desc, path: pl.path, backup: bk})
+		}
+		if len(ops) > 0 {
+			suffix := "s"
+			if len(ops) == 1 {
+				suffix = ""
+			}
+			desc := fmt.Sprintf("Sync canonical to %d tool%s", len(ops), suffix)
+			if profileActive {
+				desc = fmt.Sprintf("Sync profile %s to %d tool%s", profileName, len(ops), suffix)
+			}
+			s.recordOp(undoOp{kind: opSyncBatch, desc: desc, batch: ops})
+		}
 	}
 	if wroteAny {
 		s.bumpRev()
 	}
 	return result, nil
+}
+
+type syncWritePlan struct {
+	def     config.ToolDefinition
+	path    string
+	out     []byte
+	existed bool
+	changed int
+	desc    string
 }

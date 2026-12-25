@@ -70,7 +70,7 @@ func TestAuditTabListsAndFiltersFindings(t *testing.T) {
 func TestAuditNarrowRowIncludesTarget(t *testing.T) {
 	m := auditFixtureModel(t)
 	m.width = 80
-	var secretIdx int = -1
+	secretIdx := -1
 	for i, f := range m.auditFindings() {
 		if f.Kind == "secret" {
 			secretIdx = i
@@ -129,7 +129,7 @@ func TestConfirmDialogFitsNarrowTerminal(t *testing.T) {
 
 func TestToolDetailReportsDriftCount(t *testing.T) {
 	m := auditFixtureModel(t)
-	var claudeIdx int = -1
+	claudeIdx := -1
 	for i, tool := range m.sc.Tools() {
 		if tool.Name == "claude" {
 			claudeIdx = i

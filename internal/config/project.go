@@ -3,7 +3,6 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"strings"
 )
 
 // ProjectRelPaths maps tool name → possible project-relative config files.
@@ -79,10 +78,3 @@ func ResolveProjectPaths(projectRoot string) map[string]string {
 }
 
 // isSubPath reports whether child is under (or equal to) parent after cleaning.
-func isSubPath(child, parent string) bool {
-	rel, err := filepath.Rel(parent, child)
-	if err != nil {
-		return false
-	}
-	return !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && rel != ".."
-}

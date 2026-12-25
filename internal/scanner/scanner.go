@@ -48,6 +48,8 @@ type opKind int
 const (
 	opConfigWrite opKind = iota
 	opSkillRename
+	opSyncBatch
+	opSkillSnapshot
 )
 
 type undoOp struct {
@@ -58,13 +60,17 @@ type undoOp struct {
 	redoBackup string // state restored on redo (post-write snapshot captured at undo time)
 	prevArg    string
 	curArg     string
+	batch      []undoOp // opSyncBatch: one entry per changed config file
+	snapDir    string   // opSkillSnapshot: pre-operation skill tree snapshot
+	snapRoots  []string // opSkillSnapshot: roots covered by the snapshot
 }
 
 type healthState struct {
-	status  string
-	msg     string
-	tools   int
-	checked time.Time
+	status    string
+	msg       string
+	tools     int
+	toolNames []string
+	checked   time.Time
 }
 
 // HistoryEntry is one row of the action log (apply, undo, redo).
@@ -104,7 +110,6 @@ func NewWithHome(home string) *Scanner {
 	if st, err := settings.Load(home); err == nil {
 		st = settings.Normalize(st)
 		sc.defaultProfile = st.DefaultProfile
-		SetBackupRetention(st.BackupRetention)
 	}
 	return sc
 }
@@ -113,6 +118,18 @@ func NewWithHome(home string) *Scanner {
 // when that file exists; sync then targets project-scope configs.
 func (s *Scanner) SetProjectRoot(root string) {
 	s.projectRoot = root
+}
+
+// ProjectRoot returns the detected repo root ("" outside git repos).
+func (s *Scanner) ProjectRoot() string { return s.projectRoot }
+
+// ActiveProfileName returns the active canonical profile, or "".
+func (s *Scanner) ActiveProfileName() string {
+	cf, err := s.loadCanonical()
+	if err != nil {
+		return ""
+	}
+	return cf.ActiveProfile
 }
 
 // Revision increments whenever scanner state changes; TUI caches key off it.
@@ -284,7 +301,11 @@ func (s *Scanner) ScanAll() error {
 	// tools (Scope=project) plus into global MCP list. Visible as extra
 	// servers whose right-detail shows "· project" and toggle edits the
 	// project file (SourcePath) transactionally per file.
-	if projectRoot := config.FindProjectRoot(""); projectRoot != "" {
+	projectRoot := s.projectRoot
+	if projectRoot == "" {
+		projectRoot = config.FindProjectRoot("")
+	}
+	if projectRoot != "" {
 		if projectMap := config.ResolveProjectPaths(projectRoot); len(projectMap) > 0 {
 			for _, def := range config.ToolDefinitions {
 				pPath, ok := projectMap[def.Name]
@@ -1099,15 +1120,6 @@ func (s *Scanner) ApplyToolWideToggle(toolName string, enable bool) (int, error)
 	return total, firstErr
 }
 
-func sortedKeysFromMap(m map[string]bool) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
 func pluralMCP(n int) string {
 	if n == 1 {
 		return "server"
@@ -1539,22 +1551,8 @@ func (s *Scanner) UndoLast() (string, error) {
 
 	switch op.kind {
 	case opConfigWrite:
-		// Capture the current (post-write) contents for redo before
-		// restoring the pre-write backup. If the file is gone, redo can
-		// only remove it again.
-		postBK := ""
-		if bk, err := backupFile(s.home, op.path); err == nil {
-			postBK = bk
-		}
-		redoOp := op
-		redoOp.redoBackup = postBK
-		if op.backup == "" {
-			// The write created a new file (e.g. Claude project settings):
-			// undo removes it.
-			if err := os.Remove(op.path); err != nil && !os.IsNotExist(err) {
-				return op.desc, err
-			}
-		} else if err := RestoreBackup(op.path, op.backup); err != nil {
+		redoOp, err := s.undoConfigWrite(op)
+		if err != nil {
 			return op.desc, err
 		}
 		s.redo = append(s.redo, redoOp)
@@ -1565,10 +1563,57 @@ func (s *Scanner) UndoLast() (string, error) {
 			return op.desc, err
 		}
 		s.redo = append(s.redo, op)
+	case opSyncBatch:
+		redoOps := make([]undoOp, 0, len(op.batch))
+		for _, sub := range op.batch {
+			redoOp, err := s.undoConfigWrite(sub)
+			if err != nil {
+				return op.desc, err
+			}
+			redoOps = append(redoOps, redoOp)
+		}
+		s.redo = append(s.redo, undoOp{kind: opSyncBatch, desc: op.desc, batch: redoOps})
+	case opSkillSnapshot:
+		redoOp, err := s.undoSkillSnapshotOp(op)
+		if err != nil {
+			return op.desc, err
+		}
+		s.redo = append(s.redo, redoOp)
 	}
 	s.appendLog("undo", op.desc)
 	s.bumpRev()
 	return op.desc, nil
+}
+
+// undoConfigWrite captures the post-write state for redo, then restores
+// the pre-write backup (or removes a file the write created).
+func (s *Scanner) undoConfigWrite(op undoOp) (undoOp, error) {
+	postBK := ""
+	if fileExists(op.path) {
+		if bk, err := backupFile(s.home, op.path); err == nil {
+			postBK = bk
+		}
+	}
+	redoOp := op
+	redoOp.redoBackup = postBK
+	if op.backup == "" {
+		if err := os.Remove(op.path); err != nil && !os.IsNotExist(err) {
+			return undoOp{}, err
+		}
+	} else if err := RestoreBackup(op.path, op.backup); err != nil {
+		return undoOp{}, err
+	}
+	return redoOp, nil
+}
+
+func (s *Scanner) redoConfigWrite(op undoOp) error {
+	if op.redoBackup == "" {
+		if err := os.Remove(op.path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
+	}
+	return RestoreBackup(op.path, op.redoBackup)
 }
 
 // RedoLast re-applies the most recently undone change and pushes it back
@@ -1582,21 +1627,39 @@ func (s *Scanner) RedoLast() (string, error) {
 
 	switch op.kind {
 	case opConfigWrite:
-		if op.redoBackup == "" {
-			if err := os.Remove(op.path); err != nil && !os.IsNotExist(err) {
-				return op.desc, err
-			}
-		} else if err := RestoreBackup(op.path, op.redoBackup); err != nil {
+		if err := s.redoConfigWrite(op); err != nil {
 			return op.desc, err
 		}
+		s.history = append(s.history, op)
 	case opSkillRename:
 		from := filepath.Join(op.path, op.prevArg)
 		to := filepath.Join(op.path, op.curArg)
 		if err := os.Rename(from, to); err != nil {
 			return op.desc, err
 		}
+		s.history = append(s.history, op)
+	case opSyncBatch:
+		for _, sub := range op.batch {
+			if err := s.redoConfigWrite(sub); err != nil {
+				return op.desc, err
+			}
+		}
+		s.history = append(s.history, op)
+	case opSkillSnapshot:
+		roots := op.snapRoots
+		if len(roots) == 0 {
+			roots = mustManifestRoots(op.snapDir)
+		}
+		preDir, err := s.snapshotSkillRoots(roots)
+		if err != nil {
+			return op.desc, err
+		}
+		if err := s.restoreSkillSnapshot(op.snapDir); err != nil {
+			_ = os.RemoveAll(preDir)
+			return op.desc, err
+		}
+		s.history = append(s.history, undoOp{kind: opSkillSnapshot, desc: op.desc, snapDir: preDir, snapRoots: roots})
 	}
-	s.history = append(s.history, op)
 	s.appendLog("redo", op.desc)
 	s.bumpRev()
 	return op.desc, nil

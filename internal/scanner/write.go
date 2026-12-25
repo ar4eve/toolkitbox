@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/settings"
 	toml "github.com/pelletier/go-toml/v2"
 	"gopkg.in/yaml.v3"
 )
@@ -28,20 +29,6 @@ const (
 	skillFileOn     = "SKILL.md"
 	skillFileOff    = "SKILL.md.disabled"
 )
-
-var backupRetention = 10
-
-// SetBackupRetention controls how many backups are kept per config file
-// (1..100). Loaded from ~/.toolkitbox/config.json at scanner creation.
-func SetBackupRetention(n int) {
-	if n <= 0 {
-		n = 10
-	}
-	if n > 100 {
-		n = 100
-	}
-	backupRetention = n
-}
 
 func setServerEnabled(data map[string]any, toolName, serverName string, enabled, disabledKey bool) error {
 	root := findRootKey(data)
@@ -199,56 +186,6 @@ func yamlRemoveOtherStateKey(entry *yaml.Node, keepKey string) {
 	}
 }
 
-func toggleYAML(raw []byte, serverName string, enabled, disabledKey bool) ([]byte, error) {
-	var doc yaml.Node
-	if err := yaml.Unmarshal(raw, &doc); err != nil {
-		return nil, err
-	}
-	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, ErrInvalidLayout
-	}
-	root := doc.Content[0]
-	var section *yaml.Node
-	for _, candidate := range mcpRootKeys {
-		if node := yamlChild(root, candidate); node != nil {
-			section = node
-			break
-		}
-	}
-	if section == nil {
-		return nil, ErrServerNotFound
-	}
-
-	if section.Kind == yaml.SequenceNode {
-		// List-shaped configs (Continue.dev): match entries by "name".
-		for _, item := range section.Content {
-			if item.Kind != yaml.MappingNode {
-				continue
-			}
-			nameNode := childValue(item, "name")
-			if nameNode == nil || nameNode.Value != serverName {
-				continue
-			}
-			stateKey, value := stateKeyFor(disabledKey, enabled)
-			yamlSetBool(item, stateKey, value)
-			yamlRemoveOtherStateKey(item, stateKey)
-			return encodeYAMLDoc(&doc)
-		}
-		return nil, ErrServerNotFound
-	}
-
-	entry, err := yamlFindChildMap(section, serverName)
-	if err != nil {
-		return nil, err
-	}
-	stateKey, value := stateKeyFor(disabledKey, enabled)
-	yamlSetBool(entry, stateKey, value)
-	yamlRemoveOtherStateKey(entry, stateKey)
-	return encodeYAMLDoc(&doc)
-}
-
-// stateKeyFor picks the entry key and its value for a toggle. Tools
-// using the "disabled" convention store the inverse of enabled.
 func stateKeyFor(disabledKey, enabled bool) (string, bool) {
 	if disabledKey {
 		return disabledKeyName, !enabled
@@ -278,7 +215,10 @@ func encodeYAMLDoc(doc *yaml.Node) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-func pruneBackups(dir, prefix string) {
+func pruneBackups(dir, prefix string, keep int) {
+	if keep <= 0 {
+		keep = 10
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
@@ -290,15 +230,23 @@ func pruneBackups(dir, prefix string) {
 		}
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(matches)))
-	if len(matches) <= backupRetention {
+	if len(matches) <= keep {
 		return
 	}
-	for _, stale := range matches[backupRetention:] {
+	for _, stale := range matches[keep:] {
 		_ = os.Remove(filepath.Join(dir, stale))
 	}
 }
 
 func backupFile(home, path string) (string, error) {
+	keep := 10
+	if st, err := settings.Load(home); err == nil {
+		keep = settings.Normalize(st).BackupRetention
+	}
+	return backupFileKeep(home, path, keep)
+}
+
+func backupFileKeep(home, path string, keep int) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
@@ -324,7 +272,7 @@ func backupFile(home, path string) (string, error) {
 	if err := f.Close(); err != nil {
 		return "", err
 	}
-	pruneBackups(dir, filepath.Base(path)+".")
+	pruneBackups(dir, filepath.Base(path)+".", keep)
 	return dst, nil
 }
 
