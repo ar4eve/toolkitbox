@@ -13,11 +13,30 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// CanonicalProfile is a named subset of canonical servers used as a tool
+// budget (e.g. "work" vs "personal"): syncing with an active profile
+// writes only its servers and removes other canonical servers from the
+// targeted tools. Unknown/custom servers in a tool config are untouched.
+type CanonicalProfile struct {
+	Description string   `json:"description,omitempty"`
+	Servers     []string `json:"servers"`
+}
+
+// ProfileInfo is the TUI/CLI view of one profile.
+type ProfileInfo struct {
+	Name        string
+	Description string
+	Servers     []string
+	Active      bool
+}
+
 // CanonicalFile is the SDK-agnostic single-source-of-truth for MCP servers.
 // Users edit this once, then SyncCanonical pushes to N tools. Stored at
 // ~/.toolkitbox/canonical.json.
 type CanonicalFile struct {
-	Servers map[string]config.MCPServer `json:"servers"` // name -> definition (tool ignored)
+	Servers       map[string]config.MCPServer `json:"servers"` // name -> definition (tool ignored)
+	Profiles      map[string]CanonicalProfile `json:"profiles,omitempty"`
+	ActiveProfile string                      `json:"active_profile,omitempty"`
 }
 
 func canonicalPath(home string) string {
@@ -41,7 +60,220 @@ func LoadCanonical(home string) (*CanonicalFile, error) {
 	if cf.Servers == nil {
 		cf.Servers = map[string]config.MCPServer{}
 	}
+	if cf.Profiles == nil {
+		cf.Profiles = map[string]CanonicalProfile{}
+	}
 	return &cf, nil
+}
+
+// validateProfileName rejects empty, reserved, or path-ish names.
+func validateProfileName(name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return fmt.Errorf("profile name is required")
+	}
+	if strings.EqualFold(name, "all") {
+		return fmt.Errorf("profile name %q is reserved (means all servers)", name)
+	}
+	if strings.ContainsAny(name, " 	\n\r/\\") {
+		return fmt.Errorf("profile name %q cannot contain whitespace or slashes", name)
+	}
+	return nil
+}
+
+// CanonicalProfiles lists profiles sorted by name plus the active profile
+// (empty means all servers).
+func (s *Scanner) CanonicalProfiles() ([]ProfileInfo, string, error) {
+	cf, err := LoadCanonical(s.home)
+	if err != nil {
+		return nil, "", err
+	}
+	names := make([]string, 0, len(cf.Profiles))
+	for n := range cf.Profiles {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	out := make([]ProfileInfo, 0, len(names))
+	for _, n := range names {
+		p := cf.Profiles[n]
+		servers := append([]string(nil), p.Servers...)
+		out = append(out, ProfileInfo{
+			Name:        n,
+			Description: p.Description,
+			Servers:     servers,
+			Active:      cf.ActiveProfile == n,
+		})
+	}
+	return out, cf.ActiveProfile, nil
+}
+
+// seedCanonicalServer fills a missing canonical entry from the current
+// snapshot (first matching server name), so profiles and tool filters can
+// be authored in the TUI before the first canonical export.
+func (s *Scanner) seedCanonicalServer(cf *CanonicalFile, name string) bool {
+	if _, ok := cf.Servers[name]; ok {
+		return true
+	}
+	for _, m := range s.snap.MCPServers {
+		if m.Name != name {
+			continue
+		}
+		srv := config.MCPServer{
+			Name:    m.Name,
+			Command: m.Command,
+			Args:    append([]string(nil), m.Args...),
+			URL:     m.URL,
+			Enabled: true,
+		}
+		if len(m.Env) > 0 {
+			srv.Env = map[string]string{}
+			for k, v := range m.Env {
+				srv.Env[k] = v
+			}
+		}
+		if len(m.Headers) > 0 {
+			srv.Headers = map[string]string{}
+			for k, v := range m.Headers {
+				srv.Headers[k] = v
+			}
+		}
+		cf.Servers[name] = srv
+		return true
+	}
+	return false
+}
+
+// SetProfile creates or updates a named profile. Servers missing from
+// canonical.json are seeded from the current snapshot when possible.
+func (s *Scanner) SetProfile(name, desc string, servers []string) error {
+	name = strings.TrimSpace(name)
+	if err := validateProfileName(name); err != nil {
+		return err
+	}
+	cf, err := LoadCanonical(s.home)
+	if err != nil {
+		return err
+	}
+	cleaned := normalizeToolList(servers)
+	if len(cleaned) == 0 {
+		return fmt.Errorf("profile %q needs at least one server", name)
+	}
+	for _, srv := range cleaned {
+		if !s.seedCanonicalServer(cf, srv) {
+			return fmt.Errorf("profile %q references unknown canonical server %q", name, srv)
+		}
+	}
+	sort.Strings(cleaned)
+	if cf.Profiles == nil {
+		cf.Profiles = map[string]CanonicalProfile{}
+	}
+	cf.Profiles[name] = CanonicalProfile{Description: strings.TrimSpace(desc), Servers: cleaned}
+	return SaveCanonical(s.home, cf)
+}
+
+// DeleteProfile removes a named profile; servers are untouched.
+func (s *Scanner) DeleteProfile(name string) error {
+	name = strings.TrimSpace(name)
+	if _, ok := map[string]bool{"": true, "all": true}[strings.ToLower(name)]; ok {
+		return fmt.Errorf("cannot delete %q", name)
+	}
+	cf, err := LoadCanonical(s.home)
+	if err != nil {
+		return err
+	}
+	if _, ok := cf.Profiles[name]; !ok {
+		return fmt.Errorf("profile %q not found", name)
+	}
+	delete(cf.Profiles, name)
+	if cf.ActiveProfile == name {
+		cf.ActiveProfile = ""
+	}
+	return SaveCanonical(s.home, cf)
+}
+
+// UseProfile sets the active profile. "" or "all" clears it.
+func (s *Scanner) UseProfile(name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" || strings.EqualFold(name, "all") {
+		name = ""
+	}
+	cf, err := LoadCanonical(s.home)
+	if err != nil {
+		return err
+	}
+	if name != "" {
+		if _, ok := cf.Profiles[name]; !ok {
+			return fmt.Errorf("profile %q not found", name)
+		}
+	}
+	cf.ActiveProfile = name
+	return SaveCanonical(s.home, cf)
+}
+
+// CanonicalServer returns a canonical server definition by name, if present.
+func (s *Scanner) CanonicalServer(name string) (*config.MCPServer, error) {
+	cf, err := LoadCanonical(s.home)
+	if err != nil {
+		return nil, err
+	}
+	srv, ok := cf.Servers[name]
+	if !ok {
+		return nil, nil
+	}
+	return &srv, nil
+}
+
+// SetServerToolFilter stores per-server allow/deny tool names in canonical
+// .json. If the server is not canonical yet it is seeded from the current
+// snapshot (first matching definition) so the filter can be authored from
+// the TUI before the first sync. It also updates snapshot copies in memory.
+func (s *Scanner) SetServerToolFilter(serverName string, allow, deny []string) error {
+	allow = normalizeToolList(allow)
+	deny = normalizeToolList(deny)
+	if allow != nil && deny != nil {
+		inAllow := map[string]bool{}
+		for _, t := range allow {
+			inAllow[t] = true
+		}
+		for _, t := range deny {
+			if inAllow[t] {
+				return fmt.Errorf("tool %q appears in both allow and deny lists", t)
+			}
+		}
+	}
+	cf, err := LoadCanonical(s.home)
+	if err != nil {
+		return err
+	}
+	srv, ok := cf.Servers[serverName]
+	if !ok {
+		if !s.seedCanonicalServer(cf, serverName) {
+			return fmt.Errorf("server %q not found in snapshot or canonical.json", serverName)
+		}
+		srv = cf.Servers[serverName]
+	}
+	srv.Tools = allow
+	srv.ExcludeTools = deny
+	cf.Servers[serverName] = srv
+	if err := SaveCanonical(s.home, cf); err != nil {
+		return err
+	}
+	for i := range s.snap.MCPServers {
+		if s.snap.MCPServers[i].Name == serverName {
+			s.snap.MCPServers[i].Tools = allow
+			s.snap.MCPServers[i].ExcludeTools = deny
+		}
+	}
+	for ti := range s.snap.Tools {
+		for mi := range s.snap.Tools[ti].MCPServers {
+			m := &s.snap.Tools[ti].MCPServers[mi]
+			if m.Name == serverName {
+				m.Tools = allow
+				m.ExcludeTools = deny
+			}
+		}
+	}
+	return nil
 }
 
 func SaveCanonical(home string, cf *CanonicalFile) error {
@@ -91,11 +323,13 @@ func ExportSnapshotToCanonical(home string, snap Snapshot, force bool) (string, 
 			continue
 		}
 		entry := config.MCPServer{
-			Name:    m.Name,
-			Command: m.Command,
-			Args:    append([]string(nil), m.Args...),
-			URL:     m.URL,
-			Enabled: true,
+			Name:         m.Name,
+			Command:      m.Command,
+			Args:         append([]string(nil), m.Args...),
+			URL:          m.URL,
+			Enabled:      true,
+			Tools:        append([]string(nil), m.Tools...),
+			ExcludeTools: append([]string(nil), m.ExcludeTools...),
 		}
 		if len(m.Env) > 0 {
 			entry.Env = map[string]string{}
@@ -132,6 +366,8 @@ type canonicalSpec struct {
 	headersMode  string // "headers", "codex", or "" for none
 	includeName  bool
 	includeType  bool
+	allowKey     string // per-entry allow-list field (includeTools, Copilot tools)
+	denyKey      string // per-entry deny-list field (excludeTools)
 	stateKey     string // "enabled", "disabled", or "" when the entry has no state key
 	stateEnabled bool   // value written to stateKey for an enabled new entry
 }
@@ -182,6 +418,8 @@ func canonicalSpecFor(def config.ToolDefinition, data map[string]any) canonicalS
 		spec.stateEnabled = true
 	case "gemini", "qwen":
 		spec.urlKey = "httpUrl"
+		spec.allowKey = "includeTools"
+		spec.denyKey = "excludeTools"
 		// State is in mcp.excluded (StateList); entries have no key.
 	case "claude":
 		spec.stateKey = ""
@@ -208,6 +446,7 @@ func canonicalSpecFor(def config.ToolDefinition, data map[string]any) canonicalS
 		spec.root = "context_servers"
 		spec.stateKey = ""
 	case "copilot":
+		spec.allowKey = "tools"
 		spec.stateKey = ""
 	}
 	return spec
@@ -297,10 +536,40 @@ func canonicalEntry(srv config.MCPServer, spec canonicalSpec) map[string]any {
 	if len(srv.Headers) > 0 {
 		applyCanonicalHeaders(entry, srv.Headers, spec.headersMode)
 	}
+	if spec.allowKey != "" && len(srv.Tools) > 0 {
+		vals := make([]any, len(srv.Tools))
+		for i, t := range srv.Tools {
+			vals[i] = t
+		}
+		entry[spec.allowKey] = vals
+	}
+	if spec.denyKey != "" && len(srv.ExcludeTools) > 0 {
+		vals := make([]any, len(srv.ExcludeTools))
+		for i, t := range srv.ExcludeTools {
+			vals[i] = t
+		}
+		entry[spec.denyKey] = vals
+	}
 	if spec.stateKey != "" {
 		entry[spec.stateKey] = spec.stateEnabled
 	}
 	return entry
+}
+
+func sameToolSet(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	ca := append([]string(nil), a...)
+	cb := append([]string(nil), b...)
+	sort.Strings(ca)
+	sort.Strings(cb)
+	for i := range ca {
+		if ca[i] != cb[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func stringMapAny(in map[string]string) map[string]any {
@@ -369,7 +638,13 @@ func entryMatchesSpec(fields map[string]any, name string, srv config.MCPServer, 
 	if !ok {
 		return false
 	}
-	if canonicalServerDef(got) != canonicalServerDef(srv) {
+	// Compare the base definition first (command/args/env/url/header keys);
+	// tool filters are checked separately below only where the client
+	// supports them, so unsupported canonical filters do not loop sync.
+	gotBase, srvBase := got, srv
+	gotBase.Tools, gotBase.ExcludeTools = nil, nil
+	srvBase.Tools, srvBase.ExcludeTools = nil, nil
+	if canonicalServerDef(gotBase) != canonicalServerDef(srvBase) {
 		return false
 	}
 	if len(srv.Headers) > 0 && !mapsEqualStrings(parseRemoteHeaders(fields), srv.Headers) {
@@ -401,6 +676,15 @@ func entryMatchesSpec(fields map[string]any, name string, srv config.MCPServer, 
 			return false
 		}
 	}
+	if spec.allowKey == "tools" && len(srv.Tools) == 0 {
+		// Copilot's tools[] field doubles as its enable gate; preserve a
+		// tool-level allowlist/empty gate when canonical has no filter.
+	} else if spec.allowKey != "" && !sameToolSet(coerceStringSlice(fields[spec.allowKey]), srv.Tools) {
+		return false
+	}
+	if spec.denyKey != "" && !sameToolSet(coerceStringSlice(fields[spec.denyKey]), srv.ExcludeTools) {
+		return false
+	}
 	if spec.includeName {
 		if n, _ := fields["name"].(string); n != name {
 			return false
@@ -419,8 +703,15 @@ func entryMatchesSpec(fields map[string]any, name string, srv config.MCPServer, 
 func mergeCanonicalEntry(fields map[string]any, name string, srv config.MCPServer, spec canonicalSpec) {
 	for _, k := range []string{"command", "cmd", "args", "env", "envs", "environment",
 		"url", "serverUrl", "uri", "httpUrl", "headers", "http_headers", "env_http_headers",
-		"bearer_token", "bearer_token_env_var"} {
+		"bearer_token", "bearer_token_env_var", "includeTools", "excludeTools",
+		"include_tools", "exclude_tools", "allowed_tools", "disabled_tools"} {
 		delete(fields, k)
+	}
+	if spec.allowKey != "" && spec.allowKey != "tools" {
+		delete(fields, spec.allowKey)
+	}
+	if spec.denyKey != "" {
+		delete(fields, spec.denyKey)
 	}
 	freshSpec := spec
 	freshSpec.stateKey = "" // preserve per-tool enable state
@@ -459,6 +750,15 @@ func hasYAMLComments(raw []byte) bool {
 	return false
 }
 
+// SyncOptions controls one canonical sync run. Profile "" uses the active
+// profile from canonical.json (or all servers when none is active);
+// Profile "all" ignores the active profile.
+type SyncOptions struct {
+	Targets []string
+	DryRun  bool
+	Profile string
+}
+
 // SyncCanonical pushes canonical servers into selected tools' config files.
 // dryRun = true only reports what would change (missing entries plus
 // definition mismatches). Enable state is preserved per tool.
@@ -468,6 +768,17 @@ func hasYAMLComments(raw []byte) bool {
 // are skipped rather than rewritten; existing entries keep their
 // enabled/disabled state.
 func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]int, error) {
+	return s.SyncCanonicalOptions(SyncOptions{Targets: targetTools, DryRun: dryRun})
+}
+
+// SyncCanonicalOptions is SyncCanonical with profile selection. When a
+// profile is active (or explicitly requested), only its servers are
+// written and other canonical servers are removed from targeted tools
+// (backups + undo cover every write); custom servers absent from
+// canonical.json are left alone.
+func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error) {
+	targetTools := opts.Targets
+	dryRun := opts.DryRun
 	cf, err := LoadCanonical(s.home)
 	if err != nil {
 		return nil, err
@@ -475,6 +786,14 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 	if len(cf.Servers) == 0 {
 		return nil, fmt.Errorf("canonical is empty at %s; run: toolkitbox --export-canonical", canonicalPath(s.home))
 	}
+	profileName := strings.TrimSpace(opts.Profile)
+	if profileName == "" {
+		profileName = cf.ActiveProfile
+	}
+	if strings.EqualFold(profileName, "all") {
+		profileName = ""
+	}
+	s.syncProfile = profileName
 	wantByTool := map[string]bool{}
 	for _, t := range targetTools {
 		wantByTool[t] = true
@@ -487,11 +806,37 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 			}
 		}
 	}
-	names := make([]string, 0, len(cf.Servers))
-	for n := range cf.Servers {
-		names = append(names, n)
+	var names []string
+	profileActive := profileName != ""
+	excluded := map[string]bool{}
+	if profileActive {
+		p, ok := cf.Profiles[profileName]
+		if !ok {
+			return nil, fmt.Errorf("profile %q not found in %s", profileName, canonicalPath(s.home))
+		}
+		wanted := map[string]bool{}
+		for _, n := range p.Servers {
+			if _, ok := cf.Servers[n]; !ok {
+				return nil, fmt.Errorf("profile %q references unknown server %q", profileName, n)
+			}
+			if !wanted[n] {
+				wanted[n] = true
+				names = append(names, n)
+			}
+		}
+		sort.Strings(names)
+		for n := range cf.Servers {
+			if !wanted[n] {
+				excluded[n] = true
+			}
+		}
+	} else {
+		names = make([]string, 0, len(cf.Servers))
+		for n := range cf.Servers {
+			names = append(names, n)
+		}
+		sort.Strings(names)
 	}
-	sort.Strings(names)
 
 	result := map[string]int{}
 	skipped := map[string]string{}
@@ -580,6 +925,24 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 					}
 				}
 			}
+			if profileActive {
+				kept := make([]any, 0, len(list))
+				for _, item := range list {
+					name := ""
+					if fields, ok := asObject(item); ok {
+						name, _ = fields["name"].(string)
+					}
+					if excluded[name] {
+						changed++
+						if !dryRun {
+							mutated = true
+						}
+						continue
+					}
+					kept = append(kept, item)
+				}
+				list = kept
+			}
 			if !dryRun && mutated {
 				data[spec.root] = list
 			}
@@ -633,6 +996,23 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 					}
 				}
 			}
+			if profileActive {
+				for ex := range excluded {
+					if _, exists := container[ex]; !exists {
+						continue
+					}
+					changed++
+					if !dryRun {
+						delete(container, ex)
+						mutated = true
+					}
+				}
+				if !dryRun && def.StateList != nil {
+					for ex := range excluded {
+						_ = applyStateList(data, def.StateList, ex, true)
+					}
+				}
+			}
 		}
 
 		result[def.Name] = changed
@@ -676,9 +1056,13 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 			_ = bk
 			continue
 		}
-		s.history = append(s.history, undoOp{
+		desc := fmt.Sprintf("Sync canonical %d servers → %s", changed, def.DisplayName)
+		if profileActive {
+			desc = fmt.Sprintf("Sync profile %s (%d changes) → %s", profileName, changed, def.DisplayName)
+		}
+		s.recordOp(undoOp{
 			kind:   opConfigWrite,
-			desc:   fmt.Sprintf("Sync canonical %d servers → %s", changed, def.DisplayName),
+			desc:   desc,
 			path:   path,
 			backup: bk,
 		})

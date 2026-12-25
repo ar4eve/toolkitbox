@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/ar4eve/toolkitbox/internal/config"
 	toml "github.com/pelletier/go-toml/v2"
@@ -49,25 +50,37 @@ const (
 )
 
 type undoOp struct {
-	kind    opKind
-	desc    string
-	path    string
-	backup  string
-	prevArg string
-	curArg  string
+	kind       opKind
+	desc       string
+	path       string
+	backup     string // state restored on undo (pre-write snapshot; "" = file was created)
+	redoBackup string // state restored on redo (post-write snapshot captured at undo time)
+	prevArg    string
+	curArg     string
 }
 
 type healthState struct {
 	status string
 	msg    string
+	tools  int
+}
+
+// HistoryEntry is one row of the action log (apply, undo, redo).
+type HistoryEntry struct {
+	Action string    `json:"action"`
+	Desc   string    `json:"desc"`
+	Time   time.Time `json:"time"`
 }
 
 type Scanner struct {
 	home        string
 	snap        Snapshot
 	history     []undoOp
+	redo        []undoOp
+	actionLog   []HistoryEntry
 	health      map[string]healthState
 	syncSkipped map[string]string
+	syncProfile string
 }
 
 func New() *Scanner {
@@ -121,6 +134,46 @@ func (s *Scanner) HistoryTopDesc() (string, bool) {
 // HistoryLen is the undo depth (number of restorable changes).
 func (s *Scanner) HistoryLen() int {
 	return len(s.history)
+}
+
+// RedoTopDesc describes the next redoable change, if any.
+func (s *Scanner) RedoTopDesc() (string, bool) {
+	if len(s.redo) == 0 {
+		return "", false
+	}
+	return s.redo[len(s.redo)-1].desc, true
+}
+
+// RedoLen is the redo depth.
+func (s *Scanner) RedoLen() int {
+	return len(s.redo)
+}
+
+// ActionLog returns a copy of the apply/undo/redo log, oldest first.
+func (s *Scanner) ActionLog() []HistoryEntry {
+	out := make([]HistoryEntry, len(s.actionLog))
+	copy(out, s.actionLog)
+	return out
+}
+
+// LastSyncProfile reports the profile used by the last sync ("" = all).
+func (s *Scanner) LastSyncProfile() string {
+	return s.syncProfile
+}
+
+// recordOp appends a new user action, clears the redo stack (standard
+// undo/redo branching), and records the action log entry.
+func (s *Scanner) recordOp(op undoOp) {
+	s.history = append(s.history, op)
+	s.redo = nil
+	s.actionLog = append(s.actionLog, HistoryEntry{Action: "apply", Desc: op.desc, Time: time.Now()})
+}
+
+func (s *Scanner) appendLog(action, desc string) {
+	s.actionLog = append(s.actionLog, HistoryEntry{Action: action, Desc: desc, Time: time.Now()})
+	if len(s.actionLog) > 500 {
+		s.actionLog = s.actionLog[len(s.actionLog)-500:]
+	}
 }
 
 // LastSyncSkipped reports tools the most recent SyncCanonical run skipped
@@ -755,13 +808,19 @@ func canonicalServerDef(m config.MCPServer) string {
 	// token doesn't read as definition drift (still counts if keys differ).
 	headerKeys := lo.Keys(m.Headers)
 	sort.Strings(headerKeys)
+	tools := append([]string(nil), m.Tools...)
+	sort.Strings(tools)
+	excludeTools := append([]string(nil), m.ExcludeTools...)
+	sort.Strings(excludeTools)
 	payload := struct {
-		Command string   `json:"command,omitempty"`
-		Args    []string `json:"args,omitempty"`
-		Env     []string `json:"env,omitempty"`
-		URL     string   `json:"url,omitempty"`
-		Headers []string `json:"headers,omitempty"`
-	}{Command: m.Command, Args: m.Args, Env: envParts, URL: m.URL, Headers: headerKeys}
+		Command      string   `json:"command,omitempty"`
+		Args         []string `json:"args,omitempty"`
+		Env          []string `json:"env,omitempty"`
+		URL          string   `json:"url,omitempty"`
+		Headers      []string `json:"headers,omitempty"`
+		Tools        []string `json:"tools,omitempty"`
+		ExcludeTools []string `json:"exclude_tools,omitempty"`
+	}{Command: m.Command, Args: m.Args, Env: envParts, URL: m.URL, Headers: headerKeys, Tools: tools, ExcludeTools: excludeTools}
 	b, err := json.Marshal(payload)
 	if err != nil {
 		return fmt.Sprintf("%s|%v|%s", m.Command, m.Args, m.URL)
@@ -872,7 +931,7 @@ func (s *Scanner) ApplyServerToggle(server config.MCPServer, enabled bool) error
 		return err
 	}
 
-	s.history = append(s.history, undoOp{
+	s.recordOp(undoOp{
 		kind:   opConfigWrite,
 		desc:   fmt.Sprintf("%s %s (%s)", toggleVerb(enabled), srv.Name, def.DisplayName),
 		path:   modified,
@@ -941,7 +1000,7 @@ func (s *Scanner) ApplyToolWideToggle(toolName string, enable bool) (int, error)
 			}
 			continue
 		}
-		s.history = append(s.history, undoOp{
+		s.recordOp(undoOp{
 			kind:   opConfigWrite,
 			desc:   fmt.Sprintf("%s %d %s (%s) %s", toggleVerb(enable), len(targets), pluralMCP(len(targets)), def.DisplayName, filepath.Base(path)),
 			path:   modified,
@@ -1056,7 +1115,7 @@ func (s *Scanner) ApplyBulkToggle(servers []config.MCPServer, enable bool) (int,
 			}
 			continue
 		}
-		s.history = append(s.history, undoOp{
+		s.recordOp(undoOp{
 			kind:   opConfigWrite,
 			desc:   fmt.Sprintf("%s %d %s (%s) %s", toggleVerb(enable), len(b.targets), pluralMCP(len(b.targets)), b.def.DisplayName, filepath.Base(path)),
 			path:   modified,
@@ -1149,7 +1208,7 @@ func (s *Scanner) ApplySkillToggle(skill config.Skill, enable bool) error {
 		return err
 	}
 
-	s.history = append(s.history, undoOp{
+	s.recordOp(undoOp{
 		kind:    opSkillRename,
 		desc:    fmt.Sprintf("%s skill %s (%s)", toggleVerb(enable), skill.Name, skill.Tool),
 		path:    dir,
@@ -1202,7 +1261,7 @@ func (s *Scanner) ApplyAgentToggle(agent config.Agent, enable bool) error {
 	if err := os.Rename(agent.Path, target); err != nil {
 		return err
 	}
-	s.history = append(s.history, undoOp{
+	s.recordOp(undoOp{
 		kind:    opSkillRename,
 		desc:    fmt.Sprintf("%s agent %s (%s)", toggleVerb(enable), agent.Name, agent.Tool),
 		path:    dir,
@@ -1370,7 +1429,7 @@ func (s *Scanner) applyCodexSkillToggle(skill config.Skill, enable bool) error {
 	if err := atomicWrite(path, out, mode); err != nil {
 		return err
 	}
-	s.history = append(s.history, undoOp{
+	s.recordOp(undoOp{
 		kind:   opConfigWrite,
 		desc:   fmt.Sprintf("%s skill %s (%s)", toggleVerb(enable), skill.Name, skill.Tool),
 		path:   path,
@@ -1424,6 +1483,15 @@ func (s *Scanner) UndoLast() (string, error) {
 
 	switch op.kind {
 	case opConfigWrite:
+		// Capture the current (post-write) contents for redo before
+		// restoring the pre-write backup. If the file is gone, redo can
+		// only remove it again.
+		postBK := ""
+		if bk, err := backupFile(s.home, op.path); err == nil {
+			postBK = bk
+		}
+		redoOp := op
+		redoOp.redoBackup = postBK
 		if op.backup == "" {
 			// The write created a new file (e.g. Claude project settings):
 			// undo removes it.
@@ -1433,13 +1501,46 @@ func (s *Scanner) UndoLast() (string, error) {
 		} else if err := RestoreBackup(op.path, op.backup); err != nil {
 			return op.desc, err
 		}
+		s.redo = append(s.redo, redoOp)
 	case opSkillRename:
 		from := filepath.Join(op.path, op.curArg)
 		to := filepath.Join(op.path, op.prevArg)
 		if err := os.Rename(from, to); err != nil {
 			return op.desc, err
 		}
+		s.redo = append(s.redo, op)
 	}
+	s.appendLog("undo", op.desc)
+	return op.desc, nil
+}
+
+// RedoLast re-applies the most recently undone change and pushes it back
+// onto the undo stack so undo/redo can alternate.
+func (s *Scanner) RedoLast() (string, error) {
+	if len(s.redo) == 0 {
+		return "", errors.New("nothing to redo")
+	}
+	op := s.redo[len(s.redo)-1]
+	s.redo = s.redo[:len(s.redo)-1]
+
+	switch op.kind {
+	case opConfigWrite:
+		if op.redoBackup == "" {
+			if err := os.Remove(op.path); err != nil && !os.IsNotExist(err) {
+				return op.desc, err
+			}
+		} else if err := RestoreBackup(op.path, op.redoBackup); err != nil {
+			return op.desc, err
+		}
+	case opSkillRename:
+		from := filepath.Join(op.path, op.prevArg)
+		to := filepath.Join(op.path, op.curArg)
+		if err := os.Rename(from, to); err != nil {
+			return op.desc, err
+		}
+	}
+	s.history = append(s.history, op)
+	s.appendLog("redo", op.desc)
 	return op.desc, nil
 }
 

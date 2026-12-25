@@ -280,14 +280,25 @@ func parseServerEntry(fields map[string]any, name, toolName string, disabledKey 
 	// Codex uses http_headers for literal headers, env_http_headers
 	// (header -> env var name), and bearer_token_env_var / bearer_token.
 	server.Headers = parseRemoteHeaders(fields)
+	// Per-server tool allow/deny filters (tool-budget lever). Gemini/Qwen
+	// use includeTools/excludeTools; Copilot uses tools[] as its allow gate.
+	if toolName != "copilot" {
+		server.Tools = firstStringSlice(fields, "includeTools", "include_tools", "allowed_tools")
+		server.ExcludeTools = firstStringSlice(fields, "excludeTools", "exclude_tools", "disabled_tools")
+	}
 
 	hasStateKey := false
 	if toolName == "copilot" {
 		// Upstream IGNORES "disabled":true (open bug); the working lever
-		// is tools:[] (no tools) vs absent/["*"] (all tools).
+		// is tools:[] (no tools) vs absent/["*"] (all tools). Non-empty
+		// non-wildcard lists double as the allow-list.
 		if tools, ok := fields["tools"].([]any); ok {
-			server.Enabled = len(tools) > 0
+			names := coerceStringSlice(tools)
+			server.Enabled = len(names) > 0
 			hasStateKey = true
+			if len(names) > 0 && !(len(names) == 1 && names[0] == "*") {
+				server.Tools = names
+			}
 		}
 	} else if disabledKey {
 		if disabled, ok := fields["disabled"].(bool); ok {
@@ -326,6 +337,36 @@ func firstStringMap(fields map[string]any, keys ...string) map[string]string {
 		}
 	}
 	return nil
+}
+
+// firstStringSlice returns the first string array among keys, trimmed and
+// de-duplicated while preserving order.
+func firstStringSlice(fields map[string]any, keys ...string) []string {
+	for _, k := range keys {
+		if arr := coerceStringSlice(fields[k]); len(arr) > 0 {
+			return normalizeToolList(arr)
+		}
+	}
+	return nil
+}
+
+// normalizeToolList trims, drops blanks, and removes duplicates while
+// keeping the caller's order.
+func normalizeToolList(in []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(in))
+	for _, raw := range in {
+		name := strings.TrimSpace(raw)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // parseRemoteHeaders normalizes header fields across clients. Codex

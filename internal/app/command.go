@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/ar4eve/toolkitbox/internal/config"
 )
 
 // inputLayer selects which binding table owns a key press, mirroring
@@ -153,9 +154,37 @@ func init() {
 			}
 			return nil
 		}}, "u")
+	defCommand(command{name: "redo", title: "Redo", desc: "redo last undone change (restores backup)", run: func(m *Model) tea.Cmd {
+		if desc, ok := m.sc.RedoTopDesc(); ok {
+			m.pending = pendingAction{
+				kind:  confirmRedo,
+				label: "Redo: " + desc + "?",
+				desc:  "re-applies the undone write from backup · y yes · n no · esc cancel",
+			}
+			m.openOverlay(overlayConfirm)
+		} else {
+			m.statusMsg = "Nothing to redo yet"
+		}
+		return nil
+	}}, "ctrl+r")
 	defCommand(command{name: "health", title: "Health check", desc: "health check selected server (confirm; runs its command)",
 		tabs: []Tab{TabMCPs},
 		run:  func(m *Model) tea.Cmd { m.requestHealth(); return nil }}, "H")
+	defCommand(command{name: "health.all", title: "Health check all", desc: "probe listed/marked MCP servers concurrently (confirm; runs commands)",
+		tabs: []Tab{TabMCPs, TabAudit},
+		run:  func(m *Model) tea.Cmd { m.requestHealthAll(); return nil }}, "ctrl+h")
+	defCommand(command{name: "profiles", title: "Profiles", desc: "tool-budget profiles in canonical.json", run: func(m *Model) tea.Cmd {
+		m.openProfiles()
+		return nil
+	}}, "P")
+	defCommand(command{name: "log", title: "Command log", desc: "view action log (apply/undo/redo)", run: func(m *Model) tea.Cmd {
+		m.openLog()
+		return nil
+	}}, "l")
+	defCommand(command{name: "tool.filter", title: "Tool filter", desc: "per-server allow/deny tool names (MCPs tab)", tabs: []Tab{TabMCPs}, run: func(m *Model) tea.Cmd {
+		m.openToolFilter()
+		return nil
+	}}, "f")
 	defCommand(command{name: "sync.dry", title: "Canonical sync dry-run", desc: "canonical sync dry-run / apply",
 		run: func(m *Model) tea.Cmd { m.syncDryRun(); return nil }}, "S")
 	defCommand(command{name: "sync.apply", title: "Canonical sync apply", desc: "canonical sync dry-run / apply",
@@ -316,6 +345,12 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if m.showSync && key == "ctrl+s" {
 			return m, m.syncApply()
 		}
+		// Profile name entry owns esc to cancel creation, not close all.
+		if m.showProfiles && m.profileCreating && (key == "esc" || key == "escape") {
+			m.profileCreating = false
+			m.profileInput.Blur()
+			return m, nil
+		}
 		if c := lookupKey(overlayBindings, key); c != nil {
 			return m, c.run(&m)
 		}
@@ -363,6 +398,46 @@ func (m *Model) requestHealth() {
 		mcp:   refs[m.sel[TabMCPs]],
 		label: label,
 		desc:  desc,
+	}
+	m.openOverlay(overlayConfirm)
+}
+
+// requestHealthAll arms one confirmation for probing a batch of servers.
+func (m *Model) requestHealthAll() {
+	var servers []config.MCPServer
+	switch m.activeTab {
+	case TabMCPs:
+		refs := m.markedRefs()
+		if len(refs) == 0 {
+			refs = m.filteredMCPRefs()
+		}
+		snap := m.sc.MCPServers()
+		for _, r := range refs {
+			if r.idx >= 0 && r.idx < len(snap) {
+				servers = append(servers, snap[r.idx])
+			}
+		}
+	case TabAudit:
+		servers = append(servers, m.sc.MCPServers()...)
+	default:
+		m.statusMsg = "Health check all: switch to MCPs (m) or Audit (6), then ctrl+h"
+		return
+	}
+	if len(servers) == 0 {
+		m.statusMsg = "No MCP servers to check"
+		return
+	}
+	scope := "listed"
+	if m.activeTab == TabMCPs && len(m.markedRefs()) > 0 {
+		scope = "marked"
+	} else if m.activeTab == TabAudit {
+		scope = "all"
+	}
+	m.pending = pendingAction{
+		kind:          confirmHealthAll,
+		healthServers: servers,
+		label:         fmt.Sprintf("Health check %d %s MCP server%s?", len(servers), scope, plural(len(servers))),
+		desc:          "probes initialize + tools/list with 4 workers (runs commands / HTTP) · y yes · n no · esc cancel",
 	}
 	m.openOverlay(overlayConfirm)
 }

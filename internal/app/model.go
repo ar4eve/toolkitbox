@@ -43,22 +43,27 @@ const (
 	confirmAgent
 	confirmToolWide
 	confirmUndo
+	confirmRedo
 	confirmHealth
+	confirmHealthAll
 	confirmInstallMarket
+	confirmProfileDelete
 )
 
 type pendingAction struct {
-	kind         confirmKind
-	mcp          ref
-	skill        config.Skill
-	agent        config.Agent
-	tool         string
-	enable       bool
-	label        string
-	undoDesc     string
-	desc         string
-	marketSource string
-	marketSkill  string
+	kind          confirmKind
+	mcp           ref
+	skill         config.Skill
+	agent         config.Agent
+	tool          string
+	enable        bool
+	label         string
+	undoDesc      string
+	desc          string
+	marketSource  string
+	marketSkill   string
+	profileName   string
+	healthServers []config.MCPServer
 }
 
 type Model struct {
@@ -135,6 +140,27 @@ type Model struct {
 	syncLines []string
 	syncErr   string
 
+	// Profiles overlay (tool budgets stored in canonical.json).
+	showProfiles     bool
+	profileSel       int
+	profileCreating  bool
+	profileErr       string
+	profileInput     textinput.Model
+	profileInputInit bool
+
+	// Command log overlay (apply / undo / redo history).
+	showLog   bool
+	logScroll int
+
+	// Per-server tool filter editor (allow/deny lists in canonical.json).
+	showToolFilter   bool
+	toolFilterServer config.MCPServer
+	toolFilterAllow  textinput.Model
+	toolFilterDeny   textinput.Model
+	toolFilterFocus  int
+	toolFilterErr    string
+	toolFilterInit   bool
+
 	// toast is the transient overlay (see toast.go): variant-tagged
 	// feedback with a TTL. statusMsg/errorMsg stay the storage.
 	toast    *toast
@@ -161,6 +187,11 @@ type healthDoneMsg struct {
 	sourcePath string
 	health     string
 	msg        string
+	tools      int
+}
+type healthAllDoneMsg struct {
+	servers []config.MCPServer
+	results []scanner.ProbeResult
 }
 type marketDoneMsg struct {
 	query string
@@ -214,6 +245,13 @@ func (m *Model) refreshComponentStyles() {
 	m.searchInput.SetStyles(searchFieldStyles())
 	if m.paletteInputInit {
 		m.paletteInput.SetStyles(searchFieldStyles())
+	}
+	if m.profileInputInit {
+		m.profileInput.SetStyles(searchFieldStyles())
+	}
+	if m.toolFilterInit {
+		m.toolFilterAllow.SetStyles(searchFieldStyles())
+		m.toolFilterDeny.SetStyles(searchFieldStyles())
 	}
 	m.helpM.Styles = footerHelpStyles()
 	m.spin.Style = styles.StatusHint
@@ -317,12 +355,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.showToast("", m.errorMsg, toastErr, 0)
 
 	case healthDoneMsg:
-		m.sc.SetHealthFor(config.MCPServer{
+		m.sc.SetHealthResult(config.MCPServer{
 			Tool:       msg.tool,
 			Name:       msg.name,
 			Scope:      msg.scope,
 			SourcePath: msg.sourcePath,
-		}, msg.health, msg.msg)
+		}, msg.health, msg.msg, msg.tools)
 		m.healthPending = false
 		m.healthTarget = ""
 		if msg.health == "ok" {
@@ -335,6 +373,34 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.statusMsg = msg.name + " health unknown: " + msg.msg
 			return m, m.showToast("", m.statusMsg, toastInfo, 0)
 		}
+
+	case healthAllDoneMsg:
+		m.healthPending = false
+		m.healthTarget = ""
+		okN, failN, authN := 0, 0, 0
+		for i, srv := range msg.servers {
+			if i >= len(msg.results) {
+				break
+			}
+			res := msg.results[i]
+			m.sc.SetHealthResult(srv, res.Status, res.Message, res.Tools)
+			switch res.Status {
+			case "ok":
+				okN++
+			case "auth":
+				authN++
+			case "fail":
+				failN++
+			}
+		}
+		m.statusMsg = fmt.Sprintf("Health checked %d: %d ok · %d failed · %d auth", len(msg.servers), okN, failN, authN)
+		variant := toastOk
+		if failN > 0 {
+			variant = toastErr
+		} else if authN > 0 && okN == 0 {
+			variant = toastInfo
+		}
+		return m, m.showToast("", m.statusMsg, variant, 0)
 
 	case marketDoneMsg:
 		m.marketLoading = false
@@ -398,7 +464,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.helpVP, cmd = m.helpVP.Update(msg)
 			return m, cmd
 		}
-		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.showSync || m.marketLoading || m.showPalette {
+		if m.showLog {
+			switch msg.Button {
+			case tea.MouseWheelUp:
+				if m.logScroll > 0 {
+					m.logScroll--
+				}
+			case tea.MouseWheelDown:
+				m.logScroll++
+			}
+			m.clampLogScroll()
+			return m, nil
+		}
+		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.showSync || m.showProfiles || m.showToolFilter || m.marketLoading || m.showPalette {
 			return m, nil
 		}
 		if msg.Button == tea.MouseWheelUp {
@@ -412,7 +490,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.MouseClickMsg:
-		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.showSync || m.marketLoading || m.showDetail || m.showPalette {
+		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.showSync || m.showProfiles || m.showLog || m.showToolFilter || m.marketLoading || m.showDetail || m.showPalette {
 			return m, nil
 		}
 		if msg.Button == tea.MouseLeft {
@@ -518,15 +596,23 @@ func (m *Model) editorCmd() (tea.Cmd, error) {
 
 func healthCheckCmd(srv config.MCPServer) tea.Cmd {
 	return func() tea.Msg {
-		h, msg := scanner.ProbeServer(srv)
+		r := scanner.ProbeServerDetailed(srv)
 		return healthDoneMsg{
 			tool:       srv.Tool,
 			name:       srv.Name,
 			scope:      srv.Scope,
 			sourcePath: srv.SourcePath,
-			health:     h,
-			msg:        msg,
+			health:     r.Status,
+			msg:        r.Message,
+			tools:      r.Tools,
 		}
+	}
+}
+
+func healthAllCmd(servers []config.MCPServer) tea.Cmd {
+	return func() tea.Msg {
+		results := scanner.ProbeServersConcurrent(servers, 4)
+		return healthAllDoneMsg{servers: servers, results: results}
 	}
 }
 
@@ -619,7 +705,7 @@ func (m *Model) buildPending() {
 	case TabErrors:
 		m.statusMsg = "Press 'e' to copy/open error path"
 	case TabAudit:
-		m.statusMsg = "Audit is read-only · S previews sync · audit --health adds health/budget"
+		m.statusMsg = "Audit is read-only · ctrl+h probes all · S previews sync · enter opens target"
 	}
 }
 
@@ -750,12 +836,39 @@ func (m Model) execPending() (tea.Model, tea.Cmd) {
 			return m, m.rescanCmd()
 		}
 
+	case confirmRedo:
+		desc, err := m.sc.RedoLast()
+		if err != nil {
+			m.errorMsg = "Redo failed: " + err.Error()
+		} else {
+			m.statusMsg = "Redid: " + desc
+			m.refreshing = true
+			return m, m.rescanCmd()
+		}
+
+	case confirmProfileDelete:
+		if err := m.sc.DeleteProfile(act.profileName); err != nil {
+			m.errorMsg = "Delete profile failed: " + err.Error()
+		} else {
+			m.statusMsg = "Deleted profile " + act.profileName
+		}
+
 	case confirmHealth:
 		server := m.sc.MCPServers()[act.mcp.idx]
 		m.healthPending = true
 		m.healthTarget = server.Name + " (" + server.Tool + ")"
 		m.statusMsg = "Checking " + m.healthTarget + "…"
 		return m, tea.Batch(healthCheckCmd(server), spinCmd())
+
+	case confirmHealthAll:
+		if len(act.healthServers) == 0 {
+			m.statusMsg = "No MCP servers to check"
+			return m, nil
+		}
+		m.healthPending = true
+		m.healthTarget = fmt.Sprintf("%d servers", len(act.healthServers))
+		m.statusMsg = fmt.Sprintf("Checking %d MCP servers (4 workers)…", len(act.healthServers))
+		return m, tea.Batch(healthAllCmd(act.healthServers), spinCmd())
 
 	case confirmInstallMarket:
 		args := []string{"skills", "add", act.marketSource}

@@ -79,7 +79,12 @@ func (m Model) markedRefs() []ref {
 // undo note, and apply/cancel wayfinding. Built from syncDryRun so S
 // previews instead of only status-lining.
 func (m Model) syncView() string {
-	title := styles.DialogTitle.Render("Canonical sync — preview")
+	profile := m.sc.LastSyncProfile()
+	titleText := "Canonical sync — preview · all servers"
+	if profile != "" {
+		titleText = "Canonical sync — preview · profile: " + profile
+	}
+	title := styles.DialogTitle.Render(titleText)
 	var body string
 	switch {
 	case m.syncErr != "":

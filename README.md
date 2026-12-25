@@ -120,6 +120,30 @@ curated findings report instead. In the full snapshot, detected plaintext
 credentials in `env` and `headers` are masked by default. Pass `--show-secrets`
 to include raw values; only do this when you control where the output goes.
 
+### Profiles and tool filters
+
+Canonical sync can be scoped to profile namespaces for tool budgets, and each
+server can carry a per-tool allow/deny filter:
+
+```bash
+toolkitbox --export-canonical
+toolkitbox --profile-set work --servers github,filesystem --profile-desc "day job"
+toolkitbox --profile-list
+toolkitbox --profile-use work
+toolkitbox --sync-canonical --dry-run     # honors active profile
+toolkitbox --sync-canonical --profile all # ignore active profile
+toolkitbox --tool-filter github --allow search_code,get_file --deny delete_repo
+```
+
+Profiles live in `~/.toolkitbox/canonical.json`. Syncing with an active profile
+writes only that profile's servers and removes other canonical servers from the
+targeted tools (every write is backed up and undoable). Custom servers that are
+not in canonical.json are untouched. Tool filters are stored on the canonical
+server; sync writes `includeTools`/`excludeTools` for Gemini/Qwen and `tools`
+for Copilot CLI, and the TUI shows the filter on MCP rows and in inspect. In
+the TUI use `P` for profiles, `f` on the MCPs tab for the filter editor, and
+`ctrl+h` on MCPs/Audit to probe all listed or marked servers with 4 workers.
+
 ### Keyboard Shortcuts
 
 | Key | Action |
@@ -139,7 +163,12 @@ to include raw values; only do this when you control where the output goes.
 | `i` | Inspect selected row (full details; live pane at ≥100×24) |
 | `a` | Toggle marked MCPs, else all listed |
 | `H` | Health check selected server (MCPs tab, Y confirms) |
-| `S` / `ctrl+s` | Canonical sync preview / apply |
+| `ctrl+h` | Health check all listed/marked servers with 4 workers (MCPs/Audit, Y confirms) |
+| `f` | Edit per-server tool allow/deny filter (MCPs tab, saved to canonical.json) |
+| `P` | Profiles manager: activate, create from marked/listed MCPs, delete |
+| `l` | Command log (apply / undo / redo history, scrollable) |
+| `u` / `ctrl+r` | Undo / redo last change (Y confirms) |
+| `S` / `ctrl+s` | Canonical sync preview / apply (uses active profile) |
 | `B` | Search skills.sh marketplace |
 | `e` | Open error path in `$EDITOR` (Errors tab) |
 | `r` | Refresh |
@@ -165,11 +194,12 @@ make build-all
 - **MCP Server Management**: View and toggle MCP servers across tools, including Claude Code user/local/project scopes and OpenCode V1/V2 layouts
 - **Skills & Agents Discovery**: Find skills and custom agents from config directories; toggle with reversible renames or native config switches
 - **Config Drift Detection**: Track config definitions that differ across tools
-- **Canonical Sync**: Push one canonical definition to installed tools using each client's real config shape (preview with `S`, apply with `ctrl+s`)
-- **Audit & Hygiene**: Read-only findings for scan errors, drift, plaintext secrets (env, headers, args, URL query), health failures, OAuth requirements, and tool budget; the Audit tab (`6`) surfaces drift, secrets, and scan errors in the TUI with remediation guidance, and secret servers are flagged in the MCP list
-- **Health Checks**: Real MCP `initialize` → `notifications/initialized` → `tools/list` handshakes over stdio and HTTP
+- **Canonical Sync**: Push one canonical definition to installed tools using each client's real config shape (preview with `S`, apply with `ctrl+s`), with profiles that act as tool-budget namespaces and prune excluded canonical servers
+- **Tool Filters**: Per-server allow/deny tool lists stored in canonical.json and synced to Gemini/Qwen (`includeTools`/`excludeTools`) and Copilot (`tools`)
+- **Audit & Hygiene**: Read-only findings for scan errors, drift, plaintext secrets (env, headers, args, URL query), health failures, OAuth requirements, and tool budget; the Audit tab (`6`) surfaces drift, secrets, scan errors, cached health and budget findings in the TUI with remediation guidance, and secret servers are flagged in the MCP list
+- **Health Checks**: Real MCP `initialize` → `notifications/initialized` → `tools/list` handshakes over stdio and HTTP; `ctrl+h` probes listed/marked servers concurrently with one confirmation
 - **Marketplace**: Search skills.sh and install a selected skill (`npx skills add <source> --skill <skill>`)
-- **Safety**: Atomic writes, 0600 backups with rotation, comment-aware refusals, and undo across rescans
+- **Safety**: Atomic writes, 0600 backups with rotation, comment-aware refusals, undo/redo across rescans, and a scrollable command log (`l`)
 
 ## Requirements
 
@@ -199,7 +229,9 @@ tmux attach -t toolkitbox
 
 ## Health Checks
 
-`H` runs a real MCP handshake per server, not a process-exists probe:
+`H` runs a real MCP handshake per server, not a process-exists probe (or
+`ctrl+h` probes all listed/marked servers with one confirmation and 4
+workers; results feed the Audit tab's health and tool-budget findings):
 
 - **stdio**: JSON-RPC `initialize` → wait for response →
   `notifications/initialized` → `tools/list` over pipes with early-kill,

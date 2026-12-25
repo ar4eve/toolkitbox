@@ -88,6 +88,12 @@ func (m Model) View() tea.View {
 		content = m.centered(m.marketView())
 	case m.showSync:
 		content = m.centered(m.syncView())
+	case m.showProfiles:
+		content = m.centered(m.profilesView())
+	case m.showLog:
+		content = m.centered(m.logView())
+	case m.showToolFilter:
+		content = m.centered(m.toolFilterView())
 	case m.showHelp:
 		content = m.centered(m.helpView())
 	case m.showConfirm:
@@ -588,7 +594,7 @@ func (m Model) renderSidePanel(w int) string {
 		hintText := "i details · space toggle"
 		switch m.activeTab {
 		case TabAudit:
-			hintText = "i details · read-only · CLI audit --health adds budget"
+			hintText = "i details · read-only · ctrl+h probes all · enter opens target"
 		case TabErrors:
 			hintText = "i details · e edit"
 		}
@@ -768,7 +774,7 @@ func (m Model) emptyStateText(tab Tab) (string, string) {
 	case TabErrors:
 		return "No scan errors", "every config parsed — toggles stay backed up automatically"
 	case TabAudit:
-		return "No audit findings", "no drift, plaintext secrets or scan errors · audit --health adds tool budget"
+		return "No audit findings", "no drift, plaintext secrets or scan errors · ctrl+h probes every server (health + budget)"
 	default:
 		return "No skills installed", "skill folders with SKILL.md appear here"
 	}
@@ -943,8 +949,12 @@ func (m Model) statusContext() (left, right string) {
 	if m.searchQuery != "" {
 		left += fmt.Sprintf(" · /%s", truncatePlain(m.searchQuery, 18))
 	}
-	if n := m.sc.HistoryLen(); n > 0 {
+	if n, r := m.sc.HistoryLen(), m.sc.RedoLen(); n > 0 && r > 0 {
+		right = fmt.Sprintf("u undo (%d) · ^r redo (%d)", n, r)
+	} else if n > 0 {
 		right = fmt.Sprintf("u undo (%d)", n)
+	} else if r > 0 {
+		right = fmt.Sprintf("^r redo (%d)", r)
 	} else {
 		right = "↶ clean"
 	}
