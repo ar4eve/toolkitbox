@@ -94,6 +94,7 @@ type Scanner struct {
 	syncChanges    []SyncChange
 	syncNotes      []string
 	syncProfile    string
+	skillChanges   []SkillLinkChange
 }
 
 func New() *Scanner {

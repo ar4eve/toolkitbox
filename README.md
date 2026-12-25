@@ -123,6 +123,32 @@ curated findings report instead. In the full snapshot, detected plaintext
 credentials in `env` and `headers` are masked by default. Pass `--show-secrets`
 to include raw values; only do this when you control where the output goes.
 
+### Shared canonical skills
+
+Keep one writable copy of each skill in `~/.toolkitbox/skills/<name>/SKILL.md`
+(or `<repo>/.toolkitbox/skills/` for project scope) and link it into installed
+clients' skill directories:
+
+```bash
+toolkitbox --sync-skills --dry-run          # preview links into installed clients
+toolkitbox --sync-skills                    # create symlinks; snapshot skill roots first
+toolkitbox --sync-skills --tools claude,cursor --dry-run
+toolkitbox --sync-skills --project --dry-run  # <repo>/.toolkitbox/skills → project skill dirs
+toolkitbox --sync-skills --json             # structured changes/counts
+toolkitbox skills sync                      # alias
+```
+
+Sync creates symlinks into each selected client's first skill directory and
+dedupes shared targets such as `~/.agents/skills`. A canonical skill directory
+without `SKILL.md` is reported as `invalid` (exit 1). Existing symlinks pointing
+elsewhere are conflicts; `--force` relinks them. Existing real directories are
+conflicts; `--force` moves them to `~/.toolkitbox/skill-backups/<timestamp>/`
+before linking. Stale symlinks pointing into the canonical source are removed.
+The pass snapshots skill roots first; `--dry-run` previews every link, relink,
+backup-link, unlink, conflict, and invalid row without touching disk. Audit
+does not flag links that resolve to the same canonical skill as duplicates.
+See `docs/quickstart.html`.
+
 ### Profiles and tool filters
 
 Canonical sync can be scoped to profile namespaces for tool budgets, and each

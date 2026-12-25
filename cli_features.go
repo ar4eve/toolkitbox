@@ -257,6 +257,66 @@ func runCheckProject() int {
 	return 0
 }
 
+func runSyncSkills() int {
+	sc := scanner.New()
+	opts := scanner.SyncSkillsOptions{
+		DryRun:  hasArg("--dry-run"),
+		Project: hasArg("--project"),
+		Tools:   splitCSV(argValue("--tools")),
+		Force:   hasArg("--force"),
+	}
+	changes, err := sc.SyncCanonicalSkills(opts)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "sync-skills: %v\n", err)
+		return 1
+	}
+	scope := "global"
+	if opts.Project {
+		scope = "project"
+	}
+	counts := map[string]int{}
+	for _, c := range changes {
+		counts[c.Action]++
+	}
+	if hasArg("--json") || hasArg("-j") {
+		payload := struct {
+			Scope   string                    `json:"scope"`
+			Source  string                    `json:"source"`
+			DryRun  bool                      `json:"dry_run"`
+			Counts  map[string]int            `json:"counts"`
+			Changes []scanner.SkillLinkChange `json:"changes"`
+		}{scope, displayHomePath(sc.CanonicalSkillsDir(opts.Project)), opts.DryRun, counts, changes}
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(payload)
+	} else {
+		fmt.Printf("canonical skills (%s): %s\n", scope, displayHomePath(sc.CanonicalSkillsDir(opts.Project)))
+		for _, c := range changes {
+			tool := c.Tool
+			if tool == "" {
+				tool = "canonical"
+			}
+			line := fmt.Sprintf("%-10s %-12s %-18s %s", tool, c.Action, c.Skill, displayHomePath(c.Link))
+			if c.Message != "" {
+				line += "  (" + c.Message + ")"
+			}
+			fmt.Println(line)
+		}
+		if opts.DryRun {
+			fmt.Printf("preview: %d link, %d relink, %d unlink, %d conflict(s), %d invalid\n",
+				counts["link"], counts["relink"], counts["unlink"], counts["conflict"], counts["invalid"])
+		} else {
+			fmt.Printf("applied: %d link, %d relink, %d backup-link, %d unlink, %d conflict(s), %d unchanged\n",
+				counts["link"], counts["relink"], counts["backup-link"], counts["unlink"], counts["conflict"], counts["ok"])
+		}
+	}
+	if counts["conflict"] > 0 || counts["invalid"] > 0 {
+		return 1
+	}
+	return 0
+}
+
 func displayHomePath(p string) string {
 	home := config.UserHome()
 	if home != "" && strings.HasPrefix(p, home+string(os.PathSeparator)) {

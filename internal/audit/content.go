@@ -3,6 +3,7 @@ package audit
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -63,8 +64,12 @@ func auditSkills(skills []config.Skill) []Finding {
 		seen := map[string]bool{}
 		var paths []string
 		for _, s := range group {
-			if !seen[s.Path] {
-				seen[s.Path] = true
+			key := s.Path
+			if resolved, err := filepath.EvalSymlinks(s.Path); err == nil {
+				key = resolved
+			}
+			if !seen[key] {
+				seen[key] = true
 				paths = append(paths, s.Path)
 			}
 		}

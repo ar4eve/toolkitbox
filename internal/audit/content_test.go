@@ -96,6 +96,36 @@ func TestSkillAndAgentContentFindings(t *testing.T) {
 	}
 }
 
+func TestSkillLinksToSameCanonicalAreNotDuplicates(t *testing.T) {
+	root := t.TempDir()
+	canonical := filepath.Join(root, "canonical", "shared")
+	writeAuditFile(t, filepath.Join(canonical, "SKILL.md"), "---\nname: shared\ndescription: Shared\n---\n")
+	linkA := filepath.Join(root, "claude", "shared")
+	linkB := filepath.Join(root, "cursor", "shared")
+	if err := os.MkdirAll(filepath.Dir(linkA), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(linkB), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(canonical, linkA); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(canonical, linkB); err != nil {
+		t.Fatal(err)
+	}
+	snap := scanner.Snapshot{Skills: []config.Skill{
+		{Name: "shared", Tool: "claude", Path: filepath.Join(linkA, "SKILL.md"), Enabled: true},
+		{Name: "shared", Tool: "cursor", Path: filepath.Join(linkB, "SKILL.md"), Enabled: true},
+	}}
+	r := Build(snap, Options{Now: time.Now()})
+	for _, f := range r.Findings {
+		if f.Kind == "skill_duplicate" {
+			t.Fatalf("canonical skill links must not be reported as duplicates: %+v", f)
+		}
+	}
+}
+
 func TestHealthProbeUsesConfiguredWorkers(t *testing.T) {
 	snap := scanner.Snapshot{MCPServers: []config.MCPServer{
 		{Tool: "claude", Name: "a", Command: "a"},
