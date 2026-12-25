@@ -455,7 +455,8 @@ func (s *Scanner) SetHealthResult(server config.MCPServer, h, msg string, tools 
 		s.health = map[string]healthState{}
 	}
 	key := server.Key()
-	s.health[key] = healthState{status: h, msg: msg, tools: tools}
+	s.health[key] = healthState{status: h, msg: msg, tools: tools, checked: time.Now()}
+	s.bumpRev()
 	for i := range s.snap.MCPServers {
 		m := &s.snap.MCPServers[i]
 		if m.Key() == key {
@@ -484,16 +485,18 @@ func (s *Scanner) CachedProbe(m config.MCPServer) ProbeResult {
 	return ProbeResult{Status: h.status, Message: h.msg, Tools: h.tools}
 }
 
-// ProbeServersConcurrent probes servers with bounded workers, preserving
-// input order. Each server is copied; callers record results on the main
-// thread via SetHealthResult.
-func ProbeServersConcurrent(servers []config.MCPServer, workers int) []ProbeResult {
+// ProbeConcurrent runs probe over servers with bounded workers, preserving
+// input order. Shared by the TUI health-all action and audit --health.
+func ProbeConcurrent(servers []config.MCPServer, workers int, probe func(config.MCPServer) ProbeResult) []ProbeResult {
 	results := make([]ProbeResult, len(servers))
-	if len(servers) == 0 {
+	if len(servers) == 0 || probe == nil {
 		return results
 	}
 	if workers <= 0 {
 		workers = 4
+	}
+	if workers > 16 {
+		workers = 16
 	}
 	if workers > len(servers) {
 		workers = len(servers)
@@ -505,7 +508,7 @@ func ProbeServersConcurrent(servers []config.MCPServer, workers int) []ProbeResu
 		go func() {
 			defer wg.Done()
 			for i := range jobs {
-				results[i] = ProbeServerDetailed(servers[i])
+				results[i] = probe(servers[i])
 			}
 		}()
 	}
@@ -517,11 +520,28 @@ func ProbeServersConcurrent(servers []config.MCPServer, workers int) []ProbeResu
 	return results
 }
 
+// ProbeServersConcurrent probes servers with bounded workers, preserving
+// input order. Each server is copied; callers record results on the main
+// thread via SetHealthResult.
+func ProbeServersConcurrent(servers []config.MCPServer, workers int) []ProbeResult {
+	return ProbeConcurrent(servers, workers, ProbeServerDetailed)
+}
+
 // SetHealthFor records a probe result for one exact server identity
 // (scope + source path + name) in the global list and the per-tool copy,
 // and remembers it across rescans. Main (Update) thread only.
 func (s *Scanner) SetHealthFor(server config.MCPServer, h, msg string) {
 	s.SetHealthResult(server, h, msg, 0)
+}
+
+// HealthCheckedAt returns when this exact server was last probed (zero if
+// unknown).
+func (s *Scanner) HealthCheckedAt(m config.MCPServer) time.Time {
+	h, ok := s.health[m.Key()]
+	if !ok {
+		return time.Time{}
+	}
+	return h.checked
 }
 
 // SetHealth is the legacy tool+name entry point. It updates every

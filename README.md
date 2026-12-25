@@ -95,11 +95,14 @@ differently across tools), `secret` (a plaintext credential in `env`,
 `headers`, `args`, or a URL query, reported by key name only), `health`
 (failed probe), `auth_required` (server needs an OAuth browser sign-in that
 toolkitbox cannot perform, reported as informational rather than a failure),
-and `tool_budget` (an agent loading more than 15 tool definitions, only with
-`--health`). Secret values are never printed; environment variable references
-like `${GITHUB_TOKEN}` (including `Bearer ${GITHUB_TOKEN}`) are the correct
-pattern and are not flagged. `--strict` ignores info-level findings such as
-`auth_required`.
+`tool_budget` (an agent loading more than 15 tool definitions, only with
+`--health`), `skill_duplicate`/`agent_duplicate` (the same name at multiple
+paths), and `skill_invalid`/`agent_invalid` (missing or malformed YAML
+frontmatter). `canonical.json` is scanned for literal secrets too, since a
+credential there would sync to every client. Secret values are never printed;
+environment variable references like `${GITHUB_TOKEN}` (including
+`Bearer ${GITHUB_TOKEN}`) are the correct pattern and are not flagged.
+`--strict` ignores info-level findings such as `auth_required`.
 
 The tool-budget finding names the worst-offending servers. Fewer tools in
 context means better tool selection and more room for actual work; use the
@@ -127,22 +130,39 @@ server can carry a per-tool allow/deny filter:
 
 ```bash
 toolkitbox --export-canonical
-toolkitbox --profile-set work --servers github,filesystem --profile-desc "day job"
+toolkitbox --export-canonical --project   # <repo>/.toolkitbox/canonical.json
+toolkitbox --profile-set work --servers github,filesystem --profile-tools claude,cursor --profile-desc "day job"
 toolkitbox --profile-list
 toolkitbox --profile-use work
 toolkitbox --sync-canonical --dry-run     # honors active profile
+toolkitbox --sync-canonical --dry-run --diff  # per-server add/update/remove lines
 toolkitbox --sync-canonical --profile all # ignore active profile
 toolkitbox --tool-filter github --allow search_code,get_file --deny delete_repo
 ```
 
-Profiles live in `~/.toolkitbox/canonical.json`. Syncing with an active profile
-writes only that profile's servers and removes other canonical servers from the
-targeted tools (every write is backed up and undoable). Custom servers that are
-not in canonical.json are untouched. Tool filters are stored on the canonical
-server; sync writes `includeTools`/`excludeTools` for Gemini/Qwen and `tools`
-for Copilot CLI, and the TUI shows the filter on MCP rows and in inspect. In
-the TUI use `P` for profiles, `f` on the MCPs tab for the filter editor, and
-`ctrl+h` on MCPs/Audit to probe all listed or marked servers with 4 workers.
+Profiles live in `~/.toolkitbox/canonical.json` (or
+`<repo>/.toolkitbox/canonical.json` when a project canonical exists). Syncing
+with an active profile writes only that profile's servers and removes other
+canonical servers from the targeted tools (every write is backed up and
+undoable). A project canonical syncs to project-scope configs such as
+`.mcp.json` and `.cursor/mcp.json` instead of global paths. `--profile-tools`
+restricts a profile to a subset of clients. Custom servers that are not in
+canonical.json are untouched. Tool filters are stored on the canonical server;
+sync writes `includeTools`/`excludeTools` for Gemini/Qwen,
+`enabled_tools`/`disabled_tools` for Codex/Crush, and `tools` for Copilot CLI
+(allow only); other clients keep the server definition unchanged and the sync
+preview prints a capability note. In the TUI use `P` for profiles, `f` on the
+MCPs tab for the filter editor, `n`/`e`/`d` to add/edit/remove canonical
+servers, `c` to adopt an observed definition as canonical, and `v` on the
+Audit tab to replace a canonical env/header literal with `${VAR}` (canonical
+is backed up and undoable; export the variable, then `S` syncs).
+
+Optional settings live in `~/.toolkitbox/config.json` (environment variables
+still override):
+
+```json
+{"theme":"nord","follow_bg":false,"probe_workers":4,"backup_retention":10,"default_profile":"work"}
+```
 
 ### Keyboard Shortcuts
 
@@ -163,14 +183,19 @@ the TUI use `P` for profiles, `f` on the MCPs tab for the filter editor, and
 | `i` | Inspect selected row (full details; live pane at ≥100×24) |
 | `a` | Toggle marked MCPs, else all listed |
 | `H` | Health check selected server (MCPs tab, Y confirms) |
-| `ctrl+h` | Health check all listed/marked servers with 4 workers (MCPs/Audit, Y confirms) |
+| `ctrl+h` | Health check all listed/marked servers concurrently (MCPs/Audit, Y confirms; updates baseline) |
+| `n` | Add a server definition to canonical.json (MCPs tab) |
+| `e` | Edit selected canonical server (MCPs tab) or open error path in `$EDITOR` (Errors tab) |
+| `d` | Remove selected server from canonical.json (MCPs tab) |
+| `c` | Adopt selected observed definition into canonical.json (MCPs tab) |
 | `f` | Edit per-server tool allow/deny filter (MCPs tab, saved to canonical.json) |
+| `v` | Replace env/header secret literal in canonical.json with `${VAR}` (Audit tab) |
+| `R` / `U` | Remove selected skill / update installed skills via skills CLI (Skills tab) |
 | `P` | Profiles manager: activate, create from marked/listed MCPs, delete |
 | `l` | Command log (apply / undo / redo history, scrollable) |
 | `u` / `ctrl+r` | Undo / redo last change (Y confirms) |
-| `S` / `ctrl+s` | Canonical sync preview / apply (uses active profile) |
-| `B` | Search skills.sh marketplace |
-| `e` | Open error path in `$EDITOR` (Errors tab) |
+| `S` / `ctrl+s` | Canonical sync preview / apply (uses active profile; preview lists per-server changes) |
+| `B` | Search skills.sh marketplace (install picker: project/global + agent dirs) |
 | `r` | Refresh |
 | `?` | Help |
 | `q` | Quit |
@@ -194,11 +219,12 @@ make build-all
 - **MCP Server Management**: View and toggle MCP servers across tools, including Claude Code user/local/project scopes and OpenCode V1/V2 layouts
 - **Skills & Agents Discovery**: Find skills and custom agents from config directories; toggle with reversible renames or native config switches
 - **Config Drift Detection**: Track config definitions that differ across tools
-- **Canonical Sync**: Push one canonical definition to installed tools using each client's real config shape (preview with `S`, apply with `ctrl+s`), with profiles that act as tool-budget namespaces and prune excluded canonical servers
-- **Tool Filters**: Per-server allow/deny tool lists stored in canonical.json and synced to Gemini/Qwen (`includeTools`/`excludeTools`) and Copilot (`tools`)
-- **Audit & Hygiene**: Read-only findings for scan errors, drift, plaintext secrets (env, headers, args, URL query), health failures, OAuth requirements, and tool budget; the Audit tab (`6`) surfaces drift, secrets, scan errors, cached health and budget findings in the TUI with remediation guidance, and secret servers are flagged in the MCP list
-- **Health Checks**: Real MCP `initialize` → `notifications/initialized` → `tools/list` handshakes over stdio and HTTP; `ctrl+h` probes listed/marked servers concurrently with one confirmation
-- **Marketplace**: Search skills.sh and install a selected skill (`npx skills add <source> --skill <skill>`)
+- **Canonical Sync**: Push one canonical definition to installed tools using each client's real config shape (preview with `S`, apply with `ctrl+s`), with per-server add/update/remove changes, profiles that act as tool-budget namespaces, project-scope canonicals, and client-targeted profiles; add/edit/remove/adopt servers from the TUI
+- **Tool Filters**: Per-server allow/deny tool lists stored in canonical.json and synced to Gemini/Qwen (`includeTools`/`excludeTools`), Codex/Crush (`enabled_tools`/`disabled_tools`), and Copilot (`tools`), with capability notes in the sync preview
+- **Audit & Hygiene**: Read-only findings for scan errors, drift, plaintext secrets (env, headers, args, URL query, and canonical.json), health failures/regressions, OAuth requirements, tool budget, and skill/agent duplicates or invalid frontmatter; the Audit tab (`6`) surfaces findings with remediation, `v` replaces canonical env/header literals with `${VAR}`, and secret servers are flagged in the MCP list
+- **Health Checks**: Real MCP `initialize` → `notifications/initialized` → `tools/list` handshakes over stdio and HTTP; `ctrl+h` probes listed/marked servers concurrently with one confirmation and updates the last-known-good baseline, with regressions shown in Audit
+- **Marketplace & Skills**: Search skills.sh, install with a scope (project/global) and agent-directory picker (`npx skills add ...`), remove a selected skill (`R`), and update installed skills (`U`)
+- **Settings**: Optional `~/.toolkitbox/config.json` for theme, background following, probe workers, backup retention, and a default canonical profile
 - **Safety**: Atomic writes, 0600 backups with rotation, comment-aware refusals, undo/redo across rescans, and a scrollable command log (`l`)
 
 ## Requirements
@@ -230,8 +256,9 @@ tmux attach -t toolkitbox
 ## Health Checks
 
 `H` runs a real MCP handshake per server, not a process-exists probe (or
-`ctrl+h` probes all listed/marked servers with one confirmation and 4
-workers; results feed the Audit tab's health and tool-budget findings):
+`ctrl+h` probes all listed/marked servers with one confirmation using the
+configured worker count, default 4; results feed the Audit tab's health and
+tool-budget findings and update the regression baseline):
 
 - **stdio**: JSON-RPC `initialize` → wait for response →
   `notifications/initialized` → `tools/list` over pipes with early-kill,

@@ -49,14 +49,22 @@ func TestMarketplaceEnterOpensInstallConfirm(t *testing.T) {
 	}}
 	um, _ := m.Update(keyMsg("enter"))
 	m = um.(Model)
-	if m.showMarket {
-		t.Error("enter should close the market overlay before confirming")
+	if m.showMarket || !m.showInstall {
+		t.Errorf("enter should replace market with install options: showMarket=%v showInstall=%v", m.showMarket, m.showInstall)
+	}
+	um, _ = m.Update(keyMsg("enter"))
+	m = um.(Model)
+	if m.showInstall {
+		t.Error("enter in install options should close the picker")
 	}
 	if !m.showConfirm || m.pending.kind != confirmInstallMarket {
 		t.Errorf("enter should open install confirm: showConfirm=%v kind=%v", m.showConfirm, m.pending.kind)
 	}
 	if m.pending.marketSource != "owner/repo" || m.pending.marketSkill != "git-commit" {
 		t.Errorf("install target wrong: %+v", m.pending)
+	}
+	if m.pending.installGlobal || len(m.pending.installAgents) != 0 {
+		t.Errorf("default install should be project + auto agents: %+v", m.pending)
 	}
 }
 

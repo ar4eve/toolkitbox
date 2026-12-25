@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/ar4eve/toolkitbox/internal/baseline"
@@ -26,11 +25,14 @@ const DefaultToolBudget = 15
 // Options controls report construction. Health is opt-in because probing
 // executes configured commands and can make network requests.
 type Options struct {
-	Health     bool
-	Probe      func(config.MCPServer) scanner.ProbeResult
-	ToolBudget int                // 0 means DefaultToolBudget
-	Baseline   *baseline.Baseline // optional last-known-good state; mutated in place
-	Now        time.Time          // zero means time.Now()
+	Health        bool
+	Probe         func(config.MCPServer) scanner.ProbeResult
+	ProbeWorkers  int                         // 0 means 4
+	ToolBudget    int                         // 0 means DefaultToolBudget
+	Baseline      *baseline.Baseline          // optional last-known-good state; mutated in place
+	Canonical     map[string]config.MCPServer // optional canonical servers to secret-scan
+	CanonicalPath string
+	Now           time.Time // zero means time.Now()
 }
 
 type Summary struct {
@@ -147,7 +149,7 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 	}
 
 	// Report key names only. Values never enter the report, JSON or logs.
-	addSecret := func(tool, name, source, key string) {
+	addSecret := func(tool, name, source, key, path string) {
 		r.Summary.Secrets++
 		r.Findings = append(r.Findings, Finding{
 			Severity: "error",
@@ -155,10 +157,11 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 			Tool:     tool,
 			Name:     name,
 			Key:      key,
+			Path:     path,
 			Message:  "plaintext credential in " + source + " " + key + " - use an environment variable reference",
 		})
 	}
-	addSecrets := func(tool, name, source string, values map[string]string) {
+	addSecrets := func(tool, name, source string, values map[string]string, path string) {
 		keys := make([]string, 0, len(values))
 		for k := range values {
 			keys = append(keys, k)
@@ -168,19 +171,40 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 			if !secrets.LooksLikeSecret(k, values[k]) {
 				continue
 			}
-			addSecret(tool, name, source, k)
+			addSecret(tool, name, source, k, path)
+		}
+	}
+	scanServerSecrets := func(tool, name string, m config.MCPServer) {
+		addSecrets(tool, name, "env", m.Env, m.SourcePath)
+		addSecrets(tool, name, "headers", m.Headers, m.SourcePath)
+		for _, k := range secrets.ScanArgs(m.Args) {
+			addSecret(tool, name, "args", k, m.SourcePath)
+		}
+		for _, k := range secrets.ScanURL(m.URL) {
+			addSecret(tool, name, "url", k, m.SourcePath)
 		}
 	}
 	for _, m := range snap.MCPServers {
-		addSecrets(m.Tool, m.Name, "env", m.Env)
-		addSecrets(m.Tool, m.Name, "headers", m.Headers)
-		for _, k := range secrets.ScanArgs(m.Args) {
-			addSecret(m.Tool, m.Name, "args", k)
+		scanServerSecrets(m.Tool, m.Name, m)
+	}
+	if len(opts.Canonical) > 0 {
+		names := make([]string, 0, len(opts.Canonical))
+		for n := range opts.Canonical {
+			names = append(names, n)
 		}
-		for _, k := range secrets.ScanURL(m.URL) {
-			addSecret(m.Tool, m.Name, "url", k)
+		sort.Strings(names)
+		for _, n := range names {
+			m := opts.Canonical[n]
+			m.Name = n
+			if m.SourcePath == "" {
+				m.SourcePath = opts.CanonicalPath
+			}
+			scanServerSecrets("canonical", n, m)
 		}
 	}
+
+	r.Findings = append(r.Findings, auditSkills(snap.Skills)...)
+	r.Findings = append(r.Findings, auditAgents(snap.Agents)...)
 
 	budget := opts.ToolBudget
 	if budget <= 0 {
@@ -190,32 +214,10 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 	loadsByAgent := map[string][]serverToolLoad{}
 
 	if opts.Health && opts.Probe != nil {
-		// Probe concurrently (bounded) so dead servers do not serialize
-		// 6-8s timeouts; aggregate and update the baseline in stable order.
+		// Probe concurrently (bounded, shared helper) so dead servers do
+		// not serialize timeouts; aggregate in stable order.
 		servers := snap.MCPServers
-		results := make([]scanner.ProbeResult, len(servers))
-		workers := 4
-		if len(servers) < workers {
-			workers = len(servers)
-		}
-		if workers > 0 {
-			jobs := make(chan int)
-			var wg sync.WaitGroup
-			for w := 0; w < workers; w++ {
-				wg.Add(1)
-				go func() {
-					defer wg.Done()
-					for i := range jobs {
-						results[i] = opts.Probe(servers[i])
-					}
-				}()
-			}
-			for i := range servers {
-				jobs <- i
-			}
-			close(jobs)
-			wg.Wait()
-		}
+		results := scanner.ProbeConcurrent(servers, opts.ProbeWorkers, opts.Probe)
 		for i, m := range servers {
 			res := results[i]
 			if res.Status == "" {

@@ -15,8 +15,10 @@ import (
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
+	"github.com/ar4eve/toolkitbox/internal/audit"
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
+	"github.com/ar4eve/toolkitbox/internal/settings"
 	"github.com/ar4eve/toolkitbox/internal/ui/styles"
 )
 
@@ -48,6 +50,10 @@ const (
 	confirmHealthAll
 	confirmInstallMarket
 	confirmProfileDelete
+	confirmServerDelete
+	confirmSecretFix
+	confirmSkillRemove
+	confirmSkillsUpdate
 )
 
 type pendingAction struct {
@@ -63,6 +69,12 @@ type pendingAction struct {
 	marketSource  string
 	marketSkill   string
 	profileName   string
+	serverName    string
+	secretSource  string
+	secretKey     string
+	envVar        string
+	installGlobal bool
+	installAgents []string
 	healthServers []config.MCPServer
 }
 
@@ -140,6 +152,12 @@ type Model struct {
 	syncLines []string
 	syncErr   string
 
+	// Settings and baseline integration.
+	pinBG        bool
+	probeWorkers int
+	regressions  []audit.Finding
+	auditMemo    *auditMemo
+
 	// Profiles overlay (tool budgets stored in canonical.json).
 	showProfiles     bool
 	profileSel       int
@@ -160,6 +178,21 @@ type Model struct {
 	toolFilterFocus  int
 	toolFilterErr    string
 	toolFilterInit   bool
+
+	// Server add/edit overlay (writes canonical.json).
+	showServerEdit     bool
+	serverFields       []textinput.Model
+	serverFieldLabels  []string
+	serverEditFocus    int
+	serverEditOriginal string
+	serverEditErr      string
+
+	// Marketplace install target picker (scope + agent directories).
+	showInstall   bool
+	installItem   scanner.MarketplaceItem
+	installGlobal bool
+	installAgents map[string]bool
+	installSel    int
 
 	// toast is the transient overlay (see toast.go): variant-tagged
 	// feedback with a TTL. statusMsg/errorMsg stay the storage.
@@ -199,7 +232,10 @@ type marketDoneMsg struct {
 	err   error
 }
 type editorDoneMsg struct{ err error }
-type installDoneMsg struct{ err error }
+type installDoneMsg struct {
+	err   error
+	label string
+}
 
 // workPending reports whether background work is in flight. The spinner
 // tick loop only continues while this is true, so a quiescent TUI stops
@@ -258,7 +294,12 @@ func (m *Model) refreshComponentStyles() {
 }
 
 func New() Model {
+	st, _ := settings.Load(config.UserHome())
+	st = settings.Normalize(st)
 	styles.Init()
+	if st.Theme != "" && strings.TrimSpace(os.Getenv("TOOLKITBOX_THEME")) == "" {
+		styles.SetTheme(st.Theme)
+	}
 	spin := spinner.New(
 		spinner.WithSpinner(spinner.Line),
 		spinner.WithStyle(styles.StatusHint),
@@ -287,6 +328,9 @@ func New() Model {
 		inspectVP:        viewport.New(),
 		helpVP:           viewport.New(),
 		marks:            map[string]bool{},
+		pinBG:            !st.FollowBackground(),
+		probeWorkers:     st.ProbeWorkers,
+		auditMemo:        &auditMemo{},
 	}
 	return m
 }
@@ -326,7 +370,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Warp answers the OSC 11 probe with its own theme color, which
 		// can contradict the app palette mid-session — pin with
 		// TOOLKITBOX_FOLLOW_BG=0 to keep the startup theme.
-		if os.Getenv("TOOLKITBOX_FOLLOW_BG") != "0" {
+		if os.Getenv("TOOLKITBOX_FOLLOW_BG") != "0" && !m.pinBG {
 			styles.SetDark(msg.IsDark())
 			m.refreshComponentStyles()
 		}
@@ -355,12 +399,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.showToast("", m.errorMsg, toastErr, 0)
 
 	case healthDoneMsg:
-		m.sc.SetHealthResult(config.MCPServer{
+		srv := config.MCPServer{
 			Tool:       msg.tool,
 			Name:       msg.name,
 			Scope:      msg.scope,
 			SourcePath: msg.sourcePath,
-		}, msg.health, msg.msg, msg.tools)
+		}
+		m.sc.SetHealthResult(srv, msg.health, msg.msg, msg.tools)
+		m.recordHealthBaseline([]config.MCPServer{srv}, []scanner.ProbeResult{{
+			Status: msg.health, Message: msg.msg, Tools: msg.tools,
+		}})
 		m.healthPending = false
 		m.healthTarget = ""
 		if msg.health == "ok" {
@@ -393,7 +441,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				failN++
 			}
 		}
+		regN := m.recordHealthBaseline(msg.servers, msg.results)
 		m.statusMsg = fmt.Sprintf("Health checked %d: %d ok · %d failed · %d auth", len(msg.servers), okN, failN, authN)
+		if regN > 0 {
+			m.statusMsg += fmt.Sprintf(" · %d regression%s", regN, plural(regN))
+		}
 		variant := toastOk
 		if failN > 0 {
 			variant = toastErr
@@ -432,7 +484,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.errorMsg = "Install failed: " + msg.err.Error()
 			return m, m.showToast("", m.errorMsg, toastErr, 0)
 		}
-		m.statusMsg = "Skill installed — rescanning…"
+		label := msg.label
+		if label == "" {
+			label = "Skill installed"
+		}
+		m.statusMsg = label + " — rescanning…"
 		m.refreshing = true
 		return m, tea.Batch(m.rescanCmd(), spinCmd())
 
@@ -609,9 +665,9 @@ func healthCheckCmd(srv config.MCPServer) tea.Cmd {
 	}
 }
 
-func healthAllCmd(servers []config.MCPServer) tea.Cmd {
+func healthAllCmd(servers []config.MCPServer, workers int) tea.Cmd {
 	return func() tea.Msg {
-		results := scanner.ProbeServersConcurrent(servers, 4)
+		results := scanner.ProbeServersConcurrent(servers, workers)
 		return healthAllDoneMsg{servers: servers, results: results}
 	}
 }
@@ -853,6 +909,39 @@ func (m Model) execPending() (tea.Model, tea.Cmd) {
 			m.statusMsg = "Deleted profile " + act.profileName
 		}
 
+	case confirmServerDelete:
+		if err := m.sc.DeleteCanonicalServer(act.serverName); err != nil {
+			m.errorMsg = "Remove server failed: " + err.Error()
+		} else {
+			m.statusMsg = "Removed " + act.serverName + " from canonical.json (client configs unchanged)"
+		}
+
+	case confirmSecretFix:
+		if err := m.sc.ReplaceCanonicalSecret(act.serverName, act.secretSource, act.secretKey, act.envVar); err != nil {
+			m.errorMsg = "Replace secret failed: " + err.Error()
+		} else {
+			m.statusMsg = fmt.Sprintf("Replaced literal %s in canonical %s with ${%s} · export %s, then S syncs", act.secretKey, act.serverName, act.envVar, act.envVar)
+		}
+
+	case confirmSkillRemove:
+		if len(act.installAgents) == 0 || act.marketSkill == "" {
+			m.errorMsg = "Missing skill removal target"
+			return m, nil
+		}
+		args := skillRemoveArgs(act.marketSkill, act.installGlobal, act.installAgents[0])
+		c := exec.Command("npx", args...)
+		m.statusMsg = "Removing skill " + act.marketSkill + "…"
+		return m, tea.ExecProcess(c, func(err error) tea.Msg {
+			return installDoneMsg{err: err, label: "Skill removed"}
+		})
+
+	case confirmSkillsUpdate:
+		c := exec.Command("npx", "skills", "update", "-y")
+		m.statusMsg = "Updating installed skills…"
+		return m, tea.ExecProcess(c, func(err error) tea.Msg {
+			return installDoneMsg{err: err, label: "Skills updated"}
+		})
+
 	case confirmHealth:
 		server := m.sc.MCPServers()[act.mcp.idx]
 		m.healthPending = true
@@ -867,16 +956,21 @@ func (m Model) execPending() (tea.Model, tea.Cmd) {
 		}
 		m.healthPending = true
 		m.healthTarget = fmt.Sprintf("%d servers", len(act.healthServers))
-		m.statusMsg = fmt.Sprintf("Checking %d MCP servers (4 workers)…", len(act.healthServers))
-		return m, tea.Batch(healthAllCmd(act.healthServers), spinCmd())
+		workers := m.probeWorkers
+		if workers <= 0 {
+			workers = 4
+		}
+		m.statusMsg = fmt.Sprintf("Checking %d MCP servers (%d workers)…", len(act.healthServers), workers)
+		return m, tea.Batch(healthAllCmd(act.healthServers, workers), spinCmd())
 
 	case confirmInstallMarket:
-		args := []string{"skills", "add", act.marketSource}
-		if act.marketSkill != "" {
-			args = append(args, "--skill", act.marketSkill)
-		}
+		args := marketInstallArgs(act.marketSource, act.marketSkill, act.installGlobal, act.installAgents)
 		c := exec.Command("npx", args...)
-		m.statusMsg = "Installing " + act.marketSkill + " from " + act.marketSource + "…"
+		scope := "project"
+		if act.installGlobal {
+			scope = "global"
+		}
+		m.statusMsg = "Installing " + act.marketSkill + " (" + scope + ") from " + act.marketSource + "…"
 		return m, tea.ExecProcess(c, func(err error) tea.Msg {
 			return installDoneMsg{err: err}
 		})

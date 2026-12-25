@@ -7,23 +7,59 @@ import (
 	"charm.land/bubbles/v2/table"
 	"github.com/ar4eve/toolkitbox/internal/audit"
 	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/scanner"
 	"github.com/ar4eve/toolkitbox/internal/secrets"
 	"github.com/ar4eve/toolkitbox/internal/ui/styles"
 )
 
+// auditMemo caches derived per-snapshot render data; keyed by scanner
+// revision so toggles/syncs/health probes invalidate automatically.
+type auditMemo struct {
+	sc        *scanner.Scanner
+	rev       int
+	valid     bool
+	report    audit.Report
+	secretRev int
+	secret    map[string]bool
+}
+
 // auditReport builds the read-only hygiene report shown on the Audit tab.
-// Health probing stays opt-in via the CLI (`audit --health`).
+// Health probing stays opt-in via the CLI (`audit --health`) and the TUI
+// uses cached H / ctrl+h results; renders never execute commands.
 func (m Model) auditReport() audit.Report {
 	if m.sc == nil {
 		return audit.Report{}
 	}
-	// CachedProbe returns status "" for unchecked servers, which Build
-	// skips, so health and tool-budget findings appear only after H /
-	// ctrl+h without re-running commands on every render.
-	return audit.Build(m.sc.Snapshot(), audit.Options{
-		Health: true,
-		Probe:  m.sc.CachedProbe,
-	})
+	rev := m.sc.Revision()
+	var rep audit.Report
+	if m.auditMemo != nil && m.auditMemo.valid && m.auditMemo.sc == m.sc && m.auditMemo.rev == rev {
+		rep = m.auditMemo.report
+	} else {
+		// CachedProbe returns status "" for unchecked servers, which Build
+		// skips, so health and tool-budget findings appear only after H /
+		// ctrl+h without re-running commands on every render. Canonical
+		// servers are included so literal secrets in canonical.json are
+		// caught before they sync to every client.
+		rep = audit.Build(m.sc.Snapshot(), audit.Options{
+			Health:        true,
+			Probe:         m.sc.CachedProbe,
+			Canonical:     m.sc.CanonicalServers(),
+			CanonicalPath: m.sc.CanonicalPath(),
+		})
+		if m.auditMemo != nil {
+			m.auditMemo.sc = m.sc
+			m.auditMemo.rev = rev
+			m.auditMemo.report = rep
+			m.auditMemo.valid = true
+		}
+	}
+	if len(m.regressions) > 0 {
+		findings := append([]audit.Finding(nil), rep.Findings...)
+		findings = append(findings, m.regressions...)
+		rep.Findings = findings
+		rep.Summary.Regressions = len(m.regressions)
+	}
+	return rep
 }
 
 func (m Model) auditFindings() []audit.Finding {
@@ -120,14 +156,35 @@ func serverHasSecret(s config.MCPServer) bool {
 	return len(secrets.ScanArgs(s.Args)) > 0 || len(secrets.ScanURL(s.URL)) > 0
 }
 
+// serverHasSecret is the memoized per-render variant used by tables and
+// detail panes so large snapshots do not rescan secrets every frame.
+func (m Model) serverHasSecret(s config.MCPServer) bool {
+	if m.auditMemo == nil || m.sc == nil {
+		return serverHasSecret(s)
+	}
+	rev := m.sc.Revision()
+	if m.auditMemo.secretRev != rev || m.auditMemo.sc != m.sc || m.auditMemo.secret == nil {
+		m.auditMemo.secret = map[string]bool{}
+		m.auditMemo.secretRev = rev
+		m.auditMemo.sc = m.sc
+	}
+	key := s.Key()
+	if v, ok := m.auditMemo.secret[key]; ok {
+		return v
+	}
+	v := serverHasSecret(s)
+	m.auditMemo.secret[key] = v
+	return v
+}
+
 func auditRemediation(f audit.Finding) string {
 	switch f.Kind {
 	case "scan_error":
 		return "Fix the config file (Errors tab, e opens $EDITOR), then press r to rescan."
 	case "drift":
-		return "Press S to preview canonical sync, then ctrl+s to apply (enable state is preserved)."
+		return "Press enter to inspect copies, c adopts the selected definition into canonical.json, then S previews sync."
 	case "secret":
-		return "Replace the literal with an environment reference like ${VAR}, then rotate the exposed credential."
+		return "Press v to replace a canonical env/header literal with ${VAR}, export the variable, S previews sync, then rotate the exposed credential."
 	case "health":
 		return "Press H on the MCPs tab to re-probe; check the command, URL, network, and server logs."
 	case "health_regression":
@@ -136,6 +193,10 @@ func auditRemediation(f audit.Finding) string {
 		return "Complete the OAuth browser sign-in in the client itself; toolkitbox cannot finish that flow."
 	case "tool_budget":
 		return "Disable unneeded servers (MCPs tab, space/x/a) or trim tools with f (allow/deny filter), then re-run ctrl+h."
+	case "skill_duplicate", "agent_duplicate":
+		return "Keep one canonical copy, remove stale duplicates, then press r to rescan."
+	case "skill_invalid", "agent_invalid":
+		return "Open the file in $EDITOR and add valid YAML frontmatter (--- name/description ---), then press r."
 	default:
 		return "Review the finding in toolkitbox audit --json for details."
 	}
@@ -199,6 +260,12 @@ func detailAudit(m Model, idx, w int) []string {
 	}
 	lines = append(lines, kv("Finding", f.Message, w)...)
 	lines = append(lines, kv("Fix", auditRemediation(f), w)...)
+	if f.Kind == "secret" {
+		lines = append(lines, kv("Action", "v replaces a literal env/header in canonical.json with ${VAR}", w)...)
+	}
+	if f.Kind == "drift" {
+		lines = append(lines, kv("Action", "enter shows copies; c on MCPs adopts one into canonical.json", w)...)
+	}
 	lines = append(lines, kv("Open", "enter jumps to the matching tab (esc clears the filter)", w)...)
 	return lines
 }

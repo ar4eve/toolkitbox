@@ -283,7 +283,7 @@ func parseServerEntry(fields map[string]any, name, toolName string, disabledKey 
 	// Per-server tool allow/deny filters (tool-budget lever). Gemini/Qwen
 	// use includeTools/excludeTools; Copilot uses tools[] as its allow gate.
 	if toolName != "copilot" {
-		server.Tools = firstStringSlice(fields, "includeTools", "include_tools", "allowed_tools")
+		server.Tools = firstStringSlice(fields, "includeTools", "include_tools", "allowed_tools", "enabled_tools")
 		server.ExcludeTools = firstStringSlice(fields, "excludeTools", "exclude_tools", "disabled_tools")
 	}
 

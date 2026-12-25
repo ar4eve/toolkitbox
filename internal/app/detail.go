@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/ar4eve/toolkitbox/internal/audit"
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
 	"github.com/ar4eve/toolkitbox/internal/secrets"
@@ -319,6 +320,19 @@ func detailTool(m Model, idx, w int) []string {
 		}
 		lines = append(lines, kv("Scope", strings.Join(scopes, " · ")+" scoped", w)...)
 	}
+	loaded := 0
+	for _, s := range t.MCPServers {
+		if res := m.sc.CachedProbe(s); res.Tools > 0 {
+			loaded += res.Tools
+		}
+	}
+	if loaded > 0 {
+		label := fmt.Sprintf("%d tool definitions loaded (budget %d)", loaded, audit.DefaultToolBudget)
+		if loaded > audit.DefaultToolBudget {
+			label += " · over budget"
+		}
+		lines = append(lines, kv("Loaded", label, w)...)
+	}
 	lines = append(lines, kv("Skills", fmt.Sprintf("%d", len(t.Skills)), w)...)
 	lines = append(lines, kv("Agents", fmt.Sprintf("%d", len(t.Agents)), w)...)
 	if n := m.toolErrCount(t.Name); n > 0 {
@@ -389,8 +403,17 @@ func detailMCP(m Model, idx, w int) []string {
 	lines = append(lines, kvStatus("Status", status, w)...)
 	lines = append(lines, rule(w))
 	lines = append(lines, kv("Scope", s.Scope+" · "+displayPath(m.sc.Home(), s.SourcePath), w)...)
-	if serverHasSecret(s) {
+	if m.serverHasSecret(s) {
 		lines = append(lines, kv("Secret", "plaintext credential detected — use ${VAR} and rotate; see Audit tab", w)...)
+	}
+	if res := m.sc.CachedProbe(s); res.Tools > 0 && res.Status == "ok" {
+		lines = append(lines, kv("Tools", fmt.Sprintf("%d definitions", res.Tools), w)...)
+	}
+	if checked := m.sc.HealthCheckedAt(s); !checked.IsZero() {
+		lines = append(lines, kv("Checked", checked.Format("2006-01-02 15:04:05"), w)...)
+	}
+	if s.Drift {
+		lines = append(lines, kv("Drift", "press c to adopt this definition as canonical", w)...)
 	}
 	if len(s.Tools) > 0 {
 		lines = append(lines, kv("Tool allow", strings.Join(s.Tools, ", "), w)...)

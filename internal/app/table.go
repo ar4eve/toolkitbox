@@ -260,7 +260,7 @@ func (m Model) mcpCells(r ref, selected bool) table.Row {
 	} else if server.Health == "auth" {
 		badges = append(badges, "auth")
 	}
-	if serverHasSecret(server) {
+	if m.serverHasSecret(server) {
 		badges = append(badges, "secret")
 	}
 	if len(server.Tools) > 0 || len(server.ExcludeTools) > 0 {

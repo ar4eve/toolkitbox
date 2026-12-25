@@ -208,9 +208,32 @@ func init() {
 			m.statusMsg = "Marketplace: type query, Enter searches skills.sh, esc cancels"
 			return m.searchInput.Focus()
 		}}, "B")
-	defCommand(command{name: "edit", title: "Edit error path", desc: "open error path in $EDITOR (Errors tab)",
-		tabs: []Tab{TabErrors},
-		run:  func(m *Model) tea.Cmd { return m.requestEdit() }}, "e")
+	defCommand(command{name: "server.new", title: "Add server", desc: "add a server definition to canonical.json (MCPs tab)", tabs: []Tab{TabMCPs}, run: func(m *Model) tea.Cmd {
+		m.openNewServer()
+		return nil
+	}}, "n")
+	defCommand(command{name: "edit", title: "Edit error / server", desc: "edit error path (Errors) or canonical server (MCPs)", tabs: []Tab{TabErrors, TabMCPs},
+		run: func(m *Model) tea.Cmd { return m.requestEdit() }}, "e")
+	defCommand(command{name: "server.delete", title: "Remove server", desc: "remove selected server from canonical.json (MCPs tab)", tabs: []Tab{TabMCPs}, run: func(m *Model) tea.Cmd {
+		m.requestServerDelete()
+		return nil
+	}}, "d")
+	defCommand(command{name: "canonical.adopt", title: "Adopt as canonical", desc: "copy selected server definition into canonical.json (MCPs tab)", tabs: []Tab{TabMCPs}, run: func(m *Model) tea.Cmd {
+		m.requestAdoptCanonical()
+		return nil
+	}}, "c")
+	defCommand(command{name: "secret.fix", title: "Replace secret literal", desc: "replace env/header secret in canonical.json with ${VAR} (Audit tab)", tabs: []Tab{TabAudit}, run: func(m *Model) tea.Cmd {
+		m.requestSecretFix()
+		return nil
+	}}, "v")
+	defCommand(command{name: "skill.remove", title: "Remove skill", desc: "remove selected skill via npx skills remove (Skills tab)", tabs: []Tab{TabSkills}, run: func(m *Model) tea.Cmd {
+		m.requestSkillRemove()
+		return nil
+	}}, "R")
+	defCommand(command{name: "skills.update", title: "Update skills", desc: "update installed skills via npx skills update (Skills tab)", tabs: []Tab{TabSkills}, run: func(m *Model) tea.Cmd {
+		m.requestSkillsUpdate()
+		return nil
+	}}, "U")
 	defCommand(command{name: "palette", title: "Command palette", desc: "command palette (all actions)",
 		run: func(m *Model) tea.Cmd { return m.openPalette() }}, ":", "ctrl+k")
 	defCommand(command{name: "clear", title: "Clear messages", desc: "clear active filter, else dismiss status/error",
@@ -433,11 +456,15 @@ func (m *Model) requestHealthAll() {
 	} else if m.activeTab == TabAudit {
 		scope = "all"
 	}
+	workers := m.probeWorkers
+	if workers <= 0 {
+		workers = 4
+	}
 	m.pending = pendingAction{
 		kind:          confirmHealthAll,
 		healthServers: servers,
 		label:         fmt.Sprintf("Health check %d %s MCP server%s?", len(servers), scope, plural(len(servers))),
-		desc:          "probes initialize + tools/list with 4 workers (runs commands / HTTP) · y yes · n no · esc cancel",
+		desc:          fmt.Sprintf("probes initialize + tools/list with %d workers (runs commands / HTTP) · y yes · n no · esc cancel", workers),
 	}
 	m.openOverlay(overlayConfirm)
 }
@@ -454,15 +481,19 @@ func (m *Model) syncDryRun() {
 	}
 	m.syncErr = ""
 	m.syncRes = res
-	m.syncLines = nil
+	m.syncLines = formatSyncChangeLines(m.sc.LastSyncChanges(), overlayBodyWidth(*m))
 	total := 0
 	for _, c := range res {
 		total += c
 	}
+	scopeNote := "[" + m.sc.CanonicalScope() + "]"
+	if profile := m.sc.LastSyncProfile(); profile != "" {
+		scopeNote += " · " + profile
+	}
 	if total == 0 {
-		m.statusMsg = "Canonical sync: nothing to do (all tools up to date)"
+		m.statusMsg = "Canonical sync " + scopeNote + ": nothing to do (all tools up to date)"
 	} else {
-		m.statusMsg = fmt.Sprintf("Canonical sync dry-run: %d servers would change (press Ctrl+S to apply)", total)
+		m.statusMsg = fmt.Sprintf("Canonical sync %s dry-run: %d server%s would change (press Ctrl+S to apply)", scopeNote, total, plural(total))
 	}
 	m.showSync = true
 }
@@ -486,9 +517,13 @@ func (m *Model) syncApply() tea.Cmd {
 	return tea.Batch(m.rescanCmd(), spinCmd(), toastCmd)
 }
 
-// requestEdit opens the selected error's path in $EDITOR, or explains
-// what `e` does outside the Errors tab.
+// requestEdit opens the selected error's path in $EDITOR, or opens the
+// canonical server editor on the MCPs tab.
 func (m *Model) requestEdit() tea.Cmd {
+	if m.activeTab == TabMCPs {
+		m.openEditServer()
+		return nil
+	}
 	if m.activeTab == TabErrors {
 		if cmd, err := m.editorCmd(); err != nil {
 			m.errorMsg = err.Error()
@@ -502,7 +537,7 @@ func (m *Model) requestEdit() tea.Cmd {
 		// of overwriting the real error text.
 		m.statusMsg = "Open the Errors tab (E) and press e to edit the failing config"
 	} else {
-		m.statusMsg = "Nothing to edit here (switch to Errors tab with 'E')"
+		m.statusMsg = "Nothing to edit here (Errors tab: e edits errors; MCPs tab: e edits canonical server)"
 	}
 	return nil
 }

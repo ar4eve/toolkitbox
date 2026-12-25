@@ -232,6 +232,9 @@ func (m Model) profilesView() string {
 		p := entries[idx-1]
 		label := padOrTruncate(p.Name, 18)
 		desc := fmt.Sprintf("%d server%s", len(p.Servers), plural(len(p.Servers)))
+		if len(p.Tools) > 0 {
+			desc += " · tools: " + strings.Join(p.Tools, ",")
+		}
 		if p.Description != "" {
 			desc += " · " + p.Description
 		}
@@ -397,7 +400,7 @@ func (m Model) toolFilterKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		name := m.toolFilterServer.Name
 		m.closeTopOverlay()
-		m.statusMsg = "Saved tool filter for " + name + " in canonical.json · S syncs (Gemini/Qwen/Copilot)"
+		m.statusMsg = "Saved tool filter for " + name + " in canonical.json · S syncs (Gemini/Qwen/Codex/Crush/Copilot)"
 		return m, nil
 	}
 	var cmd tea.Cmd
@@ -424,7 +427,7 @@ func (m Model) toolFilterView() string {
 		lines = append(lines, "", styles.StatusErr.Render(truncatePlain("✘ "+m.toolFilterErr, bodyW)))
 	}
 	lines = append(lines, "",
-		styles.PanelMeta.Render(truncatePlain("Stored in canonical.json; sync writes includeTools/excludeTools (Gemini/Qwen) and tools (Copilot).", bodyW)),
+		styles.PanelMeta.Render(truncatePlain("Stored in canonical.json; sync writes includeTools/excludeTools (Gemini/Qwen), enabled_tools/disabled_tools (Codex/Crush), tools (Copilot allow only); other clients keep the server unchanged.", bodyW)),
 		"",
 		styles.EmptyHint.Render("tab switches fields · enter saves · esc cancels"))
 	return styles.DialogBox.Render(title + "\n\n" + strings.Join(lines, "\n"))

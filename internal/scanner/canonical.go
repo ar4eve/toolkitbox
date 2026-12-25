@@ -20,6 +20,7 @@ import (
 type CanonicalProfile struct {
 	Description string   `json:"description,omitempty"`
 	Servers     []string `json:"servers"`
+	Tools       []string `json:"tools,omitempty"` // optional target tool subset
 }
 
 // ProfileInfo is the TUI/CLI view of one profile.
@@ -27,7 +28,16 @@ type ProfileInfo struct {
 	Name        string
 	Description string
 	Servers     []string
+	Tools       []string
 	Active      bool
+}
+
+// SyncChange is one per-server add/update/remove performed (or planned)
+// by a canonical sync, used by the TUI preview and CLI diff output.
+type SyncChange struct {
+	Tool   string `json:"tool"`
+	Name   string `json:"name"`
+	Action string `json:"action"` // add | update | remove
 }
 
 // CanonicalFile is the SDK-agnostic single-source-of-truth for MCP servers.
@@ -43,13 +53,43 @@ func canonicalPath(home string) string {
 	return filepath.Join(config.ToolkitDir(home), "canonical.json")
 }
 
+// canonicalFilePath prefers a repo project canonical when one exists.
+func (s *Scanner) canonicalFilePath() string {
+	if s.projectRoot != "" {
+		p := filepath.Join(s.projectRoot, ".toolkitbox", "canonical.json")
+		if fileExists(p) {
+			return p
+		}
+	}
+	return canonicalPath(s.home)
+}
+
+// CanonicalScope reports "project" when a repo project canonical is active.
+func (s *Scanner) CanonicalScope() string {
+	if s.projectRoot != "" && fileExists(filepath.Join(s.projectRoot, ".toolkitbox", "canonical.json")) {
+		return "project"
+	}
+	return "global"
+}
+
+func (s *Scanner) loadCanonical() (*CanonicalFile, error) {
+	return loadCanonicalPath(s.canonicalFilePath())
+}
+
+func (s *Scanner) saveCanonical(cf *CanonicalFile) error {
+	return saveCanonicalPath(s.canonicalFilePath(), cf)
+}
+
 // LoadCanonical reads the canonical file if it exists.
 func LoadCanonical(home string) (*CanonicalFile, error) {
-	path := canonicalPath(home)
+	return loadCanonicalPath(canonicalPath(home))
+}
+
+func loadCanonicalPath(path string) (*CanonicalFile, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return &CanonicalFile{Servers: map[string]config.MCPServer{}}, nil
+			return &CanonicalFile{Servers: map[string]config.MCPServer{}, Profiles: map[string]CanonicalProfile{}}, nil
 		}
 		return nil, err
 	}
@@ -84,7 +124,7 @@ func validateProfileName(name string) error {
 // CanonicalProfiles lists profiles sorted by name plus the active profile
 // (empty means all servers).
 func (s *Scanner) CanonicalProfiles() ([]ProfileInfo, string, error) {
-	cf, err := LoadCanonical(s.home)
+	cf, err := s.loadCanonical()
 	if err != nil {
 		return nil, "", err
 	}
@@ -101,6 +141,7 @@ func (s *Scanner) CanonicalProfiles() ([]ProfileInfo, string, error) {
 			Name:        n,
 			Description: p.Description,
 			Servers:     servers,
+			Tools:       append([]string(nil), p.Tools...),
 			Active:      cf.ActiveProfile == n,
 		})
 	}
@@ -150,7 +191,7 @@ func (s *Scanner) SetProfile(name, desc string, servers []string) error {
 	if err := validateProfileName(name); err != nil {
 		return err
 	}
-	cf, err := LoadCanonical(s.home)
+	cf, err := s.loadCanonical()
 	if err != nil {
 		return err
 	}
@@ -167,8 +208,47 @@ func (s *Scanner) SetProfile(name, desc string, servers []string) error {
 	if cf.Profiles == nil {
 		cf.Profiles = map[string]CanonicalProfile{}
 	}
-	cf.Profiles[name] = CanonicalProfile{Description: strings.TrimSpace(desc), Servers: cleaned}
-	return SaveCanonical(s.home, cf)
+	existing := cf.Profiles[name]
+	cf.Profiles[name] = CanonicalProfile{
+		Description: strings.TrimSpace(desc),
+		Servers:     cleaned,
+		Tools:       existing.Tools,
+	}
+	if err := s.saveCanonical(cf); err != nil {
+		return err
+	}
+	s.bumpRev()
+	return nil
+}
+
+// SetProfileTools restricts a profile to a subset of tools (empty clears).
+func (s *Scanner) SetProfileTools(name string, tools []string) error {
+	name = strings.TrimSpace(name)
+	cf, err := s.loadCanonical()
+	if err != nil {
+		return err
+	}
+	p, ok := cf.Profiles[name]
+	if !ok {
+		return fmt.Errorf("profile %q not found", name)
+	}
+	cleaned := normalizeToolList(tools)
+	valid := map[string]bool{}
+	for _, def := range config.ToolDefinitions {
+		valid[def.Name] = true
+	}
+	for _, t := range cleaned {
+		if !valid[t] {
+			return fmt.Errorf("unknown tool %q in profile %q", t, name)
+		}
+	}
+	p.Tools = cleaned
+	cf.Profiles[name] = p
+	if err := s.saveCanonical(cf); err != nil {
+		return err
+	}
+	s.bumpRev()
+	return nil
 }
 
 // DeleteProfile removes a named profile; servers are untouched.
@@ -177,7 +257,7 @@ func (s *Scanner) DeleteProfile(name string) error {
 	if _, ok := map[string]bool{"": true, "all": true}[strings.ToLower(name)]; ok {
 		return fmt.Errorf("cannot delete %q", name)
 	}
-	cf, err := LoadCanonical(s.home)
+	cf, err := s.loadCanonical()
 	if err != nil {
 		return err
 	}
@@ -188,7 +268,11 @@ func (s *Scanner) DeleteProfile(name string) error {
 	if cf.ActiveProfile == name {
 		cf.ActiveProfile = ""
 	}
-	return SaveCanonical(s.home, cf)
+	if err := s.saveCanonical(cf); err != nil {
+		return err
+	}
+	s.bumpRev()
+	return nil
 }
 
 // UseProfile sets the active profile. "" or "all" clears it.
@@ -197,7 +281,7 @@ func (s *Scanner) UseProfile(name string) error {
 	if name == "" || strings.EqualFold(name, "all") {
 		name = ""
 	}
-	cf, err := LoadCanonical(s.home)
+	cf, err := s.loadCanonical()
 	if err != nil {
 		return err
 	}
@@ -207,18 +291,41 @@ func (s *Scanner) UseProfile(name string) error {
 		}
 	}
 	cf.ActiveProfile = name
-	return SaveCanonical(s.home, cf)
+	if err := s.saveCanonical(cf); err != nil {
+		return err
+	}
+	s.bumpRev()
+	return nil
+}
+
+// CanonicalServers returns a copy of the canonical server map (used by
+// audit to scan canonical.json for literal secrets).
+func (s *Scanner) CanonicalServers() map[string]config.MCPServer {
+	cf, err := s.loadCanonical()
+	if err != nil || cf == nil {
+		return nil
+	}
+	out := make(map[string]config.MCPServer, len(cf.Servers))
+	for k, v := range cf.Servers {
+		out[k] = v
+	}
+	return out
+}
+
+// CanonicalPath exposes the active canonical file path (project or global).
+func (s *Scanner) CanonicalPath() string {
+	return s.canonicalFilePath()
 }
 
 // CanonicalServer returns a canonical server definition by name, if present.
 func (s *Scanner) CanonicalServer(name string) (*config.MCPServer, error) {
-	cf, err := LoadCanonical(s.home)
+	cf, err := s.loadCanonical()
 	if err != nil {
 		return nil, err
 	}
 	srv, ok := cf.Servers[name]
 	if !ok {
-		return nil, nil
+		return nil, fmt.Errorf("server %q not found in canonical.json", name)
 	}
 	return &srv, nil
 }
@@ -241,7 +348,7 @@ func (s *Scanner) SetServerToolFilter(serverName string, allow, deny []string) e
 			}
 		}
 	}
-	cf, err := LoadCanonical(s.home)
+	cf, err := s.loadCanonical()
 	if err != nil {
 		return err
 	}
@@ -255,7 +362,7 @@ func (s *Scanner) SetServerToolFilter(serverName string, allow, deny []string) e
 	srv.Tools = allow
 	srv.ExcludeTools = deny
 	cf.Servers[serverName] = srv
-	if err := SaveCanonical(s.home, cf); err != nil {
+	if err := s.saveCanonical(cf); err != nil {
 		return err
 	}
 	for i := range s.snap.MCPServers {
@@ -268,16 +375,252 @@ func (s *Scanner) SetServerToolFilter(serverName string, allow, deny []string) e
 		for mi := range s.snap.Tools[ti].MCPServers {
 			m := &s.snap.Tools[ti].MCPServers[mi]
 			if m.Name == serverName {
-				m.Tools = allow
-				m.ExcludeTools = deny
+				s.snap.Tools[ti].MCPServers[mi].Tools = allow
+				s.snap.Tools[ti].MCPServers[mi].ExcludeTools = deny
 			}
 		}
 	}
+	s.bumpRev()
+	return nil
+}
+
+func validServerName(name string) bool {
+	name = strings.TrimSpace(name)
+	if name == "" || len(name) > 80 {
+		return false
+	}
+	for _, r := range name {
+		if r <= ' ' || r == '/' || r == '\\' {
+			return false
+		}
+	}
+	return true
+}
+
+// SaveCanonicalServer creates or replaces one canonical server definition.
+func (s *Scanner) SaveCanonicalServer(name string, srv config.MCPServer) error {
+	name = strings.TrimSpace(name)
+	if !validServerName(name) {
+		return fmt.Errorf("server name is required (no spaces or slashes)")
+	}
+	if strings.TrimSpace(srv.Command) == "" && strings.TrimSpace(srv.URL) == "" {
+		return fmt.Errorf("server %q needs a command or URL", name)
+	}
+	cf, err := s.loadCanonical()
+	if err != nil {
+		return err
+	}
+	entry := config.MCPServer{
+		Name:         name,
+		Command:      strings.TrimSpace(srv.Command),
+		Args:         append([]string(nil), srv.Args...),
+		URL:          strings.TrimSpace(srv.URL),
+		Enabled:      true,
+		Tools:        normalizeToolList(srv.Tools),
+		ExcludeTools: normalizeToolList(srv.ExcludeTools),
+	}
+	if len(srv.Env) > 0 {
+		entry.Env = map[string]string{}
+		for k, v := range srv.Env {
+			entry.Env[k] = v
+		}
+	}
+	if len(srv.Headers) > 0 {
+		entry.Headers = map[string]string{}
+		for k, v := range srv.Headers {
+			entry.Headers[k] = v
+		}
+	}
+	cf.Servers[name] = entry
+	if err := s.saveCanonicalUndo(cf, "Save server "+name+" in canonical.json"); err != nil {
+		return err
+	}
+	s.bumpRev()
+	return nil
+}
+
+// saveCanonicalUndo writes canonical.json after backing it up and records
+// an undo entry so TUI edits stay reversible.
+func (s *Scanner) saveCanonicalUndo(cf *CanonicalFile, desc string) error {
+	path := s.canonicalFilePath()
+	var bk string
+	if fileExists(path) {
+		bk, _ = backupFile(s.home, path)
+	}
+	if err := s.saveCanonical(cf); err != nil {
+		return err
+	}
+	s.recordOp(undoOp{kind: opConfigWrite, desc: desc, path: path, backup: bk})
+	return nil
+}
+
+// DeleteCanonicalServer removes a server from canonical.json (client
+// configs are untouched; sync or toggle handles those separately).
+func (s *Scanner) DeleteCanonicalServer(name string) error {
+	cf, err := s.loadCanonical()
+	if err != nil {
+		return err
+	}
+	if _, ok := cf.Servers[name]; !ok {
+		return fmt.Errorf("server %q not found in canonical.json", name)
+	}
+	delete(cf.Servers, name)
+	for pn, p := range cf.Profiles {
+		kept := make([]string, 0, len(p.Servers))
+		for _, srv := range p.Servers {
+			if srv != name {
+				kept = append(kept, srv)
+			}
+		}
+		p.Servers = kept
+		cf.Profiles[pn] = p
+	}
+	if err := s.saveCanonicalUndo(cf, "Delete server "+name+" from canonical.json"); err != nil {
+		return err
+	}
+	s.bumpRev()
+	return nil
+}
+
+// AdoptServerDefinition copies one observed client definition into
+// canonical.json (preserving existing canonical tool filters when the
+// source has none). The caller can then preview and sync.
+func (s *Scanner) AdoptServerDefinition(server config.MCPServer) error {
+	if !validServerName(server.Name) {
+		return fmt.Errorf("server name is missing or invalid")
+	}
+	if server.Command == "" && server.URL == "" {
+		return fmt.Errorf("server %q has no command or URL", server.Name)
+	}
+	cf, err := s.loadCanonical()
+	if err != nil {
+		return err
+	}
+	entry := config.MCPServer{
+		Name:    server.Name,
+		Command: server.Command,
+		Args:    append([]string(nil), server.Args...),
+		URL:     server.URL,
+		Enabled: true,
+	}
+	if len(server.Env) > 0 {
+		entry.Env = map[string]string{}
+		for k, v := range server.Env {
+			entry.Env[k] = v
+		}
+	}
+	if len(server.Headers) > 0 {
+		entry.Headers = map[string]string{}
+		for k, v := range server.Headers {
+			entry.Headers[k] = v
+		}
+	}
+	if old, ok := cf.Servers[server.Name]; ok {
+		entry.Tools = append([]string(nil), old.Tools...)
+		entry.ExcludeTools = append([]string(nil), old.ExcludeTools...)
+	}
+	if len(server.Tools) > 0 {
+		entry.Tools = append([]string(nil), server.Tools...)
+	}
+	if len(server.ExcludeTools) > 0 {
+		entry.ExcludeTools = append([]string(nil), server.ExcludeTools...)
+	}
+	cf.Servers[server.Name] = entry
+	if err := s.saveCanonicalUndo(cf, "Adopt "+server.Name+" from "+server.Tool+" into canonical.json"); err != nil {
+		return err
+	}
+	s.bumpRev()
+	return nil
+}
+
+func validEnvVarName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for i, r := range name {
+		if r == '_' || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') {
+			continue
+		}
+		if i > 0 && r >= '0' && r <= '9' {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// ReplaceCanonicalSecret replaces a literal env/header credential in one
+// canonical server with an ${ENV_VAR} reference. canonical.json is backed
+// up and the change is undoable; client configs are only updated on the
+// next canonical sync.
+func (s *Scanner) ReplaceCanonicalSecret(serverName, source, key, envVar string) error {
+	envVar = strings.TrimSpace(envVar)
+	if !validEnvVarName(envVar) {
+		return fmt.Errorf("env var name %q is invalid (use letters, digits, underscore)", envVar)
+	}
+	cf, err := s.loadCanonical()
+	if err != nil {
+		return err
+	}
+	srv, ok := cf.Servers[serverName]
+	if !ok {
+		return fmt.Errorf("server %q is not in canonical.json; adopt or edit it first", serverName)
+	}
+	path := s.canonicalFilePath()
+	desc := fmt.Sprintf("Replace literal %s in canonical %s with ${%s}", key, serverName, envVar)
+	changed := false
+	switch source {
+	case "env":
+		if old, ok := srv.Env[key]; ok {
+			if strings.Contains(old, "${") {
+				return fmt.Errorf("%s %s is already an environment reference", source, key)
+			}
+			if srv.Env == nil {
+				srv.Env = map[string]string{}
+			}
+			srv.Env[key] = "${" + envVar + "}"
+			changed = true
+		}
+	case "headers":
+		if old, ok := srv.Headers[key]; ok {
+			if strings.Contains(old, "${") {
+				return fmt.Errorf("%s %s is already an environment reference", source, key)
+			}
+			ref := "${" + envVar + "}"
+			if strings.HasPrefix(old, "Bearer ") {
+				ref = "Bearer " + ref
+			}
+			if srv.Headers == nil {
+				srv.Headers = map[string]string{}
+			}
+			srv.Headers[key] = ref
+			changed = true
+		}
+	default:
+		return fmt.Errorf("cannot rewrite %q secrets (only env/headers)", source)
+	}
+	if !changed {
+		return fmt.Errorf("no literal %s %q found in canonical server %q", source, key, serverName)
+	}
+	var bk string
+	if fileExists(path) {
+		bk, _ = backupFile(s.home, path)
+	}
+	cf.Servers[serverName] = srv
+	if err := s.saveCanonical(cf); err != nil {
+		return err
+	}
+	s.recordOp(undoOp{kind: opConfigWrite, desc: desc, path: path, backup: bk})
+	s.bumpRev()
 	return nil
 }
 
 func SaveCanonical(home string, cf *CanonicalFile) error {
-	dir := config.ToolkitDir(home)
+	return saveCanonicalPath(canonicalPath(home), cf)
+}
+
+func saveCanonicalPath(path string, cf *CanonicalFile) error {
+	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -301,7 +644,7 @@ func SaveCanonical(home string, cf *CanonicalFile) error {
 		_ = os.Remove(name)
 		return err
 	}
-	if err := os.Rename(name, canonicalPath(home)); err != nil {
+	if err := os.Rename(name, path); err != nil {
 		_ = os.Remove(name)
 		return err
 	}
@@ -311,7 +654,27 @@ func SaveCanonical(home string, cf *CanonicalFile) error {
 // ExportSnapshotToCanonical seeds canonical.json from the current snapshot
 // (first run helper). Does not overwrite existing file unless force=true.
 func ExportSnapshotToCanonical(home string, snap Snapshot, force bool) (string, error) {
-	path := canonicalPath(home)
+	return exportSnapshotToPath(canonicalPath(home), snap, force)
+}
+
+// ExportCanonical is the scanner-aware export: it writes the active
+// canonical path, or the project canonical when project=true.
+func (s *Scanner) ExportCanonical(force, project bool) (string, error) {
+	path := s.canonicalFilePath()
+	if project {
+		if s.projectRoot == "" {
+			return "", fmt.Errorf("no project root detected")
+		}
+		path = filepath.Join(s.projectRoot, ".toolkitbox", "canonical.json")
+	}
+	out, err := exportSnapshotToPath(path, s.snap, force)
+	if err == nil {
+		s.bumpRev()
+	}
+	return out, err
+}
+
+func exportSnapshotToPath(path string, snap Snapshot, force bool) (string, error) {
 	if !force {
 		if _, err := os.Stat(path); err == nil {
 			return "", fmt.Errorf("canonical already exists at %s (use force)", path)
@@ -345,7 +708,7 @@ func ExportSnapshotToCanonical(home string, snap Snapshot, force bool) (string, 
 		}
 		cf.Servers[m.Name] = entry
 	}
-	if err := SaveCanonical(home, cf); err != nil {
+	if err := saveCanonicalPath(path, cf); err != nil {
 		return "", err
 	}
 	return path, nil
@@ -410,6 +773,8 @@ func canonicalSpecFor(def config.ToolDefinition, data map[string]any) canonicalS
 		}
 	case "crush":
 		spec.root = "mcp"
+		spec.allowKey = "enabled_tools"
+		spec.denyKey = "disabled_tools"
 		spec.stateKey = "disabled"
 		spec.stateEnabled = false
 	case "kilo":
@@ -431,6 +796,8 @@ func canonicalSpecFor(def config.ToolDefinition, data map[string]any) canonicalS
 	case "codex":
 		spec.root = "mcp_servers"
 		spec.headersMode = "codex"
+		spec.allowKey = "enabled_tools"
+		spec.denyKey = "disabled_tools"
 		spec.stateKey = "enabled"
 		spec.stateEnabled = true
 	case "goose":
@@ -704,7 +1071,7 @@ func mergeCanonicalEntry(fields map[string]any, name string, srv config.MCPServe
 	for _, k := range []string{"command", "cmd", "args", "env", "envs", "environment",
 		"url", "serverUrl", "uri", "httpUrl", "headers", "http_headers", "env_http_headers",
 		"bearer_token", "bearer_token_env_var", "includeTools", "excludeTools",
-		"include_tools", "exclude_tools", "allowed_tools", "disabled_tools"} {
+		"include_tools", "exclude_tools", "allowed_tools", "enabled_tools", "disabled_tools"} {
 		delete(fields, k)
 	}
 	if spec.allowKey != "" && spec.allowKey != "tools" {
@@ -750,6 +1117,18 @@ func hasYAMLComments(raw []byte) bool {
 	return false
 }
 
+// ToolFilterSupport reports the per-entry allow/deny field names a client
+// understands (empty when the client has no per-server filter in its
+// MCP entry schema).
+func ToolFilterSupport(toolName string) (allowField, denyField string) {
+	def := config.FindToolByName(toolName)
+	if def == nil {
+		return "", ""
+	}
+	spec := canonicalSpecFor(*def, map[string]any{})
+	return spec.allowKey, spec.denyKey
+}
+
 // SyncOptions controls one canonical sync run. Profile "" uses the active
 // profile from canonical.json (or all servers when none is active);
 // Profile "all" ignores the active profile.
@@ -779,19 +1158,31 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error) {
 	targetTools := opts.Targets
 	dryRun := opts.DryRun
-	cf, err := LoadCanonical(s.home)
+	cf, err := s.loadCanonical()
 	if err != nil {
 		return nil, err
 	}
 	if len(cf.Servers) == 0 {
-		return nil, fmt.Errorf("canonical is empty at %s; run: toolkitbox --export-canonical", canonicalPath(s.home))
+		return nil, fmt.Errorf("canonical is empty at %s; run: toolkitbox --export-canonical", s.canonicalFilePath())
 	}
 	profileName := strings.TrimSpace(opts.Profile)
 	if profileName == "" {
 		profileName = cf.ActiveProfile
 	}
+	if profileName == "" && s.defaultProfile != "" {
+		// Settings default_profile only applies when canonical has no
+		// active profile of its own.
+		if _, ok := cf.Profiles[s.defaultProfile]; ok {
+			profileName = s.defaultProfile
+		}
+	}
 	if strings.EqualFold(profileName, "all") {
 		profileName = ""
+	}
+	projectMode := s.CanonicalScope() == "project"
+	projectMap := map[string]string{}
+	if projectMode {
+		projectMap = config.ResolveProjectPaths(s.projectRoot)
 	}
 	s.syncProfile = profileName
 	wantByTool := map[string]bool{}
@@ -800,9 +1191,17 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 	}
 	auto := len(wantByTool) == 0
 	if auto {
-		for _, def := range config.ToolDefinitions {
-			if def.IsInstalled(s.home) {
-				wantByTool[def.Name] = true
+		if projectMode {
+			for name := range projectMap {
+				if config.FindToolByName(name) != nil {
+					wantByTool[name] = true
+				}
+			}
+		} else {
+			for _, def := range config.ToolDefinitions {
+				if def.IsInstalled(s.home) {
+					wantByTool[def.Name] = true
+				}
 			}
 		}
 	}
@@ -812,7 +1211,16 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 	if profileActive {
 		p, ok := cf.Profiles[profileName]
 		if !ok {
-			return nil, fmt.Errorf("profile %q not found in %s", profileName, canonicalPath(s.home))
+			return nil, fmt.Errorf("profile %q not found in %s", profileName, s.canonicalFilePath())
+		}
+		if len(p.Tools) > 0 {
+			restricted := map[string]bool{}
+			for _, t := range p.Tools {
+				if wantByTool[t] {
+					restricted[t] = true
+				}
+			}
+			wantByTool = restricted
 		}
 		wanted := map[string]bool{}
 		for _, n := range p.Servers {
@@ -840,12 +1248,30 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 
 	result := map[string]int{}
 	skipped := map[string]string{}
-	defer func() { s.syncSkipped = skipped }()
+	changes := []SyncChange{}
+	notes := []string{}
+	wroteAny := false
+	defer func() {
+		s.syncSkipped = skipped
+		s.syncChanges = changes
+		s.syncNotes = notes
+	}()
 	for _, def := range config.ToolDefinitions {
 		if !wantByTool[def.Name] {
 			continue
 		}
 		path := def.GetMCPServersPath(s.home)
+		if projectMode {
+			if p, ok := projectMap[def.Name]; ok {
+				path = p
+			} else if rels := config.ProjectRelPaths[def.Name]; len(rels) > 0 {
+				path = filepath.Join(s.projectRoot, filepath.FromSlash(rels[0]))
+			} else {
+				result[def.Name] = 0
+				skipped[def.Name] = "no project config path"
+				continue
+			}
+		}
 		raw, rerr := os.ReadFile(path)
 		existed := rerr == nil
 		if rerr != nil {
@@ -854,7 +1280,7 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 				skipped[def.Name] = "cannot read config"
 				continue
 			}
-			if auto && !def.IsInstalled(s.home) {
+			if auto && !projectMode && !def.IsInstalled(s.home) {
 				result[def.Name] = 0
 				continue
 			}
@@ -890,6 +1316,19 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 		}
 
 		spec := canonicalSpecFor(def, data)
+		hasAllow, hasDeny := false, false
+		for _, n := range names {
+			srv := cf.Servers[n]
+			if len(srv.Tools) > 0 {
+				hasAllow = true
+			}
+			if len(srv.ExcludeTools) > 0 {
+				hasDeny = true
+			}
+		}
+		if (hasAllow && spec.allowKey == "") || (hasDeny && (spec.denyKey == "" || spec.allowKey == "tools")) {
+			notes = append(notes, def.Name+": filters not supported in this client's entry (kept in canonical only)")
+		}
 
 		changed := 0
 		mutated := false
@@ -909,6 +1348,7 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 				fields, exists := byName[name]
 				if !exists {
 					changed++
+					changes = append(changes, SyncChange{Tool: def.Name, Name: name, Action: "add"})
 					if !dryRun {
 						entry := canonicalEntry(srv, spec)
 						list = append(list, entry)
@@ -919,6 +1359,7 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 				}
 				if !entryMatchesSpec(fields, name, srv, def, spec) {
 					changed++
+					changes = append(changes, SyncChange{Tool: def.Name, Name: name, Action: "update"})
 					if !dryRun {
 						mergeCanonicalEntry(fields, name, srv, spec)
 						mutated = true
@@ -934,6 +1375,7 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 					}
 					if excluded[name] {
 						changed++
+						changes = append(changes, SyncChange{Tool: def.Name, Name: name, Action: "remove"})
 						if !dryRun {
 							mutated = true
 						}
@@ -982,6 +1424,7 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 				fields, exists := asObject(container[name])
 				if !exists {
 					changed++
+					changes = append(changes, SyncChange{Tool: def.Name, Name: name, Action: "add"})
 					if !dryRun {
 						container[name] = canonicalEntry(srv, spec)
 						mutated = true
@@ -990,6 +1433,7 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 				}
 				if !entryMatchesSpec(fields, name, srv, def, spec) {
 					changed++
+					changes = append(changes, SyncChange{Tool: def.Name, Name: name, Action: "update"})
 					if !dryRun {
 						mergeCanonicalEntry(fields, name, srv, spec)
 						mutated = true
@@ -1002,6 +1446,7 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 						continue
 					}
 					changed++
+					changes = append(changes, SyncChange{Tool: def.Name, Name: ex, Action: "remove"})
 					if !dryRun {
 						delete(container, ex)
 						mutated = true
@@ -1056,6 +1501,7 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 			_ = bk
 			continue
 		}
+		wroteAny = true
 		desc := fmt.Sprintf("Sync canonical %d servers → %s", changed, def.DisplayName)
 		if profileActive {
 			desc = fmt.Sprintf("Sync profile %s (%d changes) → %s", profileName, changed, def.DisplayName)
@@ -1066,6 +1512,9 @@ func (s *Scanner) SyncCanonicalOptions(opts SyncOptions) (map[string]int, error)
 			path:   path,
 			backup: bk,
 		})
+	}
+	if wroteAny {
+		s.bumpRev()
 	}
 	return result, nil
 }
