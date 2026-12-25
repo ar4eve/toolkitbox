@@ -19,10 +19,14 @@ import (
 const Version = 1
 
 type ServerState struct {
-	Tools           int       `json:"tools"`
-	ToolNames       []string  `json:"tool_names,omitempty"`
-	LastGood        time.Time `json:"last_good,omitempty"`
-	ConsecutiveFail int       `json:"consecutive_fail,omitempty"`
+	Tools            int               `json:"tools"`
+	ToolNames        []string          `json:"tool_names,omitempty"`
+	SchemaBytes      int               `json:"schema_bytes,omitempty"`
+	LatencyMS        int64             `json:"latency_ms,omitempty"`
+	ToolFingerprints map[string]string `json:"tool_fingerprints,omitempty"`
+	ApprovedTools    map[string]string `json:"approved_tools,omitempty"`
+	LastGood         time.Time         `json:"last_good,omitempty"`
+	ConsecutiveFail  int               `json:"consecutive_fail,omitempty"`
 }
 
 // Regression is the latest active health regression for one server key.
@@ -146,7 +150,16 @@ func (b *Baseline) ObserveKey(key string, res scanner.ProbeResult, now time.Time
 			msg = fmt.Sprintf("tool count dropped from %d to %d since last good check (%s)",
 				prev.Tools, res.Tools, prev.LastGood.Format(time.RFC3339))
 		}
-		b.Servers[key] = ServerState{Tools: res.Tools, ToolNames: names, LastGood: now, ConsecutiveFail: 0}
+		fps := cloneStringMap(res.ToolFingerprints)
+		approved := cloneStringMap(prev.ApprovedTools)
+		if approved == nil && fps != nil {
+			// First observation is the implicit initial approval.
+			approved = cloneStringMap(fps)
+		}
+		b.Servers[key] = ServerState{
+			Tools: res.Tools, ToolNames: names, SchemaBytes: res.ToolSchemaBytes, LatencyMS: res.LatencyMS,
+			ToolFingerprints: fps, ApprovedTools: approved, LastGood: now, ConsecutiveFail: 0,
+		}
 		if msg != "" {
 			tool, name := KeyIdentity(key)
 			b.Regressions[key] = Regression{Tool: tool, Name: name, Message: msg, At: now}
@@ -155,7 +168,9 @@ func (b *Baseline) ObserveKey(key string, res scanner.ProbeResult, now time.Time
 		}
 	case "fail":
 		n := prev.ConsecutiveFail + 1
-		b.Servers[key] = ServerState{Tools: prev.Tools, ToolNames: names, LastGood: prev.LastGood, ConsecutiveFail: n}
+		b.Servers[key] = ServerState{Tools: prev.Tools, ToolNames: names, SchemaBytes: prev.SchemaBytes,
+			LatencyMS: prev.LatencyMS, ToolFingerprints: prev.ToolFingerprints, ApprovedTools: prev.ApprovedTools,
+			LastGood: prev.LastGood, ConsecutiveFail: n}
 		if !prev.LastGood.IsZero() && n >= 2 {
 			msg = fmt.Sprintf("failed %d consecutive checks since last good (%s)",
 				n, prev.LastGood.Format(time.RFC3339))
@@ -182,4 +197,90 @@ func (b *Baseline) RegressionList() []Regression {
 		return out[i].Name < out[j].Name
 	})
 	return out
+}
+
+func cloneStringMap(in map[string]string) map[string]string {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+// ApprovedToolDiff compares a fresh probe's tool fingerprints against the
+// approved set (or the previous observation when no explicit approval exists
+// yet). It returns human-readable added/removed/changed descriptions.
+func (b *Baseline) ApprovedToolDiff(key string, fps map[string]string) []string {
+	if b == nil || fps == nil {
+		return nil
+	}
+	st, ok := b.Servers[key]
+	if !ok {
+		return nil
+	}
+	base := st.ApprovedTools
+	if base == nil {
+		base = st.ToolFingerprints
+	}
+	if base == nil {
+		return nil
+	}
+	var out []string
+	for name, fp := range fps {
+		old, had := base[name]
+		switch {
+		case !had:
+			out = append(out, "added "+name)
+		case old != fp:
+			out = append(out, "changed "+name)
+		}
+	}
+	for name := range base {
+		if _, ok := fps[name]; !ok {
+			out = append(out, "removed "+name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ApproveTools marks the latest observed tool fingerprints as approved for a
+// server key (accepting added/changed/removed tools).
+func (b *Baseline) ApproveTools(key string) bool {
+	if b == nil {
+		return false
+	}
+	st, ok := b.Servers[key]
+	if !ok || st.ToolFingerprints == nil {
+		return false
+	}
+	st.ApprovedTools = cloneStringMap(st.ToolFingerprints)
+	st.ToolFingerprints = cloneStringMap(st.ToolFingerprints)
+	b.Servers[key] = st
+	return true
+}
+
+// FindServerKey resolves a server name (or exact tool/name) to a baseline key.
+func (b *Baseline) FindServerKey(query string) string {
+	if b == nil {
+		return ""
+	}
+	if _, ok := b.Servers[query]; ok {
+		return query
+	}
+	matches := []string{}
+	for k := range b.Servers {
+		tool, name := KeyIdentity(k)
+		if name == query || tool+"/"+name == query {
+			matches = append(matches, k)
+		}
+	}
+	sort.Strings(matches)
+	if len(matches) > 0 {
+		return matches[0]
+	}
+	return ""
 }

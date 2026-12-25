@@ -119,6 +119,9 @@ func runFindTool(query string) int {
 }
 
 func runDoctor() int {
+	if tool := argValue("--tool"); tool != "" {
+		return runDoctorTool(tool)
+	}
 	home := config.UserHome()
 	st, source := effectiveSettings()
 	fmt.Printf("toolkitbox doctor\n\n")

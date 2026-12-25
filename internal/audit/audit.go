@@ -22,6 +22,10 @@ const SchemaVersion = 1
 // degrades and context fills before any work begins.
 const DefaultToolBudget = 15
 
+// DefaultTokenBudget flags an agent whose probed tool definitions are
+// estimated to consume too much context before the user types anything.
+const DefaultTokenBudget = 40000
+
 // Options controls report construction. Health is opt-in because probing
 // executes configured commands and can make network requests.
 type Options struct {
@@ -29,6 +33,7 @@ type Options struct {
 	Probe         func(config.MCPServer) scanner.ProbeResult
 	ProbeWorkers  int                         // 0 means 4
 	ToolBudget    int                         // 0 means DefaultToolBudget
+	TokenBudget   int                         // 0 means DefaultTokenBudget
 	Baseline      *baseline.Baseline          // optional last-known-good state; mutated in place
 	Canonical     map[string]config.MCPServer // optional canonical servers to secret-scan
 	CanonicalPath string
@@ -51,6 +56,10 @@ type Summary struct {
 	ToolsLoaded      int `json:"tools_loaded"`
 	OverBudgetAgents int `json:"over_budget_agents"`
 	Regressions      int `json:"regressions"`
+	ToolTokens       int `json:"estimated_tool_tokens"`
+	ToolChanges      int `json:"tool_changes"`
+	RiskyConfigs     int `json:"risky_configs"`
+	ToolCollisions   int `json:"tool_collisions"`
 }
 
 type serverToolLoad struct {
@@ -211,6 +220,7 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 		budget = DefaultToolBudget
 	}
 	toolsByAgent := map[string]int{}
+	tokensByAgent := map[string]int{}
 	loadsByAgent := map[string][]serverToolLoad{}
 
 	if opts.Health && opts.Probe != nil {
@@ -227,6 +237,16 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 			}
 			r.Summary.HealthChecked++
 			if opts.Baseline != nil {
+				if diff := opts.Baseline.ApprovedToolDiff(m.Key(), res.ToolFingerprints); len(diff) > 0 {
+					r.Summary.ToolChanges++
+					r.Findings = append(r.Findings, Finding{
+						Severity: "warning",
+						Kind:     "tool_changed",
+						Tool:     m.Tool,
+						Name:     m.Name,
+						Message:  "tool definitions changed since approval: " + strings.Join(diff, ", ") + " (review and run toolkitbox trust approve)",
+					})
+				}
 				if msg := opts.Baseline.ObserveKey(m.Key(), res, now); msg != "" {
 					r.Summary.Regressions++
 					r.Findings = append(r.Findings, Finding{
@@ -241,6 +261,8 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 			if res.Status == "ok" {
 				if res.Tools > 0 {
 					toolsByAgent[m.Tool] += res.Tools
+					tokensByAgent[m.Tool] += res.EstimatedTokens()
+					r.Summary.ToolTokens += res.EstimatedTokens()
 					loadsByAgent[m.Tool] = append(loadsByAgent[m.Tool],
 						serverToolLoad{name: m.Name, tools: res.Tools})
 				}
@@ -277,13 +299,14 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 		agents = append(agents, name)
 	}
 	sort.Strings(agents)
+	tokenBudget := opts.TokenBudget
+	if tokenBudget <= 0 {
+		tokenBudget = DefaultTokenBudget
+	}
 	for _, name := range agents {
 		count := toolsByAgent[name]
+		tokens := tokensByAgent[name]
 		r.Summary.ToolsLoaded += count
-		if count <= budget {
-			continue
-		}
-		r.Summary.OverBudgetAgents++
 		loads := loadsByAgent[name]
 		sort.Slice(loads, func(i, j int) bool {
 			if loads[i].tools != loads[j].tools {
@@ -298,14 +321,39 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 			}
 			top = append(top, fmt.Sprintf("%s (%d)", l.name, l.tools))
 		}
-		r.Findings = append(r.Findings, Finding{
-			Severity: "warning",
-			Kind:     "tool_budget",
-			Tool:     name,
-			Message: fmt.Sprintf("%d tools loaded across %d servers (budget %d); largest: %s",
-				count, len(loads), budget, strings.Join(top, ", ")),
-		})
+		if count > budget {
+			r.Summary.OverBudgetAgents++
+			msg := fmt.Sprintf("%d tools loaded across %d servers (budget %d)", count, len(loads), budget)
+			if tokens > 0 {
+				msg += fmt.Sprintf(", ~%dk upfront tokens", (tokens+999)/1000)
+			}
+			msg += "; largest: " + strings.Join(top, ", ")
+			r.Findings = append(r.Findings, Finding{
+				Severity: "warning",
+				Kind:     "tool_budget",
+				Tool:     name,
+				Message:  msg,
+			})
+		}
+		if tokens > tokenBudget {
+			r.Findings = append(r.Findings, Finding{
+				Severity: "warning",
+				Kind:     "context_budget",
+				Tool:     name,
+				Message: fmt.Sprintf("~%dk estimated upfront tool tokens across %d tools (budget ~%dk); trim rarely used tools with the f filter",
+					(tokens+999)/1000, count, (tokenBudget+999)/1000),
+			})
+		}
 	}
-
+	static := auditStaticRisks(snap, opts)
+	for _, f := range static {
+		switch f.Kind {
+		case "risky_config":
+			r.Summary.RiskyConfigs++
+		case "tool_collision":
+			r.Summary.ToolCollisions++
+		}
+	}
+	r.Findings = append(r.Findings, static...)
 	return r
 }

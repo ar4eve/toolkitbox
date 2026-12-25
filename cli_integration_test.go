@@ -333,3 +333,68 @@ func TestCLIFindToolDoctorAndSettingsWarning(t *testing.T) {
 		t.Errorf("doctor should report invalid settings:\n%s", out)
 	}
 }
+
+func TestCLIDoctorToolHistoryRestoreAndStack(t *testing.T) {
+	home := t.TempDir()
+	writeCLIFile(t, filepath.Join(home, ".cursor", "mcp.json"), `{"mcpServers":{"broken":{"command":"definitely-not-a-real-mcp-bin-xyz","env":{"TOKEN":"${UNSET_MCP_TOKEN_XYZ}"}}}}`)
+	out, _, code := runCLI(t, home, home, "doctor", "--tool", "cursor", "--json")
+	if code != 1 {
+		t.Fatalf("doctor --tool should fail on missing command, code=%d out=%s", code, out)
+	}
+	for _, want := range []string{"command not found", "UNSET_MCP_TOKEN_XYZ", "definitely-not-a-real-mcp-bin-xyz"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("doctor output missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "sk-") || strings.Contains(out, "Bearer") {
+		t.Errorf("doctor output leaked secrets:\n%s", out)
+	}
+
+	// History/restore for a canonical sync.
+	writeCLIFile(t, filepath.Join(home, ".claude.json"), `{"mcpServers":{}}`)
+	writeCLIFile(t, filepath.Join(home, ".toolkitbox", "canonical.json"), `{"servers":{"fs":{"name":"fs","command":"npx"}}}`)
+	_, stderr, code := runCLI(t, home, home, "--sync-canonical", "--tools", "claude")
+	if code != 0 {
+		t.Fatalf("sync: code=%d err=%s", code, stderr)
+	}
+	out, _, code = runCLI(t, home, home, "history", "--json")
+	if code != 0 || !strings.Contains(out, "Sync canonical") {
+		t.Fatalf("history json: code=%d out=%s", code, out)
+	}
+	var entries []struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal([]byte(out), &entries); err != nil || len(entries) != 1 {
+		t.Fatalf("history parse: %v entries=%+v", err, entries)
+	}
+	out, stderr, code = runCLI(t, home, home, "restore", entries[0].ID)
+	if code != 0 || !strings.Contains(out, "Restored") {
+		t.Fatalf("restore: code=%d out=%s err=%s", code, out, stderr)
+	}
+	cfg, _ := os.ReadFile(filepath.Join(home, ".claude.json"))
+	if strings.Contains(string(cfg), `"fs"`) {
+		t.Errorf("restore did not revert claude config: %s", cfg)
+	}
+
+	// Stack apply preview: profile with skill.
+	writeCLIFile(t, filepath.Join(home, ".toolkitbox", "skills", "alpha", "SKILL.md"), "---\nname: alpha\ndescription: a\n---\n")
+	writeCLIFile(t, filepath.Join(home, ".toolkitbox", "canonical.json"), `{"servers":{"fs":{"name":"fs","command":"npx"}},"profiles":{"work":{"servers":["fs"],"tools":["claude"],"skills":["alpha"]}}}`)
+	out, stderr, code = runCLI(t, home, home, "--stack-apply", "work", "--dry-run", "--json")
+	if code != 0 || !strings.Contains(out, `"profile": "work"`) || !strings.Contains(out, `"alpha"`) {
+		t.Fatalf("stack dry: code=%d out=%s err=%s", code, out, stderr)
+	}
+	if _, err := os.Lstat(filepath.Join(home, ".claude", "skills", "alpha")); !os.IsNotExist(err) {
+		t.Errorf("stack dry-run created link: %v", err)
+	}
+
+	// Skills outdated after editing canonical content.
+	_, stderr, code = runCLI(t, home, home, "--sync-skills", "--tools", "claude")
+	if code != 0 {
+		t.Fatalf("sync skills: code=%d err=%s", code, stderr)
+	}
+	writeCLIFile(t, filepath.Join(home, ".toolkitbox", "skills", "alpha", "SKILL.md"), "---\nname: alpha\ndescription: edited\n---\n")
+	out, _, code = runCLI(t, home, home, "skills", "outdated", "--json")
+	if code != 0 || !strings.Contains(out, `"state": "changed"`) {
+		t.Errorf("skills outdated: code=%d out=%s", code, out)
+	}
+}
