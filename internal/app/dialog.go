@@ -163,7 +163,8 @@ func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				kind:         confirmInstallMarket,
 				marketSource: it.Source,
 				marketSkill:  skill,
-				label:        "Install skill " + it.Name + " from " + it.Source + "? Runs: npx skills add " + it.Source + " --skill " + skill,
+				label:        "Install skill " + it.Name + " from " + it.Source + "?",
+				desc:         "runs: npx skills add " + it.Source + " --skill " + skill + " · y yes · n no · esc cancel",
 			}
 			m.openOverlay(overlayConfirm)
 			return m, nil

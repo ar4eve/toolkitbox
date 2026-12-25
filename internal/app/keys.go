@@ -13,14 +13,14 @@ var keyRegistry = []keyDef{
 	{Keys: "↑/↓ j/k ctrl+n/p", Desc: "navigate list", Section: "Navigation"},
 	{Keys: "pgup/pgdn", Desc: "page up/down", Section: "Navigation"},
 	{Keys: "g / G home/end", Desc: "jump to top / bottom", Section: "Navigation"},
-	{Keys: "t m s A E", Desc: "switch Tools / MCPs / Skills / Agents / Errors", Section: "Navigation"},
+	{Keys: "t m s A E 6", Desc: "switch Tools / MCPs / Skills / Agents / Errors / Audit", Section: "Navigation"},
 	{Keys: "mouse wheel/click", Desc: "scroll & select", Section: "Navigation"},
 
 	{Keys: "space/enter", Desc: "toggle (confirm with y)", Section: "Actions"},
 	{Keys: "i", Desc: "inspect selected item (full details)", Section: "Actions"},
 	{Keys: "x / X", Desc: "mark row / clear marks (MCP bulk)", Section: "Actions", Tabs: []Tab{TabMCPs}},
 	{Keys: "a", Desc: "toggle marked (or all listed) MCP servers", Section: "Actions", Tabs: []Tab{TabMCPs}},
-	{Keys: "1-5", Desc: "jump to Tools/MCPs/Skills/Agents/Errors", Section: "Navigation"},
+	{Keys: "1-6", Desc: "jump to Tools/MCPs/Skills/Agents/Errors/Audit", Section: "Navigation"},
 	{Keys: "H", Desc: "health check selected server (confirm; runs its command)", Section: "Actions", Tabs: []Tab{TabMCPs}},
 	{Keys: "e", Desc: "open error path in $EDITOR (Errors tab)", Section: "Actions", Tabs: []Tab{TabErrors}},
 	{Keys: "S / ctrl+s", Desc: "canonical sync dry-run / apply", Section: "Actions"},
@@ -36,6 +36,7 @@ var keyRegistry = []keyDef{
 
 	{Keys: "", Desc: "every write is backed up to ~/.toolkitbox/backups/", Section: "Safety"},
 	{Keys: "⚠ drift", Desc: "server defined differently across tools", Section: "Safety"},
+	{Keys: "! secret", Desc: "plaintext credential detected (use ${VAR})", Section: "Safety"},
 	{Keys: "commented", Desc: "e to edit, or TOOLKITBOX_ALLOW_COMMENT_STRIP=1", Section: "Safety"},
 
 	{Keys: "? esc", Desc: "close help", Section: "Other"},
@@ -58,6 +59,8 @@ func keyHintsFor(tab Tab, width int) []keyDef {
 		switch tab {
 		case TabErrors:
 			return []keyDef{move, {Keys: "e", Desc: "edit"}, find, help, quit}
+		case TabAudit:
+			return []keyDef{move, inspect, find, help, quit}
 		default:
 			return []keyDef{move, toggle, inspect, find, help, quit}
 		}
@@ -67,6 +70,16 @@ func keyHintsFor(tab Tab, width int) []keyDef {
 		return []keyDef{
 			move,
 			{Keys: "e", Desc: "edit"},
+			inspect,
+			find,
+			{Keys: ":", Desc: "palette"},
+			{Keys: "r", Desc: "reload"},
+			help,
+			quit,
+		}
+	case TabAudit:
+		return []keyDef{
+			move,
 			inspect,
 			find,
 			{Keys: ":", Desc: "palette"},

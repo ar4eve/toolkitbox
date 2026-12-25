@@ -126,11 +126,12 @@ to include raw values; only do this when you control where the output goes.
 |-----|--------|
 | `j` / `k` or `↑` / `↓` | Navigate up/down |
 | `g` / `G` | Jump to top/bottom |
-| `1`-`5` or `t` | Tools tab |
+| `1`-`6` or `t` | Tools tab |
 | `2` or `m` | MCPs tab |
 | `3` or `s` | Skills tab |
 | `4` or `A` | Agents tab |
 | `5` or `E` | Errors tab |
+| `6` | Audit tab (drift, secrets, scan errors; read-only) |
 | `/` | Filter (always-visible bar) |
 | `x` / `X` | Mark row / clear marks (MCP bulk) |
 | `Space` | Toggle (requires Y confirmation) |
@@ -164,7 +165,7 @@ make build-all
 - **Skills & Agents Discovery**: Find skills and custom agents from config directories; toggle with reversible renames or native config switches
 - **Config Drift Detection**: Track config definitions that differ across tools
 - **Canonical Sync**: Push one canonical definition to installed tools using each client's real config shape (preview with `S`, apply with `ctrl+s`)
-- **Audit & Hygiene**: Read-only findings for scan errors, drift, plaintext secrets (env, headers, args, URL query), health failures, OAuth requirements, and tool budget
+- **Audit & Hygiene**: Read-only findings for scan errors, drift, plaintext secrets (env, headers, args, URL query), health failures, OAuth requirements, and tool budget; the Audit tab (`6`) surfaces drift, secrets, and scan errors in the TUI with remediation guidance, and secret servers are flagged in the MCP list
 - **Health Checks**: Real MCP `initialize` → `notifications/initialized` → `tools/list` handshakes over stdio and HTTP
 - **Marketplace**: Search skills.sh and install a selected skill (`npx skills add <source> --skill <skill>`)
 - **Safety**: Atomic writes, 0600 backups with rotation, comment-aware refusals, and undo across rescans

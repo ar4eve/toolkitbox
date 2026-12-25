@@ -54,7 +54,7 @@ func TestPreviewDump(t *testing.T) {
 	m.loading = false
 	m.width, m.height = 130, 34
 	m.setSelection(0)
-	tabs := []Tab{TabTools, TabMCPs, TabSkills, TabAgents, TabErrors}
+	tabs := []Tab{TabTools, TabMCPs, TabSkills, TabAgents, TabErrors, TabAudit}
 	for i, tab := range tabs {
 		m.activeTab = tab
 		m.setSelection(0)

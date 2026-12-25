@@ -50,7 +50,7 @@ Flags:
   --version, -v           version
 
 TUI keys:
-  1-5/t/m/s/A/E switch tabs (Tools/MCPs/Skills/Agents/Errors)   / filter   x/X mark/clear (MCP bulk)   a toggle marked/all   H health (MCPs)   S/Ctrl+S sync preview/apply   B marketplace   e edit error   : palette
+  1-6/t/m/s/A/E/6 switch tabs (Tools/MCPs/Skills/Agents/Errors/Audit)   / filter   x/X mark/clear (MCP bulk)   a toggle marked/all   H health (MCPs)   S/Ctrl+S sync preview/apply   B marketplace   e edit error   : palette
 
 TTY fallback:
   When stdout is not a TTY (piped), toolkitbox auto-dumps JSON instead of

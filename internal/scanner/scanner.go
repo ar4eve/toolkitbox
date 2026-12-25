@@ -792,6 +792,14 @@ func computeDrift(snap *Snapshot) {
 		if driftedTools[snap.Tools[i].Name] {
 			snap.Tools[i].HasConfigDrift = true
 		}
+		// Keep per-tool copies in sync with the global drift flags so
+		// detail panes and any tool-local views see the same state.
+		for j := range snap.Tools[i].MCPServers {
+			d := &snap.Tools[i].MCPServers[j]
+			if len(variants[d.Name]) > 1 && len(byName[d.Name]) > 1 {
+				d.Drift = true
+			}
+		}
 	}
 }
 

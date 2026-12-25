@@ -28,6 +28,7 @@ const (
 	TabSkills
 	TabAgents
 	TabErrors
+	TabAudit
 	TabCount
 )
 
@@ -55,6 +56,7 @@ type pendingAction struct {
 	enable       bool
 	label        string
 	undoDesc     string
+	desc         string
 	marketSource string
 	marketSkill  string
 }
@@ -338,6 +340,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.marketLoading = false
 		m.marketQuery = msg.query
 		m.marketSel = 0
+		m.statusMsg = ""
 		if msg.err != nil {
 			m.marketErr = msg.err.Error()
 			m.marketItems = nil
@@ -415,7 +418,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Button == tea.MouseLeft {
 			// Sidebar nav: left 22 cols switch sections.
 			if m.sidebarMode() && msg.X < 22 {
-				if row := msg.Y - m.chromeHeight(); row >= 1 && row <= 5 {
+				if row := msg.Y - m.chromeHeight(); row >= 1 && row <= 6 {
 					m.navigate(Tab(row - 1))
 					return m, nil
 				}
@@ -615,6 +618,8 @@ func (m *Model) buildPending() {
 		}
 	case TabErrors:
 		m.statusMsg = "Press 'e' to copy/open error path"
+	case TabAudit:
+		m.statusMsg = "Audit is read-only · S previews sync · audit --health adds health/budget"
 	}
 }
 
@@ -657,9 +662,16 @@ func (m *Model) buildToggleAll() {
 // individual Model copies, so &m.field would dangle).
 func (m *Model) openConfirm() tea.Cmd {
 	m.confirmYes = new(bool)
-	desc := "y yes · n no · esc cancel"
-	if m.pending.kind == confirmUndo {
-		desc = "restores the most recent backup from ~/.toolkitbox/backups/ · y yes · n no · esc cancel"
+	desc := m.pending.desc
+	if desc == "" {
+		desc = "y yes · n no · esc cancel"
+	}
+	formW := m.width - 8
+	if formW < 36 {
+		formW = 36
+	}
+	if formW > 96 {
+		formW = 96
 	}
 	m.confirmForm = huh.NewForm(
 		huh.NewGroup(
@@ -670,7 +682,7 @@ func (m *Model) openConfirm() tea.Cmd {
 				Negative("No").
 				Value(m.confirmYes),
 		),
-	)
+	).WithWidth(formW)
 	m.showConfirm = true
 	return m.confirmForm.Init()
 }

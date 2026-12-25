@@ -71,6 +71,20 @@ func (m Model) tableCols(tab Tab, w int) []table.Column {
 			itemW = 12
 		}
 		return []table.Column{{Title: "ITEM", Width: itemW}, {Title: "PROBLEM", Width: w - itemW}}
+	case TabAudit:
+		if w < 100 {
+			return []table.Column{
+				{Title: "SEVERITY", Width: 9},
+				{Title: "KIND", Width: 13},
+				{Title: "DETAIL", Width: w - 9 - 13},
+			}
+		}
+		return []table.Column{
+			{Title: "SEVERITY", Width: 9},
+			{Title: "KIND", Width: 13},
+			{Title: "TARGET", Width: 22},
+			{Title: "DETAIL", Width: w - 9 - 13 - 22},
+		}
 	default:
 		return m.nameDescCols("Skill", w)
 	}
@@ -118,6 +132,8 @@ func (m Model) rowCells(tab Tab, r ref, selected bool) table.Row {
 		return m.agentCells(r, selected)
 	case TabErrors:
 		return m.errorCells(r, selected)
+	case TabAudit:
+		return m.auditCells(r, selected)
 	default:
 		return m.skillCells(r, selected)
 	}
@@ -155,6 +171,9 @@ func flagBadges(styled, plain *string, badges ...string) {
 		case "auth":
 			*styled += "  " + styles.PanelMeta.Render("oauth")
 			*plain += "  oauth"
+		case "secret":
+			*styled += "  " + styles.BadgeError.Render("! secret")
+			*plain += "  ! secret"
 		}
 	}
 }
@@ -238,6 +257,9 @@ func (m Model) mcpCells(r ref, selected bool) table.Row {
 	} else if server.Health == "auth" {
 		badges = append(badges, "auth")
 	}
+	if serverHasSecret(server) {
+		badges = append(badges, "secret")
+	}
 	flagBadges(&name, &plain, badges...)
 	if selected {
 		name = mark + plain
@@ -252,8 +274,11 @@ func (m Model) mcpCells(r ref, selected bool) table.Row {
 	}
 
 	tool := server.Tool
-	if server.Scope == "project" {
-		tool += " · project"
+	switch server.Scope {
+	case "project":
+		tool += "·project"
+	case "local":
+		tool += "·local"
 	}
 	cells := table.Row{dot, name, tool}
 	if showDetail {
@@ -321,5 +346,5 @@ func (m Model) errorCells(r ref, selected bool) table.Row {
 	if !selected {
 		item = styles.BadgeError.Render(item)
 	}
-	return table.Row{item, se.Path + " · " + errStr}
+	return table.Row{item, errStr + " · " + se.Path}
 }

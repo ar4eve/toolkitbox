@@ -15,7 +15,7 @@ import (
 // when a style or glyph change drifts cell geometry.
 func TestViewExactGeometry(t *testing.T) {
 	sizes := [][2]int{{80, 24}, {100, 30}, {130, 34}, {140, 40}, {160, 45}}
-	tabs := []Tab{TabTools, TabMCPs, TabSkills, TabAgents, TabErrors}
+	tabs := []Tab{TabTools, TabMCPs, TabSkills, TabAgents, TabErrors, TabAudit}
 	for _, s := range sizes {
 		for _, tab := range tabs {
 			m := newScannedModel(t, nil)

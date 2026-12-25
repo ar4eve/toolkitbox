@@ -125,6 +125,8 @@ func (m Model) currentRefs() []ref {
 		return m.filteredAgentRefs()
 	case TabErrors:
 		return m.filteredErrorRefs()
+	case TabAudit:
+		return m.filteredAuditRefs()
 	default:
 		return m.filteredSkillRefs()
 	}
@@ -153,7 +155,7 @@ func (m *Model) move(delta int) {
 }
 
 func (m *Model) clampSelections() {
-	for tab := TabTools; tab <= TabErrors; tab++ {
+	for tab := TabTools; tab < TabCount; tab++ {
 		var refs []ref
 		switch tab {
 		case TabTools:
@@ -166,6 +168,8 @@ func (m *Model) clampSelections() {
 			refs = m.filteredAgentRefs()
 		case TabErrors:
 			refs = m.filteredErrorRefs()
+		case TabAudit:
+			refs = m.filteredAuditRefs()
 		default:
 			refs = m.filteredSkillRefs()
 		}
