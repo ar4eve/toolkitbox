@@ -74,8 +74,8 @@ func TestSyncCanonicalEnablesStateListEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if dry["claude"] != 1 {
-		t.Fatalf("disabled entry should count as drift: got %d", dry["claude"])
+	if dry["claude"] != 0 {
+		t.Fatalf("definition already matches canonical; enable state must not count as drift: got %d", dry["claude"])
 	}
 	if _, err := sc.SyncCanonical([]string{"claude"}, false); err != nil {
 		t.Fatal(err)
@@ -86,8 +86,8 @@ func TestSyncCanonicalEnablesStateListEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range sc2.MCPServers() {
-		if m.Tool == "claude" && m.Name == "a" && !m.Enabled {
-			t.Error("sync should have removed a from disabledMcpServers")
+		if m.Tool == "claude" && m.Name == "a" && m.Enabled {
+			t.Error("sync must preserve per-tool disabled state")
 		}
 	}
 }
@@ -141,11 +141,12 @@ func TestToggleRefusesCommentedTOML(t *testing.T) {
 
 func TestProbeServerRemote(t *testing.T) {
 	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"capabilities":{},"serverInfo":{"name":"ok"}}}`))
 	}))
 	defer ok.Close()
 	if h, _ := ProbeServer(config.MCPServer{Name: "r", URL: ok.URL}); h != "ok" {
-		t.Errorf("HTTP 200 should be ok, got %q", h)
+		t.Errorf("valid initialize JSON-RPC should be ok, got %q", h)
 	}
 
 	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -158,8 +159,9 @@ func TestProbeServerRemote(t *testing.T) {
 }
 
 func TestProbeServerStdio(t *testing.T) {
-	if h, _ := ProbeServer(config.MCPServer{Name: "e", Command: "echo"}); h != "ok" {
-		t.Errorf("echo probe should be ok, got %q", h)
+	// Non-MCP stdout (echo prints a blank line) must not report healthy.
+	if h, _ := ProbeServer(config.MCPServer{Name: "e", Command: "echo"}); h == "ok" {
+		t.Errorf("echo probe must not be ok, got %q", h)
 	}
 	if h, _ := ProbeServer(config.MCPServer{Name: "x", Command: "definitely-not-a-binary-xyz"}); h != "fail" {
 		t.Errorf("missing binary should be fail, got %q", h)

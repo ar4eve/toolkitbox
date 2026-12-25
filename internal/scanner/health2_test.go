@@ -17,8 +17,9 @@ func writeFakeMCPServer(t *testing.T) string {
 		t.Skip("no shell available")
 	}
 	script := "#!/bin/sh\n" +
-		"read l1\nread l2\n" +
-		"echo '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{},\"serverInfo\":{\"name\":\"fake\",\"version\":\"9.9\"}}}'\n" +
+		"read l1\n" +
+		"echo '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2026-07-28\",\"capabilities\":{},\"serverInfo\":{\"name\":\"fake\",\"version\":\"9.9\"}}}'\n" +
+		"read l2\nread l3\n" +
 		"echo '{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"a\"},{\"name\":\"b\"},{\"name\":\"c\"},{\"name\":\"d\"}]}}'\n"
 	p := filepath.Join(t.TempDir(), "fake-mcp.sh")
 	if err := os.WriteFile(p, []byte(script), 0o755); err != nil {
@@ -44,7 +45,11 @@ func TestHandshakeStdioEnvPassthrough(t *testing.T) {
 	}
 	// Server exits 0 only when the gated env var is present: proves
 	// config Env reaches the probed process.
-	script := "#!/bin/sh\nread l1\nread l2\n[ -n \"$TKBOX_PROBE_KEY\" ] && echo '{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"x\"}]}}'\n"
+	script := "#!/bin/sh\nread l1\n" +
+		"[ -n \"$TKBOX_PROBE_KEY\" ] || exit 1\n" +
+		"echo '{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"capabilities\":{}}}'\n" +
+		"read l2\nread l3\n" +
+		"echo '{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"x\"}]}}'\n"
 	p := filepath.Join(t.TempDir(), "gated.sh")
 	if err := os.WriteFile(p, []byte(script), 0o755); err != nil {
 		t.Fatal(err)

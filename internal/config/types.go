@@ -42,9 +42,21 @@ type MCPServer struct {
 	Tool       string            `json:"tool" yaml:"tool"`
 	Drift      bool              `json:"drift" yaml:"drift"`
 	SourcePath string            `json:"source_path" yaml:"source_path"`           // file that defined this server
-	Scope      string            `json:"scope" yaml:"scope"`                       // "global" | "project"
+	Scope      string            `json:"scope" yaml:"scope"`                       // "global" | "project" | "local" (Claude per-project entry in ~/.claude.json)
 	Health     string            `json:"health,omitempty" yaml:"health,omitempty"` // "" unknown, "ok", "fail"
 	HealthMsg  string            `json:"health_msg,omitempty" yaml:"health_msg,omitempty"`
+}
+
+// Key is the stable identity of a server definition. tool + name is not
+// unique: the same server name can exist in global and project configs,
+// or as a Claude user-scope and local-scope (project-keyed) entry in the
+// same ~/.claude.json file. Scope and SourcePath disambiguate them.
+func (m MCPServer) Key() string {
+	scope := m.Scope
+	if scope == "" {
+		scope = "global"
+	}
+	return m.Tool + "\x00" + scope + "\x00" + m.SourcePath + "\x00" + m.Name
 }
 
 type Skill struct {
@@ -428,5 +440,5 @@ func BackupsDir(home string) string {
 }
 
 func EnsureDirs(home string) error {
-	return os.MkdirAll(BackupsDir(home), 0o755)
+	return os.MkdirAll(BackupsDir(home), 0o700)
 }

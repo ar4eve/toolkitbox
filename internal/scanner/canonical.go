@@ -6,15 +6,16 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
-	toml "github.com/pelletier/go-toml/v2"
 	"github.com/ar4eve/toolkitbox/internal/config"
+	toml "github.com/pelletier/go-toml/v2"
 	"gopkg.in/yaml.v3"
 )
 
 // CanonicalFile is the SDK-agnostic single-source-of-truth for MCP servers.
-// Users edit this once, then SyncCanonical pushes to N tools (mirrors
-// mcp-sync / mcpsync's push --dry-run). Stored at ~/.toolkitbox/canonical.json.
+// Users edit this once, then SyncCanonical pushes to N tools. Stored at
+// ~/.toolkitbox/canonical.json.
 type CanonicalFile struct {
 	Servers map[string]config.MCPServer `json:"servers"` // name -> definition (tool ignored)
 }
@@ -44,7 +45,8 @@ func LoadCanonical(home string) (*CanonicalFile, error) {
 }
 
 func SaveCanonical(home string, cf *CanonicalFile) error {
-	if err := os.MkdirAll(config.ToolkitDir(home), 0o755); err != nil {
+	dir := config.ToolkitDir(home)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	raw, err := json.MarshalIndent(cf, "", "  ")
@@ -52,7 +54,26 @@ func SaveCanonical(home string, cf *CanonicalFile) error {
 		return err
 	}
 	raw = append(raw, '\n')
-	return os.WriteFile(canonicalPath(home), raw, 0o644)
+	// canonical.json can contain literal env/header values: keep it 0600.
+	tmp, err := os.CreateTemp(dir, ".canonical-*")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	if _, err := tmp.Write(raw); err != nil {
+		_ = tmp.Close()
+		_ = os.Remove(name)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	if err := os.Rename(name, canonicalPath(home)); err != nil {
+		_ = os.Remove(name)
+		return err
+	}
+	return nil
 }
 
 // ExportSnapshotToCanonical seeds canonical.json from the current snapshot
@@ -69,14 +90,26 @@ func ExportSnapshotToCanonical(home string, snap Snapshot, force bool) (string, 
 		if _, ok := cf.Servers[m.Name]; ok {
 			continue
 		}
-		cf.Servers[m.Name] = config.MCPServer{
+		entry := config.MCPServer{
 			Name:    m.Name,
 			Command: m.Command,
 			Args:    append([]string(nil), m.Args...),
-			Env:     m.Env,
 			URL:     m.URL,
 			Enabled: true,
 		}
+		if len(m.Env) > 0 {
+			entry.Env = map[string]string{}
+			for k, v := range m.Env {
+				entry.Env[k] = v
+			}
+		}
+		if len(m.Headers) > 0 {
+			entry.Headers = map[string]string{}
+			for k, v := range m.Headers {
+				entry.Headers[k] = v
+			}
+		}
+		cf.Servers[m.Name] = entry
 	}
 	if err := SaveCanonical(home, cf); err != nil {
 		return "", err
@@ -84,108 +117,356 @@ func ExportSnapshotToCanonical(home string, snap Snapshot, force bool) (string, 
 	return path, nil
 }
 
-// defaultRootForTool picks the seed root key for a tool when its config
-// is missing or has no recognized section. Parser accepts any of
-// mcpRootKeys, so this only matters for brand-new files.
-func defaultRootForTool(def config.ToolDefinition) string {
-	switch def.Name {
-	case "goose":
-		return "extensions"
-	case "zed":
-		return "context_servers"
-	case "codex":
-		return "mcp_servers"
-	default:
-		return "mcpServers"
+// canonicalSpec describes how one client stores a server definition.
+// The read parser tolerates aliases, which is why sync must compare and
+// write against this per-tool shape instead: real clients ignore fields
+// they do not know.
+type canonicalSpec struct {
+	root         string
+	nested       string // e.g. OpenCode V2 "servers" under "mcp"
+	list         bool   // Continue.dev: mcpServers is an array of entries
+	commandKey   string // "command" or Goose "cmd"
+	commandArray bool   // OpenCode: command is [exe, args...]
+	envKey       string // "env", "environment", "envs"
+	urlKey       string
+	headersMode  string // "headers", "codex", or "" for none
+	includeName  bool
+	includeType  bool
+	stateKey     string // "enabled", "disabled", or "" when the entry has no state key
+	stateEnabled bool   // value written to stateKey for an enabled new entry
+}
+
+func baseSpec(def config.ToolDefinition) canonicalSpec {
+	return canonicalSpec{
+		root:        "mcpServers",
+		commandKey:  "command",
+		envKey:      "env",
+		urlKey:      "url",
+		headersMode: "headers",
 	}
 }
 
-// canonicalEntry builds a fresh entry map for a canonical server.
-func canonicalEntry(srv config.MCPServer) map[string]any {
-	entry := map[string]any{}
-	if srv.Command != "" {
-		entry["command"] = srv.Command
-		if len(srv.Args) > 0 {
-			args := make([]any, len(srv.Args))
-			for i, a := range srv.Args {
-				args[i] = a
+// canonicalSpecFor resolves the exact layout a tool reads. OpenCode has
+// two layouts (V1 flat mcp.<name> with enabled, V2 nested
+// mcp.servers.<name> with disabled, array command, environment).
+func canonicalSpecFor(def config.ToolDefinition, data map[string]any) canonicalSpec {
+	spec := baseSpec(def)
+	switch def.Name {
+	case "opencode":
+		spec.root = "mcp"
+		spec.commandArray = true
+		spec.envKey = "environment"
+		spec.includeType = true
+		spec.headersMode = "headers"
+		if opencodeUsesV2(data) {
+			spec.nested = "servers"
+			spec.stateKey = "disabled"
+			spec.stateEnabled = false
+		} else {
+			spec.stateKey = "enabled"
+			spec.stateEnabled = true
+		}
+	case "cursor", "cline", "windsurf", "trae", "amazonq", "roo":
+		spec.stateKey = "disabled"
+		spec.stateEnabled = false
+		if def.Name == "windsurf" {
+			spec.urlKey = "serverUrl"
+		}
+	case "crush":
+		spec.root = "mcp"
+		spec.stateKey = "disabled"
+		spec.stateEnabled = false
+	case "kilo":
+		spec.root = "mcp"
+		spec.stateKey = "enabled"
+		spec.stateEnabled = true
+	case "gemini", "qwen":
+		spec.urlKey = "httpUrl"
+		// State is in mcp.excluded (StateList); entries have no key.
+	case "claude":
+		spec.stateKey = ""
+	case "continue":
+		spec.list = true
+		spec.includeName = true
+		spec.stateKey = "disabled"
+		spec.stateEnabled = false
+	case "codex":
+		spec.root = "mcp_servers"
+		spec.headersMode = "codex"
+		spec.stateKey = "enabled"
+		spec.stateEnabled = true
+	case "goose":
+		spec.root = "extensions"
+		spec.commandKey = "cmd"
+		spec.envKey = "envs"
+		spec.urlKey = "uri"
+		spec.includeName = true
+		spec.includeType = true
+		spec.stateKey = "enabled"
+		spec.stateEnabled = true
+	case "zed":
+		spec.root = "context_servers"
+		spec.stateKey = ""
+	case "copilot":
+		spec.stateKey = ""
+	}
+	return spec
+}
+
+func opencodeUsesV2(data map[string]any) bool {
+	mcp, ok := asObject(data["mcp"])
+	if !ok || len(mcp) == 0 {
+		return true
+	}
+	if _, ok := asObject(mcp["servers"]); ok {
+		return true
+	}
+	// Non-empty flat mcp with at least one server-shaped value is V1.
+	for k, v := range mcp {
+		if k == "servers" {
+			continue
+		}
+		if obj, ok := asObject(v); ok {
+			if _, hasCmd := obj["command"]; hasCmd {
+				return false
 			}
-			entry["args"] = args
+			if _, hasURL := obj["url"]; hasURL {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (s canonicalSpec) typeFor(srv config.MCPServer) string {
+	if srv.URL != "" {
+		if s.root == "extensions" { // Goose
+			return "streamable_http"
+		}
+		return "remote"
+	}
+	if s.root == "extensions" { // Goose
+		return "stdio"
+	}
+	return "local"
+}
+
+func (s canonicalSpec) effectiveURLKey(srv config.MCPServer) string {
+	// Gemini/Qwen: httpUrl is streamable HTTP; url is legacy SSE.
+	if s.urlKey == "httpUrl" {
+		if strings.HasSuffix(strings.TrimRight(srv.URL, "/"), "/sse") {
+			return "url"
+		}
+	}
+	return s.urlKey
+}
+
+func canonicalEntry(srv config.MCPServer, spec canonicalSpec) map[string]any {
+	entry := map[string]any{}
+	if spec.includeName {
+		entry["name"] = srv.Name
+	}
+	if spec.includeType {
+		entry["type"] = spec.typeFor(srv)
+	}
+	if srv.Command != "" {
+		if spec.commandArray {
+			cmd := make([]any, 0, 1+len(srv.Args))
+			cmd = append(cmd, srv.Command)
+			for _, a := range srv.Args {
+				cmd = append(cmd, a)
+			}
+			entry["command"] = cmd
+		} else {
+			entry[spec.commandKey] = srv.Command
+			if len(srv.Args) > 0 {
+				args := make([]any, len(srv.Args))
+				for i, a := range srv.Args {
+					args[i] = a
+				}
+				entry["args"] = args
+			}
 		}
 	}
 	if srv.URL != "" {
-		entry["url"] = srv.URL
+		entry[spec.effectiveURLKey(srv)] = srv.URL
 	}
 	if len(srv.Env) > 0 {
-		env := make(map[string]any, len(srv.Env))
-		for k, v := range srv.Env {
-			env[k] = v
-		}
-		entry["env"] = env
+		entry[spec.envKey] = stringMapAny(srv.Env)
 	}
 	if len(srv.Headers) > 0 {
-		headers := make(map[string]any, len(srv.Headers))
-		for k, v := range srv.Headers {
-			headers[k] = v
-		}
-		entry["headers"] = headers
+		applyCanonicalHeaders(entry, srv.Headers, spec.headersMode)
+	}
+	if spec.stateKey != "" {
+		entry[spec.stateKey] = spec.stateEnabled
 	}
 	return entry
 }
 
-// entryMatchesCanonical reports whether an existing entry map already
-// equals the canonical definition (command/args/env/url). Enabled state
-// is compared separately so definition drift and enable-state both count.
-func entryMatchesCanonical(fields map[string]any, srv config.MCPServer, toolName string, disabledKey bool) bool {
-	got, ok := parseServerEntry(fields, srv.Name, toolName, disabledKey)
+func stringMapAny(in map[string]string) map[string]any {
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
+}
+
+func applyCanonicalHeaders(entry map[string]any, headers map[string]string, mode string) {
+	if mode == "" {
+		mode = "headers"
+	}
+	if mode != "codex" {
+		entry[mode] = stringMapAny(headers)
+		return
+	}
+	httpHeaders := map[string]any{}
+	envHeaders := map[string]any{}
+	bearerEnv := ""
+	for k, v := range headers {
+		if k == "Authorization" && strings.HasPrefix(v, "Bearer ${") && strings.HasSuffix(v, "}") {
+			name := strings.TrimSuffix(strings.TrimPrefix(v, "Bearer ${"), "}")
+			if name != "" {
+				bearerEnv = name
+				continue
+			}
+		}
+		if strings.HasPrefix(v, "${") && strings.HasSuffix(v, "}") {
+			name := strings.TrimSuffix(strings.TrimPrefix(v, "${"), "}")
+			if name != "" {
+				envHeaders[k] = name
+				continue
+			}
+		}
+		httpHeaders[k] = v
+	}
+	if len(httpHeaders) > 0 {
+		entry["http_headers"] = httpHeaders
+	}
+	if len(envHeaders) > 0 {
+		entry["env_http_headers"] = envHeaders
+	}
+	if bearerEnv != "" {
+		entry["bearer_token_env_var"] = bearerEnv
+	}
+}
+
+func mapsEqualStrings(a, b map[string]string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if bv, ok := b[k]; !ok || bv != v {
+			return false
+		}
+	}
+	return true
+}
+
+// entryMatchesSpec reports whether an existing entry has both the right
+// values and the exact field shape the client reads.
+func entryMatchesSpec(fields map[string]any, name string, srv config.MCPServer, def config.ToolDefinition, spec canonicalSpec) bool {
+	got, ok := parseServerEntry(fields, name, def.Name, def.DisabledKey)
 	if !ok {
 		return false
 	}
-	return canonicalServerDef(got) == canonicalServerDef(srv)
+	if canonicalServerDef(got) != canonicalServerDef(srv) {
+		return false
+	}
+	if len(srv.Headers) > 0 && !mapsEqualStrings(parseRemoteHeaders(fields), srv.Headers) {
+		return false
+	}
+	if srv.Command != "" {
+		if spec.commandArray {
+			if _, ok := fields["command"].([]any); !ok {
+				return false
+			}
+			if _, ok := fields["args"]; ok {
+				return false
+			}
+		} else if _, ok := fields[spec.commandKey].(string); !ok {
+			return false
+		}
+	} else if spec.commandKey == "cmd" {
+		if _, ok := fields["cmd"]; ok {
+			return false
+		}
+	}
+	if srv.URL != "" {
+		if v, ok := fields[spec.effectiveURLKey(srv)].(string); !ok || v != srv.URL {
+			return false
+		}
+	}
+	if len(srv.Env) > 0 {
+		if !mapsEqualStrings(coerceStringMap(fields[spec.envKey]), srv.Env) {
+			return false
+		}
+	}
+	if spec.includeName {
+		if n, _ := fields["name"].(string); n != name {
+			return false
+		}
+	}
+	if spec.includeType {
+		if t, _ := fields["type"].(string); t != spec.typeFor(srv) {
+			return false
+		}
+	}
+	return true
 }
 
-// entryEnabled reports the effective enabled state of an entry map,
-// mirroring parseServerEntry plus the StateList override.
-func entryEnabled(data map[string]any, def config.ToolDefinition, name string, fields map[string]any) bool {
-	enabled := true
-	if def.Name == "copilot" {
-		if tools, ok := fields["tools"].([]any); ok {
-			enabled = len(tools) > 0
-		}
-	} else if def.DisabledKey {
-		if d, ok := fields["disabled"].(bool); ok {
-			enabled = !d
-		}
-	} else {
-		if e, ok := fields["enabled"].(bool); ok {
-			enabled = e
-		} else if d, ok := fields["disabled"].(bool); ok {
-			enabled = !d
-		}
+// mergeCanonicalEntry rewrites the canonical fields in an existing
+// entry while leaving unknown per-tool keys and state keys untouched.
+func mergeCanonicalEntry(fields map[string]any, name string, srv config.MCPServer, spec canonicalSpec) {
+	for _, k := range []string{"command", "cmd", "args", "env", "envs", "environment",
+		"url", "serverUrl", "uri", "httpUrl", "headers", "http_headers", "env_http_headers",
+		"bearer_token", "bearer_token_env_var"} {
+		delete(fields, k)
 	}
-	if def.StateList != nil {
-		if disabled := stateListNames(data, def.StateList); disabled[name] {
-			enabled = false
-		}
+	freshSpec := spec
+	freshSpec.stateKey = "" // preserve per-tool enable state
+	fresh := canonicalEntry(srv, freshSpec)
+	for k, v := range fresh {
+		fields[k] = v
 	}
-	return enabled
+	if spec.includeName {
+		fields["name"] = name
+	}
 }
 
-// ensureEnabledState marks name enabled in data (StateList removal or
-// per-entry key). For map sections the entry must already exist.
-func ensureEnabledState(data map[string]any, def config.ToolDefinition, name string) {
-	if def.StateList != nil {
-		_ = applyStateList(data, def.StateList, name, true)
-		return
+// hasYAMLComments reports whether raw YAML has a # comment outside
+// quotes. yaml.Marshal drops comments, so callers refuse to rewrite.
+func hasYAMLComments(raw []byte) bool {
+	for _, line := range strings.Split(string(raw), "\n") {
+		inSingle, inDouble := false, false
+		for i := 0; i < len(line); i++ {
+			c := line[i]
+			switch c {
+			case '\'':
+				if !inDouble {
+					inSingle = !inSingle
+				}
+			case '"':
+				if !inSingle {
+					inDouble = !inDouble
+				}
+			case '#':
+				if !inSingle && !inDouble && (i == 0 || line[i-1] == ' ' || line[i-1] == '\t') {
+					return true
+				}
+			}
+		}
 	}
-	_ = setServerEnabled(data, def.Name, name, true, def.DisabledKey)
+	return false
 }
 
 // SyncCanonical pushes canonical servers into selected tools' config files.
 // dryRun = true only reports what would change (missing entries plus
-// definition/enable-state drift). Returns per-tool change count.
-// Tools with commented JSON or undecodable configs are skipped (reported
-// with 0 changes) so a push never destroys comments.
+// definition mismatches). Enable state is preserved per tool.
+//
+// Safety: with no explicit target list only installed tools are touched
+// (config exists or CLI on PATH); commented JSON/JSONC/YAML/TOML configs
+// are skipped rather than rewritten; existing entries keep their
+// enabled/disabled state.
 func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]int, error) {
 	cf, err := LoadCanonical(s.home)
 	if err != nil {
@@ -198,9 +479,12 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 	for _, t := range targetTools {
 		wantByTool[t] = true
 	}
-	if len(wantByTool) == 0 {
+	auto := len(wantByTool) == 0
+	if auto {
 		for _, def := range config.ToolDefinitions {
-			wantByTool[def.Name] = true
+			if def.IsInstalled(s.home) {
+				wantByTool[def.Name] = true
+			}
 		}
 	}
 	names := make([]string, 0, len(cf.Servers))
@@ -210,27 +494,25 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 	sort.Strings(names)
 
 	result := map[string]int{}
+	skipped := map[string]string{}
+	defer func() { s.syncSkipped = skipped }()
 	for _, def := range config.ToolDefinitions {
 		if !wantByTool[def.Name] {
 			continue
 		}
 		path := def.GetMCPServersPath(s.home)
 		raw, rerr := os.ReadFile(path)
+		existed := rerr == nil
 		if rerr != nil {
 			if !os.IsNotExist(rerr) {
 				result[def.Name] = 0
+				skipped[def.Name] = "cannot read config"
 				continue
 			}
-			if dryRun {
-				result[def.Name] = len(cf.Servers)
-				continue
-			}
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			if auto && !def.IsInstalled(s.home) {
 				result[def.Name] = 0
 				continue
 			}
-			// Start from an empty in-memory doc; the file is only
-			// written below after a successful encode + backup.
 			raw = nil
 		}
 		var data map[string]any
@@ -242,51 +524,32 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 			data, hadComments, derr = decodeConfig(raw, def.Format)
 			if derr != nil {
 				result[def.Name] = 0
+				skipped[def.Name] = "cannot decode config"
 				continue
 			}
 			if hadComments && (def.Format == config.FormatJSON || def.Format == config.FormatJSONC) {
 				result[def.Name] = 0
+				skipped[def.Name] = "config has comments"
+				continue
+			}
+			if def.Format == config.FormatTOML && hasTOMLComments(raw) {
+				result[def.Name] = 0
+				skipped[def.Name] = "config has comments"
+				continue
+			}
+			if def.Format == config.FormatYAML && hasYAMLComments(raw) {
+				result[def.Name] = 0
+				skipped[def.Name] = "config has comments"
 				continue
 			}
 		}
-		root := findRootKey(data)
-		if root == "" {
-			root = defaultRootForTool(def)
-			data[root] = map[string]any{}
-		}
+
+		spec := canonicalSpecFor(def, data)
 
 		changed := 0
 		mutated := false
-		if section, ok := data[root].(map[string]any); ok {
-			for _, name := range names {
-				srv := cf.Servers[name]
-				fields, exists := asObject(section[name])
-				if !exists {
-					changed++
-					if !dryRun {
-						section[name] = canonicalEntry(srv)
-						ensureEnabledState(data, def, name)
-						mutated = true
-					}
-					continue
-				}
-				if !entryMatchesCanonical(fields, srv, def.Name, def.DisabledKey) ||
-					!entryEnabled(data, def, name, fields) {
-					changed++
-					if !dryRun {
-						// Preserve unknown per-tool keys (e.g. type/provider)
-						// by merging canonical fields into the entry.
-						fresh := canonicalEntry(srv)
-						for k, v := range fresh {
-							fields[k] = v
-						}
-						ensureEnabledState(data, def, name)
-						mutated = true
-					}
-				}
-			}
-		} else if list, ok := data[root].([]any); ok {
-			// List-shaped configs (Continue.dev): match by "name".
+		if spec.list {
+			list, _ := data[spec.root].([]any)
 			byName := map[string]map[string]any{}
 			for _, item := range list {
 				if fields, ok := asObject(item); ok {
@@ -297,39 +560,79 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 			}
 			for _, name := range names {
 				srv := cf.Servers[name]
+				srv.Name = name
 				fields, exists := byName[name]
 				if !exists {
 					changed++
 					if !dryRun {
-						entry := canonicalEntry(srv)
-						entry["name"] = name
-						stateKey, value := stateKeyFor(def.DisabledKey, true)
-						entry[stateKey] = value
+						entry := canonicalEntry(srv, spec)
 						list = append(list, entry)
+						byName[name] = entry
 						mutated = true
 					}
 					continue
 				}
-				if !entryMatchesCanonical(fields, srv, def.Name, def.DisabledKey) ||
-					!entryEnabled(data, def, name, fields) {
+				if !entryMatchesSpec(fields, name, srv, def, spec) {
 					changed++
 					if !dryRun {
-						fresh := canonicalEntry(srv)
-						for k, v := range fresh {
-							fields[k] = v
-						}
-						stateKey, value := stateKeyFor(def.DisabledKey, true)
-						fields[stateKey] = value
+						mergeCanonicalEntry(fields, name, srv, spec)
 						mutated = true
 					}
 				}
 			}
-			if mutated {
-				data[root] = list
+			if !dryRun && mutated {
+				data[spec.root] = list
 			}
 		} else {
-			result[def.Name] = 0
-			continue
+			var container map[string]any
+			rootVal, rootOK := data[spec.root]
+			if !rootOK {
+				container = map[string]any{}
+				if !dryRun {
+					data[spec.root] = container
+				}
+			} else if m, ok := asObject(rootVal); ok {
+				container = m
+			} else {
+				result[def.Name] = 0
+				skipped[def.Name] = "unexpected config layout"
+				continue
+			}
+			if spec.nested != "" {
+				if nv, ok := asObject(container[spec.nested]); ok {
+					container = nv
+				} else if container[spec.nested] != nil {
+					result[def.Name] = 0
+					skipped[def.Name] = "unexpected config layout"
+					continue
+				} else {
+					nested := map[string]any{}
+					if !dryRun {
+						container[spec.nested] = nested
+					}
+					container = nested
+				}
+			}
+			for _, name := range names {
+				srv := cf.Servers[name]
+				srv.Name = name
+				fields, exists := asObject(container[name])
+				if !exists {
+					changed++
+					if !dryRun {
+						container[name] = canonicalEntry(srv, spec)
+						mutated = true
+					}
+					continue
+				}
+				if !entryMatchesSpec(fields, name, srv, def, spec) {
+					changed++
+					if !dryRun {
+						mergeCanonicalEntry(fields, name, srv, spec)
+						mutated = true
+					}
+				}
+			}
 		}
 
 		result[def.Name] = changed
@@ -354,12 +657,10 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 		if err != nil {
 			continue
 		}
-		// File may not have existed: backup only when possible.
 		var bk string
-		if _, serr := os.Stat(path); serr == nil {
-			var berr error
-			bk, berr = backupFile(s.home, path)
-			if berr != nil {
+		if existed {
+			bk, err = backupFile(s.home, path)
+			if err != nil {
 				continue
 			}
 		} else {
@@ -367,7 +668,11 @@ func (s *Scanner) SyncCanonical(targetTools []string, dryRun bool) (map[string]i
 				continue
 			}
 		}
-		if err := atomicWrite(path, out, currentMode(path)); err != nil {
+		mode := os.FileMode(0o600)
+		if existed {
+			mode = currentMode(path)
+		}
+		if err := atomicWrite(path, out, mode); err != nil {
 			_ = bk
 			continue
 		}

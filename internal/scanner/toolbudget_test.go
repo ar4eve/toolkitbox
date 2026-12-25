@@ -11,7 +11,10 @@ import (
 
 func TestProbeServerDetailedCountsTools(t *testing.T) {
 	script := `#!/bin/sh
+read l1
 printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"fake","version":"1.0"},"capabilities":{}}}'
+read l2
+read l3
 printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"a"},{"name":"b"},{"name":"c"}]}}'
 `
 	path := filepath.Join(t.TempDir(), "fake-mcp.sh")
@@ -34,6 +37,10 @@ printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"a"},{"name":"
 
 func TestProbeServerStillWorks(t *testing.T) {
 	script := `#!/bin/sh
+read l1
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{"name":"one"},"capabilities":{}}}'
+read l2
+read l3
 printf '%s\n' '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"a"}]}}'
 `
 	path := filepath.Join(t.TempDir(), "one.sh")

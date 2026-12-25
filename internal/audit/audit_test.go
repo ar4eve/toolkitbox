@@ -143,7 +143,9 @@ func TestBuildHealthOKProducesNoFinding(t *testing.T) {
 
 	r := Build(snap, Options{
 		Health: true,
-		Probe:  func(config.MCPServer) scanner.ProbeResult { return scanner.ProbeResult{Status: "ok", Message: "1 tool", Tools: 1} },
+		Probe: func(config.MCPServer) scanner.ProbeResult {
+			return scanner.ProbeResult{Status: "ok", Message: "1 tool", Tools: 1}
+		},
 	})
 
 	if len(r.Findings) != 0 {
@@ -307,11 +309,12 @@ func TestBuildNoToolBudgetWithoutHealth(t *testing.T) {
 
 func TestBuildReportsRegression(t *testing.T) {
 	bl := baseline.New()
-	bl.Servers["claude|github"] = baseline.ServerState{
+	srv := config.MCPServer{Name: "github", Tool: "claude"}
+	bl.Servers[srv.Key()] = baseline.ServerState{
 		Tools: 25, LastGood: time.Now().Add(-24 * time.Hour),
 	}
 	snap := emptySnapshot()
-	snap.MCPServers = append(snap.MCPServers, config.MCPServer{Name: "github", Tool: "claude"})
+	snap.MCPServers = append(snap.MCPServers, srv)
 
 	r := Build(snap, Options{
 		Health:   true,

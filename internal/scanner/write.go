@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	toml "github.com/pelletier/go-toml/v2"
 	"github.com/ar4eve/toolkitbox/internal/config"
+	toml "github.com/pelletier/go-toml/v2"
 	"gopkg.in/yaml.v3"
 )
 
@@ -291,12 +291,24 @@ func backupFile(home, path string) (string, error) {
 		return "", err
 	}
 	dir := config.BackupsDir(home)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
+	// Backups of MCP configs often contain plaintext credentials: keep
+	// the directory private and each backup 0600 regardless of source mode.
+	_ = os.Chmod(dir, 0o700)
 	stamp := time.Now().Format("20060102-150405.000000000")
 	dst := filepath.Join(dir, fmt.Sprintf("%s.%s.bak", filepath.Base(path), stamp))
-	if err := os.WriteFile(dst, data, 0o644); err != nil {
+	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		_ = os.Remove(dst)
+		return "", err
+	}
+	if err := f.Close(); err != nil {
 		return "", err
 	}
 	pruneBackups(dir, filepath.Base(path)+".")
@@ -538,4 +550,285 @@ func FindLatestBackup(home, path string) (string, bool) {
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(matches)))
 	return matches[0], true
+}
+
+// toggleMCPTargets routes a toggle request to the file/key layout the
+// client actually reads. It returns the modified file path and the
+// backup path (empty when a new file was created) so undo records the
+// right target.
+func toggleMCPTargets(home, path string, def *config.ToolDefinition, targets map[string]bool) (string, string, error) {
+	switch def.Name {
+	case "claude":
+		if filepath.Base(path) == ".mcp.json" {
+			settings := filepath.Join(filepath.Dir(path), ".claude", "settings.local.json")
+			bk, err := toggleJSONNameList(home, settings, "disabledMcpjsonServers", targets)
+			return settings, bk, err
+		}
+		bk, err := toggleClaudeState(home, path, targets)
+		return path, bk, err
+	case "opencode":
+		bk, err := toggleOpenCode(home, path, targets)
+		return path, bk, err
+	}
+	bk, err := ToggleMCPsInFile(home, path, def.Format, def.Name, targets, def.DisabledKey, def.StateList)
+	return path, bk, err
+}
+
+func loadEditJSON(raw []byte, requireNoComments bool) (map[string]any, error) {
+	clean, hadComments := stripJSONComments(string(raw))
+	if hadComments && requireNoComments && os.Getenv("TOOLKITBOX_ALLOW_COMMENT_STRIP") != "1" {
+		return nil, ErrCommentedConfig
+	}
+	var data map[string]any
+	if err := json.Unmarshal([]byte(clean), &data); err != nil {
+		return nil, err
+	}
+	if data == nil {
+		data = map[string]any{}
+	}
+	return data, nil
+}
+
+func writeEditedJSON(home, path string, data map[string]any, existed bool) (string, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(data); err != nil {
+		return "", err
+	}
+	var bk string
+	mode := os.FileMode(0o600)
+	if existed {
+		mode = currentMode(path)
+		var err error
+		bk, err = backupFile(home, path)
+		if err != nil {
+			return "", err
+		}
+	} else if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return "", err
+	}
+	if err := atomicWrite(path, buf.Bytes(), mode); err != nil {
+		return bk, err
+	}
+	return bk, nil
+}
+
+// toggleJSONNameList edits a top-level string list in a JSON file
+// (Claude's disabledMcpjsonServers). Creating the file is allowed when
+// disabling; enabling when no file exists is a no-op.
+func toggleJSONNameList(home, path, listKey string, targets map[string]bool) (string, error) {
+	raw, err := os.ReadFile(path)
+	existed := err == nil
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	var data map[string]any
+	if existed {
+		data, err = loadEditJSON(raw, true)
+		if err != nil {
+			return "", err
+		}
+	} else {
+		data = map[string]any{}
+	}
+	names := map[string]bool{}
+	for _, n := range jsonStringList(data[listKey]) {
+		names[n] = true
+	}
+	changed := false
+	for name, enable := range targets {
+		if enable {
+			if names[name] {
+				delete(names, name)
+				changed = true
+			}
+		} else if !names[name] {
+			names[name] = true
+			changed = true
+		}
+	}
+	if !existed && !changed {
+		return "", nil
+	}
+	if !changed {
+		return "", nil
+	}
+	list := make([]string, 0, len(names))
+	for n := range names {
+		list = append(list, n)
+	}
+	sort.Strings(list)
+	out := make([]any, len(list))
+	for i, n := range list {
+		out[i] = n
+	}
+	if len(out) == 0 {
+		delete(data, listKey)
+	} else {
+		data[listKey] = out
+	}
+	return writeEditedJSON(home, path, data, existed)
+}
+
+// toggleClaudeState edits ~/.claude.json. Claude records per-project
+// toggle choices in projects["<cwd>"].disabledMcpServers; legacy
+// top-level disabledMcpServers entries are removed when enabling so old
+// files converge.
+func toggleClaudeState(home, path string, targets map[string]bool) (string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	data, err := loadEditJSON(raw, true)
+	if err != nil {
+		return "", err
+	}
+	cwd, err := os.Getwd()
+	if err != nil || cwd == "" {
+		return "", fmt.Errorf("cannot resolve current project path")
+	}
+	projects, ok := asObject(data["projects"])
+	if !ok {
+		projects = map[string]any{}
+		data["projects"] = projects
+	}
+	project, ok := asObject(projects[cwd])
+	if !ok {
+		project = map[string]any{}
+		projects[cwd] = project
+	}
+	names := map[string]bool{}
+	for _, n := range jsonStringList(project["disabledMcpServers"]) {
+		names[n] = true
+	}
+	changed := false
+	for name, enable := range targets {
+		if enable {
+			if names[name] {
+				delete(names, name)
+				changed = true
+			}
+		} else if !names[name] {
+			names[name] = true
+			changed = true
+		}
+	}
+	list := make([]string, 0, len(names))
+	for n := range names {
+		list = append(list, n)
+	}
+	sort.Strings(list)
+	out := make([]any, len(list))
+	for i, n := range list {
+		out[i] = n
+	}
+	if len(out) == 0 {
+		delete(project, "disabledMcpServers")
+	} else {
+		project["disabledMcpServers"] = out
+	}
+	// Legacy top-level list: apply the same target state, then drop it
+	// when empty so Claude reads only the project-scoped list.
+	legacy := map[string]bool{}
+	for _, n := range jsonStringList(data["disabledMcpServers"]) {
+		legacy[n] = true
+	}
+	for name, enable := range targets {
+		if enable {
+			if legacy[name] {
+				delete(legacy, name)
+				changed = true
+			}
+		} else if !legacy[name] {
+			legacy[name] = true
+			changed = true
+		}
+	}
+	if len(legacy) == 0 {
+		if _, ok := data["disabledMcpServers"]; ok {
+			delete(data, "disabledMcpServers")
+			changed = true
+		}
+	} else {
+		lout := make([]any, 0, len(legacy))
+		keys := make([]string, 0, len(legacy))
+		for n := range legacy {
+			keys = append(keys, n)
+		}
+		sort.Strings(keys)
+		for _, n := range keys {
+			lout = append(lout, n)
+		}
+		data["disabledMcpServers"] = lout
+	}
+	if !changed {
+		return "", nil
+	}
+	return writeEditedJSON(home, path, data, true)
+}
+
+// toggleOpenCode handles both OpenCode layouts: V1 mcp.<name> (enabled
+// key) and V2 mcp.servers.<name> (disabled key, command array,
+// environment). It picks the layout the file already uses.
+func toggleOpenCode(home, path string, targets map[string]bool) (string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	data, err := loadEditJSON(raw, true)
+	if err != nil {
+		return "", err
+	}
+	if mcp, ok := asObject(data["mcp"]); ok {
+		if servers, ok := asObject(mcp["servers"]); ok {
+			if err := toggleEntries(servers, targets, true); err != nil {
+				return "", err
+			}
+			return writeEditedJSON(home, path, data, true)
+		}
+	}
+	if servers, ok := asObject(data["mcpServers"]); ok {
+		if err := toggleEntries(servers, targets, false); err != nil {
+			return "", err
+		}
+		return writeEditedJSON(home, path, data, true)
+	}
+	// Flat mcp.<name> (V1) or another root key.
+	if mcp, ok := asObject(data["mcp"]); ok {
+		if err := toggleEntries(mcp, targets, false); err != nil {
+			return "", err
+		}
+		return writeEditedJSON(home, path, data, true)
+	}
+	root := findRootKey(data)
+	if root == "" {
+		return "", ErrServerNotFound
+	}
+	section, ok := asObject(data[root])
+	if !ok {
+		return "", ErrInvalidLayout
+	}
+	if err := toggleEntries(section, targets, false); err != nil {
+		return "", err
+	}
+	return writeEditedJSON(home, path, data, true)
+}
+
+func toggleEntries(section map[string]any, targets map[string]bool, disabledStyle bool) error {
+	for name, enable := range targets {
+		entry, ok := asObject(section[name])
+		if !ok {
+			return ErrServerNotFound
+		}
+		if disabledStyle {
+			entry["disabled"] = !enable
+			delete(entry, "enabled")
+		} else {
+			entry["enabled"] = enable
+			delete(entry, "disabled")
+		}
+	}
+	return nil
 }

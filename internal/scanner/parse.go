@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	toml "github.com/pelletier/go-toml/v2"
 	"github.com/ar4eve/toolkitbox/internal/config"
+	toml "github.com/pelletier/go-toml/v2"
 	"gopkg.in/yaml.v3"
 )
 
@@ -236,6 +236,17 @@ func parseServerEntry(fields map[string]any, name, toolName string, disabledKey 
 			server.Command = parts[0]
 			server.Args = parts[1:]
 		}
+	case map[string]any:
+		// Legacy Zed context_servers shape: command: {path, args, env}.
+		if p, ok := cmd["path"].(string); ok {
+			server.Command = p
+		}
+		if args := coerceStringSlice(cmd["args"]); len(args) > 0 {
+			server.Args = append(server.Args, args...)
+		}
+		if env := coerceStringMap(cmd["env"]); len(env) > 0 {
+			server.Env = env
+		}
 	default:
 		if cmd, ok := fields["cmd"].(string); ok {
 			server.Command = cmd
@@ -247,10 +258,28 @@ func parseServerEntry(fields map[string]any, name, toolName string, disabledKey 
 		server.Args = append(server.Args, extra...)
 	}
 
-	server.Env = firstStringMap(fields, "env", "envs", "environment")
-	server.URL = firstString(fields, "url", "serverUrl", "uri", "httpUrl")
+	env := firstStringMap(fields, "env", "envs", "environment")
+	// Codex: env_vars lists environment variables passed through by
+	// name. Represent them as references so they render and never get
+	// flagged as literal credentials.
+	if vars, ok := fields["env_vars"].([]any); ok {
+		if env == nil {
+			env = map[string]string{}
+		}
+		for _, raw := range vars {
+			if v, ok := raw.(string); ok && v != "" {
+				if _, exists := env[v]; !exists {
+					env[v] = "${" + v + "}"
+				}
+			}
+		}
+	}
+	server.Env = env
+	server.URL = firstString(fields, "httpUrl", "serverUrl", "url", "uri")
 	// Remote auth headers (Bearer/API keys). Values are masked in the TUI.
-	server.Headers = firstStringMap(fields, "headers")
+	// Codex uses http_headers for literal headers, env_http_headers
+	// (header -> env var name), and bearer_token_env_var / bearer_token.
+	server.Headers = parseRemoteHeaders(fields)
 
 	hasStateKey := false
 	if toolName == "copilot" {
@@ -297,6 +326,41 @@ func firstStringMap(fields map[string]any, keys ...string) map[string]string {
 		}
 	}
 	return nil
+}
+
+// parseRemoteHeaders normalizes header fields across clients. Codex
+// stores literal headers in http_headers, header->env-var maps in
+// env_http_headers, and bearer tokens in bearer_token_env_var or
+// bearer_token. References are rendered as ${VAR} so they stay visible
+// as indirection and are never flagged as literal credentials.
+func parseRemoteHeaders(fields map[string]any) map[string]string {
+	headers := map[string]string{}
+	for _, k := range []string{"headers", "http_headers"} {
+		for hk, hv := range coerceStringMap(fields[k]) {
+			if _, exists := headers[hk]; !exists {
+				headers[hk] = hv
+			}
+		}
+	}
+	if envHeaders := coerceStringMap(fields["env_http_headers"]); envHeaders != nil {
+		for hk, envName := range envHeaders {
+			if _, exists := headers[hk]; !exists && envName != "" {
+				headers[hk] = "${" + envName + "}"
+			}
+		}
+	}
+	_, hasAuth := headers["Authorization"]
+	if !hasAuth {
+		if envName, ok := fields["bearer_token_env_var"].(string); ok && envName != "" {
+			headers["Authorization"] = "Bearer ${" + envName + "}"
+		} else if tok, ok := fields["bearer_token"].(string); ok && tok != "" {
+			headers["Authorization"] = "Bearer " + tok
+		}
+	}
+	if len(headers) == 0 {
+		return nil
+	}
+	return headers
 }
 
 func truncateRunes(s string, max int) string {

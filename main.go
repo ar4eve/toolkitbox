@@ -8,13 +8,13 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/term"
 	"github.com/ar4eve/toolkitbox/internal/app"
-	"github.com/ar4eve/toolkitbox/internal/baseline"
 	"github.com/ar4eve/toolkitbox/internal/audit"
+	"github.com/ar4eve/toolkitbox/internal/baseline"
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
 	"github.com/ar4eve/toolkitbox/internal/secrets"
+	"github.com/charmbracelet/x/term"
 )
 
 var version = "dev"

@@ -43,17 +43,20 @@ const (
 	confirmToolWide
 	confirmUndo
 	confirmHealth
+	confirmInstallMarket
 )
 
 type pendingAction struct {
-	kind     confirmKind
-	mcp      ref
-	skill    config.Skill
-	agent    config.Agent
-	tool     string
-	enable   bool
-	label    string
-	undoDesc string
+	kind         confirmKind
+	mcp          ref
+	skill        config.Skill
+	agent        config.Agent
+	tool         string
+	enable       bool
+	label        string
+	undoDesc     string
+	marketSource string
+	marketSkill  string
 }
 
 type Model struct {
@@ -94,6 +97,7 @@ type Model struct {
 	marketItems   []scanner.MarketplaceItem
 	marketErr     string
 	marketQuery   string
+	marketSel     int
 
 	loading     bool
 	refreshing  bool
@@ -149,10 +153,12 @@ type Model struct {
 type scanDoneMsg struct{ sc *scanner.Scanner }
 type scanErrMsg struct{ err error }
 type healthDoneMsg struct {
-	tool   string
-	name   string
-	health string
-	msg    string
+	tool       string
+	name       string
+	scope      string
+	sourcePath string
+	health     string
+	msg        string
 }
 type marketDoneMsg struct {
 	query string
@@ -160,6 +166,7 @@ type marketDoneMsg struct {
 	err   error
 }
 type editorDoneMsg struct{ err error }
+type installDoneMsg struct{ err error }
 
 // workPending reports whether background work is in flight. The spinner
 // tick loop only continues while this is true, so a quiescent TUI stops
@@ -258,6 +265,19 @@ func scanCmd() tea.Cmd {
 	}
 }
 
+// rescanCmd refreshes the existing scanner in place. Reusing the Scanner
+// preserves undo history and remembered health results across r, editor
+// exit, and canonical sync.
+func (m Model) rescanCmd() tea.Cmd {
+	sc := m.sc
+	return func() tea.Msg {
+		if err := sc.ScanAll(); err != nil {
+			return scanErrMsg{err}
+		}
+		return scanDoneMsg{sc}
+	}
+}
+
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.BackgroundColorMsg:
@@ -295,7 +315,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.showToast("", m.errorMsg, toastErr, 0)
 
 	case healthDoneMsg:
-		m.sc.SetHealth(msg.tool, msg.name, msg.health, msg.msg)
+		m.sc.SetHealthFor(config.MCPServer{
+			Tool:       msg.tool,
+			Name:       msg.name,
+			Scope:      msg.scope,
+			SourcePath: msg.sourcePath,
+		}, msg.health, msg.msg)
 		m.healthPending = false
 		m.healthTarget = ""
 		if msg.health == "ok" {
@@ -312,6 +337,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case marketDoneMsg:
 		m.marketLoading = false
 		m.marketQuery = msg.query
+		m.marketSel = 0
 		if msg.err != nil {
 			m.marketErr = msg.err.Error()
 			m.marketItems = nil
@@ -329,8 +355,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		} else {
 			m.statusMsg = "Editor closed — rescanning…"
 			m.refreshing = true
-			return m, tea.Batch(scanCmd(), spinCmd())
+			return m, tea.Batch(m.rescanCmd(), spinCmd())
 		}
+
+	case installDoneMsg:
+		if msg.err != nil {
+			m.errorMsg = "Install failed: " + msg.err.Error()
+			return m, m.showToast("", m.errorMsg, toastErr, 0)
+		}
+		m.statusMsg = "Skill installed — rescanning…"
+		m.refreshing = true
+		return m, tea.Batch(m.rescanCmd(), spinCmd())
 
 	case spinner.TickMsg:
 		var cmd tea.Cmd
@@ -481,7 +516,14 @@ func (m *Model) editorCmd() (tea.Cmd, error) {
 func healthCheckCmd(srv config.MCPServer) tea.Cmd {
 	return func() tea.Msg {
 		h, msg := scanner.ProbeServer(srv)
-		return healthDoneMsg{tool: srv.Tool, name: srv.Name, health: h, msg: msg}
+		return healthDoneMsg{
+			tool:       srv.Tool,
+			name:       srv.Name,
+			scope:      srv.Scope,
+			sourcePath: srv.SourcePath,
+			health:     h,
+			msg:        msg,
+		}
 	}
 }
 
@@ -649,7 +691,7 @@ func (m Model) execPending() (tea.Model, tea.Cmd) {
 	switch act.kind {
 	case confirmMCP:
 		server := m.sc.MCPServers()[act.mcp.idx]
-		if err := m.sc.ApplyMCPToggle(server.Tool, server.Name, act.enable); err != nil {
+		if err := m.sc.ApplyServerToggle(server, act.enable); err != nil {
 			m.errorMsg = humanizeErr(err)
 		} else {
 			m.statusMsg = doneMessage(act.enable, server.Name+" ("+server.Tool+")")
@@ -693,7 +735,7 @@ func (m Model) execPending() (tea.Model, tea.Cmd) {
 		} else {
 			m.statusMsg = "Undid: " + desc
 			m.refreshing = true
-			return m, scanCmd()
+			return m, m.rescanCmd()
 		}
 
 	case confirmHealth:
@@ -702,6 +744,17 @@ func (m Model) execPending() (tea.Model, tea.Cmd) {
 		m.healthTarget = server.Name + " (" + server.Tool + ")"
 		m.statusMsg = "Checking " + m.healthTarget + "…"
 		return m, tea.Batch(healthCheckCmd(server), spinCmd())
+
+	case confirmInstallMarket:
+		args := []string{"skills", "add", act.marketSource}
+		if act.marketSkill != "" {
+			args = append(args, "--skill", act.marketSkill)
+		}
+		c := exec.Command("npx", args...)
+		m.statusMsg = "Installing " + act.marketSkill + " from " + act.marketSource + "…"
+		return m, tea.ExecProcess(c, func(err error) tea.Msg {
+			return installDoneMsg{err: err}
+		})
 	}
 	return m, nil
 }

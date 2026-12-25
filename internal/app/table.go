@@ -218,7 +218,7 @@ func (m Model) mcpCells(r ref, selected bool) table.Row {
 	// broke column math and wrapped lines). Survives selection
 	// inversion via plain text.
 	mark := "  "
-	if m.marks != nil && m.marks[markKey(server.Tool, server.Name)] {
+	if m.marks != nil && m.marks[markKey(server)] {
 		if selected {
 			mark = "+ "
 		} else {
@@ -244,7 +244,7 @@ func (m Model) mcpCells(r ref, selected bool) table.Row {
 	} else {
 		name = mark + styles.RowName.Render(name)
 		// mark prefix already styled; plain needs the glyph too.
-		if m.marks != nil && m.marks[markKey(server.Tool, server.Name)] {
+		if m.marks != nil && m.marks[markKey(server)] {
 			plain = "+ " + plain
 		} else {
 			plain = "  " + plain
