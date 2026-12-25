@@ -6,8 +6,61 @@ import (
 	"strings"
 
 	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/scanner"
 	"github.com/ar4eve/toolkitbox/internal/ui/styles"
 )
+
+// formatSyncChangeLines groups per-server changes by tool for the preview
+// overlay: "claude  +github  ~fs  -old". Long lists collapse to +N more.
+func formatSyncChangeLines(changes []scanner.SyncChange, width int) []string {
+	if len(changes) == 0 {
+		return nil
+	}
+	order := []string{}
+	byTool := map[string][]scanner.SyncChange{}
+	for _, c := range changes {
+		if _, ok := byTool[c.Tool]; !ok {
+			order = append(order, c.Tool)
+		}
+		byTool[c.Tool] = append(byTool[c.Tool], c)
+	}
+	const maxLines = 12
+	var lines []string
+	for _, tool := range order {
+		if len(lines) >= maxLines {
+			break
+		}
+		var parts []string
+		for _, c := range byTool[tool] {
+			mark := "+"
+			switch c.Action {
+			case "update":
+				mark = "~"
+			case "remove":
+				mark = "-"
+			}
+			parts = append(parts, mark+c.Name)
+		}
+		line := tool + "  " + strings.Join(parts, "  ")
+		if width > 4 {
+			line = truncatePlain(line, width)
+		}
+		lines = append(lines, line)
+	}
+	if len(order) > len(lines) {
+		lines = append(lines, fmt.Sprintf("… +%d more tools", len(order)-len(lines)))
+	} else {
+		// Account for tools partially skipped by maxLines above.
+		shown := 0
+		for _, tool := range order {
+			shown += len(byTool[tool])
+		}
+		if shown > maxLines && len(lines) == maxLines {
+			lines = append(lines, "… more changes truncated")
+		}
+	}
+	return lines
+}
 
 // markKey is the stable identity for an MCP server across rescans.
 // Scope and source path are part of it so a global row and a project or
@@ -80,9 +133,9 @@ func (m Model) markedRefs() []ref {
 // previews instead of only status-lining.
 func (m Model) syncView() string {
 	profile := m.sc.LastSyncProfile()
-	titleText := "Canonical sync — preview · all servers"
+	titleText := "Canonical sync (" + m.sc.CanonicalScope() + ") — preview · all servers"
 	if profile != "" {
-		titleText = "Canonical sync — preview · profile: " + profile
+		titleText = "Canonical sync (" + m.sc.CanonicalScope() + ") — preview · profile: " + profile
 	}
 	title := styles.DialogTitle.Render(titleText)
 	var body string
@@ -113,9 +166,12 @@ func (m Model) syncView() string {
 			rows = append(rows, "", fmt.Sprintf("%d server%s would change", total, plural(total)))
 			body = styles.DialogContent.Render(strings.Join(rows, "\n"))
 			if len(m.syncLines) > 0 {
-				body += "\n" + styles.PanelMeta.Render(strings.Join(m.syncLines, "\n"))
+				body += "\n\n" + styles.SectionHead.Render("Changes") + "\n" + styles.PanelMeta.Render(strings.Join(m.syncLines, "\n"))
 			}
 		}
+	}
+	if notes := m.sc.LastSyncNotes(); len(notes) > 0 {
+		body += "\n\n" + styles.StatusWarn.Render(strings.Join(notes, "\n"))
 	}
 	if skipped := m.sc.LastSyncSkipped(); len(skipped) > 0 {
 		keys := make([]string, 0, len(skipped))

@@ -81,6 +81,24 @@ func (m *Model) openSelected() bool {
 			return false
 		}
 		f := findings[refs[m.sel[TabAudit]].idx]
+		if f.Kind == "skill_duplicate" || f.Kind == "skill_invalid" {
+			m.navigate(TabSkills)
+			if f.Name != "" {
+				m.searchQuery = f.Name
+			}
+			m.clampSelections()
+			m.statusMsg = "Showing skill " + auditTarget(f) + " · esc clears filter"
+			return true
+		}
+		if f.Kind == "agent_duplicate" || f.Kind == "agent_invalid" {
+			m.navigate(TabAgents)
+			if f.Name != "" {
+				m.searchQuery = f.Name
+			}
+			m.clampSelections()
+			m.statusMsg = "Showing agent " + auditTarget(f) + " · esc clears filter"
+			return true
+		}
 		if f.Kind == "scan_error" {
 			m.navigate(TabErrors)
 			if f.Tool != "" {

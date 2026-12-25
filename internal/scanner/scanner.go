@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/settings"
 	toml "github.com/pelletier/go-toml/v2"
 	"github.com/samber/lo"
 )
@@ -60,9 +61,10 @@ type undoOp struct {
 }
 
 type healthState struct {
-	status string
-	msg    string
-	tools  int
+	status  string
+	msg     string
+	tools   int
+	checked time.Time
 }
 
 // HistoryEntry is one row of the action log (apply, undo, redo).
@@ -73,22 +75,53 @@ type HistoryEntry struct {
 }
 
 type Scanner struct {
-	home        string
-	snap        Snapshot
-	history     []undoOp
-	redo        []undoOp
-	actionLog   []HistoryEntry
-	health      map[string]healthState
-	syncSkipped map[string]string
-	syncProfile string
+	home           string
+	projectRoot    string
+	defaultProfile string
+	rev            int
+	snap           Snapshot
+	history        []undoOp
+	redo           []undoOp
+	actionLog      []HistoryEntry
+	health         map[string]healthState
+	syncSkipped    map[string]string
+	syncChanges    []SyncChange
+	syncNotes      []string
+	syncProfile    string
 }
 
 func New() *Scanner {
-	return NewWithHome(config.UserHome())
+	sc := NewWithHome(config.UserHome())
+	sc.projectRoot = config.FindProjectRoot("")
+	return sc
 }
 
+// NewWithHome binds the scanner to a home directory. Project canonical
+// detection stays off until SetProjectRoot is called (tests and explicit
+// project workflows); New() detects a repo root automatically.
 func NewWithHome(home string) *Scanner {
-	return &Scanner{home: home, health: map[string]healthState{}}
+	sc := &Scanner{home: home, health: map[string]healthState{}}
+	if st, err := settings.Load(home); err == nil {
+		st = settings.Normalize(st)
+		sc.defaultProfile = st.DefaultProfile
+		SetBackupRetention(st.BackupRetention)
+	}
+	return sc
+}
+
+// SetProjectRoot switches canonical paths to <root>/.toolkitbox/canonical.json
+// when that file exists; sync then targets project-scope configs.
+func (s *Scanner) SetProjectRoot(root string) {
+	s.projectRoot = root
+}
+
+// Revision increments whenever scanner state changes; TUI caches key off it.
+func (s *Scanner) Revision() int {
+	return s.rev
+}
+
+func (s *Scanner) bumpRev() {
+	s.rev++
 }
 
 func (s *Scanner) Home() string {
@@ -159,6 +192,17 @@ func (s *Scanner) ActionLog() []HistoryEntry {
 // LastSyncProfile reports the profile used by the last sync ("" = all).
 func (s *Scanner) LastSyncProfile() string {
 	return s.syncProfile
+}
+
+// LastSyncChanges lists per-server add/update/remove from the most recent
+// sync (dry-run or apply).
+func (s *Scanner) LastSyncChanges() []SyncChange {
+	return append([]SyncChange(nil), s.syncChanges...)
+}
+
+// LastSyncNotes lists capability warnings from the most recent sync.
+func (s *Scanner) LastSyncNotes() []string {
+	return append([]string(nil), s.syncNotes...)
 }
 
 // recordOp appends a new user action, clears the redo stack (standard
@@ -358,6 +402,7 @@ func (s *Scanner) ScanAll() error {
 		}
 	}
 	s.snap = snap
+	s.bumpRev()
 	return nil
 }
 
@@ -956,6 +1001,7 @@ func (s *Scanner) ApplyServerToggle(server config.MCPServer, enabled bool) error
 	}
 	s.recountTool(srv.Tool)
 	computeDrift(&s.snap)
+	s.bumpRev()
 	return nil
 }
 
@@ -1046,6 +1092,9 @@ func (s *Scanner) ApplyToolWideToggle(toolName string, enable bool) (int, error)
 	computeDrift(&s.snap)
 	if total == 0 && firstErr != nil {
 		return 0, firstErr
+	}
+	if total > 0 {
+		s.bumpRev()
 	}
 	return total, firstErr
 }
@@ -1162,6 +1211,9 @@ func (s *Scanner) ApplyBulkToggle(servers []config.MCPServer, enable bool) (int,
 		s.recountTool(tool)
 	}
 	computeDrift(&s.snap)
+	if changed > 0 {
+		s.bumpRev()
+	}
 	return changed, firstErr
 }
 
@@ -1219,6 +1271,7 @@ func (s *Scanner) ApplySkillToggle(skill config.Skill, enable bool) error {
 	s.snap.Skills[idx].Path = target
 	s.snap.Skills[idx].Enabled = enable
 	s.recountTool(skill.Tool)
+	s.bumpRev()
 	return nil
 }
 
@@ -1271,6 +1324,7 @@ func (s *Scanner) ApplyAgentToggle(agent config.Agent, enable bool) error {
 	s.snap.Agents[idx].Path = target
 	s.snap.Agents[idx].Enabled = enable
 	s.recountTool(agent.Tool)
+	s.bumpRev()
 	return nil
 }
 
@@ -1374,6 +1428,7 @@ func (s *Scanner) applyCrushSkillToggle(skill config.Skill, enable bool) error {
 		s.snap.Skills[idx].Enabled = enable
 	}
 	s.recountTool(skill.Tool)
+	s.bumpRev()
 	return nil
 }
 
@@ -1439,6 +1494,7 @@ func (s *Scanner) applyCodexSkillToggle(skill config.Skill, enable bool) error {
 		s.snap.Skills[idx].Enabled = enable
 	}
 	s.recountTool(skill.Tool)
+	s.bumpRev()
 	return nil
 }
 
@@ -1511,6 +1567,7 @@ func (s *Scanner) UndoLast() (string, error) {
 		s.redo = append(s.redo, op)
 	}
 	s.appendLog("undo", op.desc)
+	s.bumpRev()
 	return op.desc, nil
 }
 
@@ -1541,6 +1598,7 @@ func (s *Scanner) RedoLast() (string, error) {
 	}
 	s.history = append(s.history, op)
 	s.appendLog("redo", op.desc)
+	s.bumpRev()
 	return op.desc, nil
 }
 

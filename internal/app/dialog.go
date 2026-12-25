@@ -26,6 +26,8 @@ const (
 	overlayPalette overlay = iota
 	overlayDetail
 	overlayMarket
+	overlayInstall
+	overlayServerEdit
 	overlaySync
 	overlayProfiles
 	overlayLog
@@ -44,7 +46,7 @@ type overlayFrame struct {
 // overlayOpen reports modal state: any overlay owns the screen and the
 // base layer is inert.
 func (m Model) overlayOpen() bool {
-	return m.showPalette || m.showDetail || m.showMarket || m.showSync || m.showProfiles || m.showLog || m.showToolFilter || m.showHelp || m.showConfirm
+	return m.showPalette || m.showDetail || m.showMarket || m.showInstall || m.showServerEdit || m.showSync || m.showProfiles || m.showLog || m.showToolFilter || m.showHelp || m.showConfirm
 }
 
 // openOverlay shows one overlay, saving focus first.
@@ -58,6 +60,10 @@ func (m *Model) openOverlay(o overlay) {
 		m.showDetail = true
 	case overlayMarket:
 		m.showMarket = true
+	case overlayInstall:
+		m.showInstall = true
+	case overlayServerEdit:
+		m.showServerEdit = true
 	case overlaySync:
 		m.showSync = true
 	case overlayProfiles:
@@ -82,6 +88,10 @@ func (m Model) topOverlay() (overlay, bool) {
 		return overlayDetail, true
 	case m.showMarket:
 		return overlayMarket, true
+	case m.showInstall:
+		return overlayInstall, true
+	case m.showServerEdit:
+		return overlayServerEdit, true
 	case m.showSync:
 		return overlaySync, true
 	case m.showProfiles:
@@ -121,6 +131,12 @@ func (m *Model) closeTopOverlay() {
 		m.showDetail = false
 	case overlayMarket:
 		m.showMarket = false
+	case overlayInstall:
+		m.showInstall = false
+	case overlayServerEdit:
+		m.showServerEdit = false
+		m.serverFields = nil
+		m.serverEditErr = ""
 	case overlaySync:
 		m.showSync = false
 	case overlayProfiles:
@@ -154,6 +170,12 @@ func (m *Model) restoreFrame(f overlayFrame) {
 func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.showPalette {
 		return m.paletteKey(msg)
+	}
+	if m.showInstall {
+		return m.installKey(msg)
+	}
+	if m.showServerEdit {
+		return m.serverEditKey(msg)
 	}
 	if m.showProfiles {
 		return m.profilesKey(msg)
@@ -208,19 +230,7 @@ func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if it.Source == "" {
 				return m, nil
 			}
-			m.closeTopOverlay()
-			skill := it.SkillID
-			if skill == "" {
-				skill = it.Name
-			}
-			m.pending = pendingAction{
-				kind:         confirmInstallMarket,
-				marketSource: it.Source,
-				marketSkill:  skill,
-				label:        "Install skill " + it.Name + " from " + it.Source + "?",
-				desc:         "runs: npx skills add " + it.Source + " --skill " + skill + " · y yes · n no · esc cancel",
-			}
-			m.openOverlay(overlayConfirm)
+			m.openInstallOptions(it)
 			return m, nil
 		}
 		return m, nil

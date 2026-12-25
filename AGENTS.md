@@ -150,7 +150,7 @@ Notes:
 - `⚠ drift` marks servers whose definition differs across tools
 - Undo stack (`u`) reverses config writes (backup restore) and skill renames
 
-## Dependencies (Charm v2 generation, `charm.land` paths, Go 1.25)
+## Dependencies (Charm v2 generation, `charm.land` paths, Go 1.26)
 
 - `charm.land/bubbletea/v2` - TUI framework (`tea.View`, `KeyPressMsg`, per-type mouse msgs)
 - `charm.land/bubbles/v2` - Components (table, textinput, spinner, help, viewport)

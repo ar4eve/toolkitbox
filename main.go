@@ -14,6 +14,7 @@ import (
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
 	"github.com/ar4eve/toolkitbox/internal/secrets"
+	"github.com/ar4eve/toolkitbox/internal/settings"
 	"github.com/charmbracelet/x/term"
 )
 
@@ -30,10 +31,10 @@ Usage:
   toolkitbox              launch TUI (requires TTY)
   toolkitbox --audit      report drift, scan errors and health findings
   toolkitbox --json       dump full snapshot as JSON (works piped)
-  toolkitbox --export-canonical   seed ~/.toolkitbox/canonical.json from current snapshot
-  toolkitbox --sync-canonical [--dry-run] [--profile name]  push canonical → tools
+  toolkitbox --export-canonical [--project]   seed canonical.json from current snapshot
+  toolkitbox --sync-canonical [--dry-run] [--profile name] [--diff]  push canonical → tools
   toolkitbox --profile-list | --profile-use name | --profile-delete name
-  toolkitbox --profile-set name --servers a,b [--profile-desc text]
+  toolkitbox --profile-set name --servers a,b [--profile-tools claude,cursor] [--profile-desc text]
   toolkitbox --tool-filter server [--allow a,b] [--deny c,d]
   toolkitbox --help       show this help
   toolkitbox --version    show version
@@ -46,11 +47,15 @@ Flags:
   --json, -j              JSON output to stdout (Snapshot: tools/mcpServers/skills/errors)
                           secrets are masked; --show-secrets includes raw values (unsafe)
   --export-canonical      create canonical.json (fails if exists; use --force)
+  --project               with --export-canonical: write <repo>/.toolkitbox/canonical.json;
+                          sync auto-detects a project canonical and targets project configs
   --sync-canonical        push canonical to tool configs (honors active profile; --profile all ignores it)
+  --diff                  with --sync-canonical: print per-server add/update/remove lines
   --profile name          with --sync-canonical: sync a specific profile (prunes other canonical servers)
   --profile-list          list profiles and active profile
   --profile-use name      activate a profile ("all" clears it)
   --profile-set name      create/update profile from --servers a,b (--profile-desc optional)
+  --profile-tools a,b     with --profile-set: restrict profile targets (default all)
   --profile-delete name   delete a profile (servers stay)
   --tool-filter server    set canonical tool allow/deny (--allow a,b --deny c,d)
   --dry-run               with --sync-canonical: preview only
@@ -58,8 +63,14 @@ Flags:
   --help, -h              help
   --version, -v           version
 
+Settings: ~/.toolkitbox/config.json (optional; env vars override)
+  {"theme":"nord","follow_bg":false,"probe_workers":4,"backup_retention":10,"default_profile":""}
+
 TUI keys:
-  1-6/t/m/s/A/E/6 switch tabs (Tools/MCPs/Skills/Agents/Errors/Audit)   / filter   x/X mark/clear (MCP bulk)   a toggle marked/all   H health (MCPs)   ctrl+h health all   f tool filter   P profiles   l command log   u/ctrl+r undo/redo   S/Ctrl+S sync preview/apply   B marketplace   e edit error   : palette
+  1-6/t/m/s/A/E/6 switch tabs   / filter   x/X mark/clear   a toggle marked/all   H health   ctrl+h health all
+  n add server   e edit server/error   d remove canonical server   c adopt as canonical   f tool filter
+  P profiles   l command log   u/ctrl+r undo/redo   S/Ctrl+S sync preview/apply   B marketplace   R remove skill   U update skills
+  v replace secret literal (Audit)   : palette
 
 TTY fallback:
   When stdout is not a TTY (piped), toolkitbox auto-dumps JSON instead of
@@ -160,6 +171,9 @@ func runProfileCLI() int {
 				mark = "*"
 			}
 			line := fmt.Sprintf("%s %-14s %d server(s): %s", mark, p.Name, len(p.Servers), strings.Join(p.Servers, ", "))
+			if len(p.Tools) > 0 {
+				line += " · tools: " + strings.Join(p.Tools, ",")
+			}
 			if p.Description != "" {
 				line += " — " + p.Description
 			}
@@ -174,6 +188,12 @@ func runProfileCLI() int {
 		if err := sc.SetProfile(name, desc, servers); err != nil {
 			fmt.Fprintf(os.Stderr, "profile-set: %v\n", err)
 			return 1
+		}
+		if hasArg("--profile-tools") {
+			if err := sc.SetProfileTools(name, splitCSV(argValue("--profile-tools"))); err != nil {
+				fmt.Fprintf(os.Stderr, "profile-tools: %v\n", err)
+				return 1
+			}
 		}
 		fmt.Printf("Saved profile %s (%d servers)\n", name, len(servers))
 		return 0
@@ -271,7 +291,13 @@ func runAudit() int {
 		fmt.Fprintf(os.Stderr, "scan warning [%s] %s: %v\n", se.Tool, se.Path, se.Err)
 	}
 
-	opts := audit.Options{}
+	opts := audit.Options{
+		Canonical:     sc.CanonicalServers(),
+		CanonicalPath: sc.CanonicalPath(),
+	}
+	if st, err := settings.Load(config.UserHome()); err == nil {
+		opts.ProbeWorkers = settings.Normalize(st).ProbeWorkers
+	}
 	if hasArg("--health") {
 		opts.Health = true
 		opts.Probe = scanner.ProbeServerDetailed
@@ -324,7 +350,7 @@ func main() {
 			sc := scanner.New()
 			_ = sc.ScanAll()
 			force := hasArg("--force")
-			path, err := scanner.ExportSnapshotToCanonical(config.UserHome(), sc.Snapshot(), force)
+			path, err := sc.ExportCanonical(force, hasArg("--project"))
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "export-canonical: %v\n", err)
 				os.Exit(1)
@@ -339,6 +365,15 @@ func main() {
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "sync-canonical: %v\n", err)
 				os.Exit(1)
+			}
+			if hasArg("--diff") {
+				for _, c := range sc.LastSyncChanges() {
+					fmt.Printf("%-10s %-6s %s\n", c.Tool, c.Action, c.Name)
+				}
+				for _, n := range sc.LastSyncNotes() {
+					fmt.Fprintf(os.Stderr, "note: %s\n", n)
+				}
+				os.Exit(0)
 			}
 			enc := json.NewEncoder(os.Stdout)
 			enc.SetIndent("", "  ")

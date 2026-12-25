@@ -27,8 +27,21 @@ const (
 	disabledKeyName = "disabled"
 	skillFileOn     = "SKILL.md"
 	skillFileOff    = "SKILL.md.disabled"
-	maxBackups      = 10
 )
+
+var backupRetention = 10
+
+// SetBackupRetention controls how many backups are kept per config file
+// (1..100). Loaded from ~/.toolkitbox/config.json at scanner creation.
+func SetBackupRetention(n int) {
+	if n <= 0 {
+		n = 10
+	}
+	if n > 100 {
+		n = 100
+	}
+	backupRetention = n
+}
 
 func setServerEnabled(data map[string]any, toolName, serverName string, enabled, disabledKey bool) error {
 	root := findRootKey(data)
@@ -277,10 +290,10 @@ func pruneBackups(dir, prefix string) {
 		}
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(matches)))
-	if len(matches) <= maxBackups {
+	if len(matches) <= backupRetention {
 		return
 	}
-	for _, stale := range matches[maxBackups:] {
+	for _, stale := range matches[backupRetention:] {
 		_ = os.Remove(filepath.Join(dir, stale))
 	}
 }

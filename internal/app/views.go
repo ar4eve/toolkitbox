@@ -86,6 +86,10 @@ func (m Model) View() tea.View {
 		content = m.centered(m.detailView())
 	case m.showMarket || m.marketLoading:
 		content = m.centered(m.marketView())
+	case m.showInstall:
+		content = m.centered(m.installView())
+	case m.showServerEdit:
+		content = m.centered(m.serverEditView())
 	case m.showSync:
 		content = m.centered(m.syncView())
 	case m.showProfiles:
