@@ -506,7 +506,7 @@ func (m Model) renderSidebar(w int) string {
 		row := label + strings.Repeat(" ", gap) + count
 		_ = plain
 		if it.tab == m.activeTab {
-			rows = append(rows, fitLine(styles.SelRow.Render(padOrTruncate(row, inner)), w))
+			rows = append(rows, fitLine(styles.SelRow.Render(padOrTruncate(row, inner-2)), w))
 		} else if (it.tab == TabErrors && it.count > 0) || (it.tab == TabAudit && auditErrs > 0) {
 			rows = append(rows, fitLine(styles.BadgeError.Render(padOrTruncate(row, inner)), w))
 		} else {

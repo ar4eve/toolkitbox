@@ -229,7 +229,8 @@ func buildStyles() {
 	SelRow = lipgloss.NewStyle().
 		Foreground(BgBase).
 		Background(Accent).
-		Bold(true)
+		Bold(true).
+		Padding(0, 1)
 
 	// DetailKey is deliberately quiet (subtle, not teal): detail
 	// panes show a key on nearly every line, and an accent on each

@@ -98,10 +98,13 @@ func modernPost(url string, headers map[string]string, method string, id any, pa
 // initialize response carries protocolVersion and no supportedVersions, so it
 // is reported as not-modern and the caller retries the legacy handshake.
 func parseDiscover(result map[string]any) (protocol string, caps map[string]any, exts []string, instructions, label string, modern bool) {
-	if _, hasPV := result["protocolVersion"]; hasPV {
-		if _, hasSV := result["supportedVersions"]; !hasSV {
-			return "", nil, nil, "", "", false
-		}
+	_, hasSV := result["supportedVersions"]
+	_, hasResultType := result["resultType"]
+	if !hasSV && !hasResultType {
+		// Legacy initialize responses have protocolVersion + serverInfo
+		// and no supportedVersions; naive legacy stubs may omit
+		// protocolVersion too. Require a modern marker.
+		return "", nil, nil, "", "", false
 	}
 	caps, _ = result["capabilities"].(map[string]any)
 	protocol = mcpModernProtocol

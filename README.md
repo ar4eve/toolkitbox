@@ -8,7 +8,7 @@
 [![Go version](https://img.shields.io/github/go-mod/go-version/ar4eve/toolkitbox)](go.mod)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-0f766e)](https://ar4eve.github.io/toolkitbox/)
 
-![Toolkitbox TUI preview](assets/toolkitbox-preview.svg)
+![Toolkitbox TUI preview](assets/toolkitbox-preview-v2.svg)
 
 Toolkitbox brings MCP server configs, agent skills, custom agents, and audit
 findings for every coding tool on your machine into one keyboard-driven TUI.
