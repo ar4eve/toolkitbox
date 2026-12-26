@@ -55,7 +55,7 @@ func TestSyncCanonicalSkillsDryRunApplyScanAndUndo(t *testing.T) {
 	if got := len(changesByAction(changes, "link")); got != 2 {
 		t.Fatalf("apply links = %d, changes=%+v", got, changes)
 	}
-	for _, dir := range []string{filepath.Join(home, ".claude", "skills", "alpha"), filepath.Join(home, ".cursor", "skills", "alpha")} {
+	for _, dir := range []string{filepath.Join(home, ".claude", "skills", "alpha"), filepath.Join(home, ".agents", "skills", "alpha")} {
 		fi, err := os.Lstat(dir)
 		if err != nil || fi.Mode()&os.ModeSymlink == 0 {
 			t.Fatalf("%s should be a symlink: fi=%v err=%v", dir, fi, err)
@@ -111,7 +111,7 @@ func TestSyncCanonicalSkillsConflictsAndForceBackup(t *testing.T) {
 	if fi, err := os.Lstat(realDir); err != nil || fi.Mode()&os.ModeSymlink != 0 {
 		t.Fatalf("conflict modified real dir: fi=%v err=%v", fi, err)
 	}
-	if _, err := os.Lstat(filepath.Join(home, ".cursor", "skills", "alpha")); err != nil {
+	if _, err := os.Lstat(filepath.Join(home, ".agents", "skills", "alpha")); err != nil {
 		t.Errorf("cursor link missing after partial sync: %v", err)
 	}
 
@@ -206,7 +206,7 @@ func TestSyncCanonicalSkillsPrunesStaleLinksAndReportsInvalid(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(home, ".claude", "skills", "alpha")); !os.IsNotExist(err) {
 		t.Errorf("stale alpha link should be removed: %v", err)
 	}
-	if target, _ := os.Readlink(filepath.Join(home, ".cursor", "skills", "beta")); !strings.HasSuffix(target, "beta") {
+	if target, _ := os.Readlink(filepath.Join(home, ".agents", "skills", "beta")); !strings.HasSuffix(target, "beta") {
 		t.Errorf("beta link wrong: %q", target)
 	}
 	if target, _ := os.Readlink(filepath.Join(home, ".claude", "skills", "userlink")); target != outside {
@@ -229,7 +229,7 @@ func TestSyncCanonicalSkillsProjectScope(t *testing.T) {
 	}
 	for _, p := range []string{
 		filepath.Join(root, ".claude", "skills", "proj"),
-		filepath.Join(root, ".cursor", "skills", "proj"),
+		filepath.Join(root, ".agents", "skills", "proj"),
 	} {
 		if fi, err := os.Lstat(p); err != nil || fi.Mode()&os.ModeSymlink == 0 {
 			t.Errorf("%s not linked: fi=%v err=%v", p, fi, err)
@@ -255,5 +255,22 @@ func TestSyncCanonicalSkillsErrors(t *testing.T) {
 	writeTestFile(t, filepath.Join(home, ".toolkitbox", "skills", "alpha", "SKILL.md"), "---\nname: alpha\ndescription: a\n---\n")
 	if _, err := sc.SyncCanonicalSkills(SyncSkillsOptions{Tools: []string{"nope"}}); err == nil || !strings.Contains(err.Error(), "unknown tool") {
 		t.Errorf("unknown tool error = %v", err)
+	}
+}
+
+func TestSyncCanonicalSkillsPrefersSharedAgentsDir(t *testing.T) {
+	home, _ := setupSkillSyncHome(t)
+	// cursor + openhands both document ~/.agents/skills; one shared link should cover both.
+	sc := NewWithHome(home)
+	if err := sc.ScanAll(); err != nil {
+		t.Fatal(err)
+	}
+	changes, err := sc.SyncCanonicalSkills(SyncSkillsOptions{DryRun: true, Tools: []string{"cursor", "openhands"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	links := changesByAction(changes, "link")
+	if len(links) != 1 || !strings.Contains(links[0].Link, filepath.Join(".agents", "skills", "alpha")) {
+		t.Fatalf("expected one shared .agents/skills link, got %+v", links)
 	}
 }

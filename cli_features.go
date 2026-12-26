@@ -327,3 +327,96 @@ func displayHomePath(p string) string {
 	}
 	return p
 }
+
+// runImportRemoteSkill explicitly copies one Skills-over-MCP skill into the
+// canonical skills source after fetching it over the server connection.
+func runImportRemoteSkill(args []string) int {
+	var pos []string
+	toolFilter := ""
+	if i := indexOfArg(args, "--tool"); i >= 0 && i+1 < len(args) {
+		toolFilter = args[i+1]
+	}
+	skipNext := false
+	for _, a := range args {
+		if skipNext {
+			skipNext = false
+			continue
+		}
+		if a == "--tool" {
+			skipNext = true
+			continue
+		}
+		if strings.HasPrefix(a, "-") {
+			continue
+		}
+		pos = append(pos, a)
+	}
+	// args passed without the leading "import-remote" if called directly
+	if len(pos) > 0 && pos[0] == "import-remote" {
+		pos = pos[1:]
+	}
+	if len(pos) < 2 {
+		fmt.Fprintln(os.Stderr, "usage: toolkitbox skills import-remote <server> <skill> [--tool <tool>] [--project] [--force] [--json]")
+		return 2
+	}
+	serverName, skillName := pos[0], pos[1]
+	sc := scanner.New()
+	if err := sc.ScanAll(); err != nil {
+		fmt.Fprintln(os.Stderr, "scan failed:", err)
+		return 1
+	}
+	var match *config.MCPServer
+	var choices []string
+	for i := range sc.MCPServers() {
+		m := sc.MCPServers()[i]
+		if m.Name != serverName {
+			continue
+		}
+		if toolFilter != "" && m.Tool != toolFilter {
+			continue
+		}
+		choices = append(choices, m.Tool)
+		if match == nil {
+			cp := m
+			match = &cp
+		}
+	}
+	if match == nil {
+		fmt.Fprintf(os.Stderr, "no MCP server %q found", serverName)
+		if toolFilter != "" {
+			fmt.Fprintf(os.Stderr, " in tool %q", toolFilter)
+		}
+		fmt.Fprintln(os.Stderr)
+		return 1
+	}
+	if toolFilter == "" && len(choices) > 1 {
+		fmt.Fprintf(os.Stderr, "server %q exists in multiple tools (%s); pass --tool <tool>\n", serverName, strings.Join(choices, ", "))
+		return 2
+	}
+	content, uri, err := scanner.FetchRemoteSkill(*match, skillName)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "fetch failed:", err)
+		return 1
+	}
+	out, err := scanner.SaveRemoteSkill(sc.Home(), "", *match, skillName, content, uri, hasArg("--project"), hasArg("--force"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "save failed:", err)
+		return 1
+	}
+	if hasArg("--json") {
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"path": out, "server": serverName, "tool": match.Tool, "skill": skillName, "uri": uri})
+		return 0
+	}
+	fmt.Printf("Imported remote skill %s from %s/%s into %s\n", skillName, match.Tool, serverName, out)
+	fmt.Println("Review SKILL.md and .toolkitbox-origin.json before syncing or using it.")
+	return 0
+}
+
+func indexOfArg(args []string, target string) int {
+	for i, a := range args {
+		if a == target {
+			return i
+		}
+	}
+	return -1
+}
