@@ -245,6 +245,13 @@ func init() {
 		m.requestSkillsUpdate()
 		return nil
 	}}, "U")
+	defCommand(command{name: "ai.explain", title: "Explain audit with AI", desc: "optional: send redacted audit findings to configured provider (Ollama/OpenAI-compatible)", run: func(m *Model) tea.Cmd {
+		return m.openAIExplain()
+	}}, "!")
+	defCommand(command{name: "settings.open", title: "Settings", desc: "theme, appearance (auto/dark/light), probe workers, backup retention", run: func(m *Model) tea.Cmd {
+		m.openSettings()
+		return nil
+	}}, ",")
 	defCommand(command{name: "palette", title: "Command palette", desc: "command palette (all actions)",
 		run: func(m *Model) tea.Cmd { return m.openPalette() }}, ":", "ctrl+k")
 	defCommand(command{name: "clear", title: "Clear messages", desc: "clear active filter, else dismiss status/error",

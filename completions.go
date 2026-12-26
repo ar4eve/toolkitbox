@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-const completionCommands = "audit doctor check history restore trust canonical skills completions demo help version"
+const completionCommands = "audit doctor check explain history restore trust canonical skills completions demo help version"
 
 const completionFlags = "--help --version --json --audit --health --strict --jsonl --demo --show-secrets " +
 	"--doctor --check --project-dir --find-tool --registry-search --registry-install --stack-apply " +

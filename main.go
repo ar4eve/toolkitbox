@@ -34,6 +34,7 @@ Usage:
   toolkitbox --export-canonical [--project]   seed canonical.json from current snapshot
   toolkitbox --sync-canonical [--dry-run] [--profile name] [--tools a,b] [--diff]  push canonical → tools
   toolkitbox --sync-skills [--dry-run] [--project] [--tools a,b] [--json] [--force]  link canonical skills
+  toolkitbox explain [question] [--json]   optional AI explanation of audit findings
   toolkitbox skills import-remote <server> <skill> [--tool t] [--project] [--force]  import a skills-over-MCP skill
   toolkitbox --profile-list | --profile-use name | --profile-delete name
   toolkitbox --profile-set name --servers a,b [--profile-tools claude,cursor] [--profile-desc text]
@@ -41,6 +42,7 @@ Usage:
   toolkitbox --validate-canonical | canonical validate   check canonical.json and profiles
   toolkitbox --find-tool query   search tool names discovered by health probes (baseline)
   toolkitbox doctor --tool name  diagnose config, env, command, and health for one client
+  toolkitbox explain [question] [--json]  optional AI explanation of audit findings (configure AI in , Settings)
   toolkitbox --registry-search q | --registry-install name   official MCP Registry (canonical-first)
   toolkitbox --stack-apply name [--dry-run]   apply profile MCP + skill + agent stack
   toolkitbox history | show id | restore id [--force]   persistent action log and rollback
@@ -92,12 +94,13 @@ Flags:
   --version, -v           version
 
 Settings: ~/.toolkitbox/config.json (optional; env vars override; invalid file warns)
-  {"theme":"nord","follow_bg":false,"probe_workers":4,"backup_retention":10,"default_profile":""}
+  {"theme":"storm","mode":"auto","probe_workers":4,"backup_retention":10,"default_profile":""}
 
 TUI keys:
   1-6/t/m/s/A/E/6 switch tabs   / filter   x/X mark/clear   a toggle marked/all   H health   ctrl+h health all
   n add server   e edit server/error   d remove canonical server   c adopt as canonical   I import server JSON
   N server presets   C init project canonical   f tool filter (picker from probed tools)   P profiles (e edits)
+  , settings (theme, appearance auto/dark/light, AI provider, probe workers, backup retention)
   l command log   u/ctrl+r undo/redo (sync batches and skill ops are one step)   S/Ctrl+S sync preview/apply (d full diff)
   B marketplace   R remove skill   U update skills (snapshot + undoable)   v replace secret literal (canonical or client)
   : palette
@@ -109,6 +112,8 @@ TTY fallback:
 Env:
   NO_COLOR=1              disable colors (respects lipgloss)
   TOOLKITBOX_THEME=name   palette: storm (default), catppuccin-mocha, tokyonight, nord
+  TOOLKITBOX_APPEARANCE=auto|dark|light  override settings appearance
+  TOOLKITBOX_AI_API_KEY   optional API key for the AI explainer (also OPENAI_API_KEY / OPENROUTER_API_KEY)
   TOOLKITBOX_FOLLOW_BG=0  pin startup palette (ignore live terminal bg probes: Warp)
   EDITOR                  used with 'e' in Errors tab to open failing config
   TOOLKITBOX_ALLOW_COMMENT_STRIP=1  allow stripping // comments on toggle (unsafe)
@@ -398,6 +403,8 @@ func main() {
 			os.Exit(runRestore(id))
 		case "trust":
 			os.Exit(runTrust(os.Args[2:]))
+		case "explain":
+			os.Exit(runExplain(os.Args[2:]))
 		}
 	}
 	if hasArg("--history") {

@@ -6,6 +6,26 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-27
+
+### Added
+
+- Settings overlay (`,`): live theme picker (storm, catppuccin-mocha,
+  tokyonight, nord), appearance auto/dark/light, optional AI provider, probe
+  workers, and backup retention, persisted to `~/.toolkitbox/config.json`
+  (0600).
+- Transparent modal dialogs: removed the solid dialog surface so dark and
+  light terminals have one uniform background with no mismatched boxes behind
+  text or dialogs.
+- Optional AI audit explainer (`!` in the TUI, `toolkitbox explain [question]
+  [--json]`) with local Ollama, OpenAI, OpenRouter, and custom
+  OpenAI-compatible providers. Sends only redacted audit metadata, never
+  secret values, keeps keys in environment variables, rejects plaintext
+  remote endpoints, and never edits configs.
+- Light and dark VHS demo recordings (`assets/demo.gif`,
+  `assets/demo-light.gif`) and `docs/ai-assistant.md` design notes covering
+  the optional AI explainer and privacy model.
+
 ### Documentation
 
 - Added a real terminal demo recording (`assets/demo.gif`) generated with VHS
@@ -105,7 +125,8 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.3
 [0.2.2]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.2
 [0.2.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.1
 [0.2.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.0

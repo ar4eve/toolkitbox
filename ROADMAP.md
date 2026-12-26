@@ -14,6 +14,8 @@ surface area.
   changed-target warnings
 - Skills-over-MCP import from the TUI, capability badges, remote/local skill
   collision audit, and read-only Claude plugin inventory
+- Settings overlay with theme and appearance controls, transparent surfaces
+  that match both dark and light terminals, and optional AI audit explainer
 - Cross-platform CI matrix, govulncheck, CodeQL, and OpenSSF Scorecard
 
 ## Next

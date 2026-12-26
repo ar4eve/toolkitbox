@@ -107,6 +107,10 @@ func (m Model) View() tea.View {
 		content = m.centered(m.remoteSkillsView())
 	case m.showPlugins:
 		content = m.centered(m.pluginsView())
+	case m.showSettings:
+		content = m.centered(m.settingsView())
+	case m.showAI:
+		content = m.centered(m.aiView())
 	case m.showWelcome:
 		content = m.centered(m.welcomeView())
 	case m.showHelp:

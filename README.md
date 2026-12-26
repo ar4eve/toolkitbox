@@ -11,7 +11,7 @@
 
 ![Toolkitbox terminal demo](assets/demo.gif)
 
-*Real terminal demo recorded with VHS. Try it yourself with `toolkitbox --demo`.*
+*Real terminal demo recorded with VHS. Try it yourself with `toolkitbox --demo`. Light theme recording: [assets/demo-light.gif](assets/demo-light.gif).*
 
 Static preview: [assets/toolkitbox-preview-v2.svg](assets/toolkitbox-preview-v2.svg).
 
@@ -28,6 +28,10 @@ gateway. Toolkitbox manages configuration; your agents keep doing the work.
 
 - **Try it safely**: `toolkitbox --demo` opens the full TUI against disposable
   sample configs without touching your real home directory.
+- **Dark, light, and auto themes**: press `,` for Settings to switch Storm,
+  Catppuccin Mocha, TokyoNight, or Nord, pin Dark/Light, or follow the
+  terminal background. All chrome and dialogs are transparent, so both dark
+  and light terminals keep one uniform background with no mismatched boxes.
 - **26 coding agents and CLIs** detected from config files and installed
   binaries, including Claude Code, Codex, Cursor, Gemini CLI, OpenCode,
   Antigravity, Kiro, Junie, Amp, Warp, OpenHands, Hermes Agent, Vibe, and
@@ -42,6 +46,11 @@ gateway. Toolkitbox manages configuration; your agents keep doing the work.
   and link shared canonical skills into client directories.
 - **Skills over MCP**: see remote skills advertised by MCP servers during a
   health check, read-only and origin-scoped, with explicit import.
+- **Optional AI explainer**: press `!` or run `toolkitbox explain` to ask a
+  local Ollama model or an OpenAI-compatible endpoint to explain audit findings.
+  It sends only a redacted audit report on demand, never env/header values,
+  and keeps API keys in environment variables. See
+  [docs/ai-assistant.md](docs/ai-assistant.md).
 - **Audit and safety**: drift, plaintext secret references, OAuth-required
   servers, tool-budget and context-budget warnings, plugin conflicts, remote
   skill collisions, skill and agent validation, backups, snapshots, and
@@ -62,7 +71,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.2.2 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.2.3 --dir /usr/local/bin
 ```
 
 ### Prebuilt binaries
@@ -120,15 +129,15 @@ scoop install toolkitbox
 Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.2/toolkitbox_0.2.2_amd64.deb
-sudo dpkg -i toolkitbox_0.2.2_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.3/toolkitbox_0.2.3_amd64.deb
+sudo dpkg -i toolkitbox_0.2.3_amd64.deb
 ```
 
 Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.2/toolkitbox-0.2.2-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.2.2-1.x86_64.rpm
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.3/toolkitbox-0.2.3-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.2.3-1.x86_64.rpm
 ```
 
 ### Go install
@@ -448,6 +457,10 @@ shared process global.
 | `v` | Replace env/header secret literal in canonical.json or the selected client config with `${VAR}` (Audit tab) |
 | `R` / `U` | Remove selected skill / update installed skills via skills CLI (Skills tab; snapshotted, rollback + undo) |
 | `P` | Profiles manager: activate, create from marked/listed MCPs, `e` edits name/description/servers/target tools, delete |
+| `,` | Settings: theme, appearance (auto/dark/light), AI provider, probe workers, backup retention |
+| `!` | Explain audit with AI (optional; configured provider, redacted findings only) |
+| `T` | Import a remote Skills-over-MCP skill from the selected probed server (MCPs tab) |
+| `O` | Claude Code plugin inventory (read-only; bundled MCP servers, skills, agents) |
 | `l` | Command log (apply / undo / redo history, scrollable) |
 | `u` / `ctrl+r` | Undo / redo last change (one sync or skill operation is one step) |
 | `S` / `ctrl+s` | Canonical sync preview / apply (`ctrl+s` previews first; `d` toggles full diff; apply is one undoable batch) |
@@ -480,7 +493,9 @@ make build-all
 - **Audit & Hygiene**: Read-only findings for scan errors, drift, plaintext secrets (env, headers, args, URL query, and canonical.json), health failures/regressions, OAuth requirements, tool budget, and skill/agent duplicates or invalid frontmatter; the Audit tab (`6`) surfaces findings with remediation, `v` replaces env/header literals in canonical.json or the selected client config, regressions persist across restarts, and secret servers are flagged in the MCP list
 - **Health Checks**: MCP 2026-07-28 stateless `server/discover` and `tools/list` probes with automatic legacy `initialize` fallback over stdio and HTTP; captures capabilities, extensions, instructions, tool names/schemas, and Skills over MCP metadata; `ctrl+h` probes listed/marked servers concurrently and updates the last-known-good regression baseline
 - **Marketplace & Skills**: Search skills.sh, install with a scope (project/global) and agent-directory picker (`npx skills add ...`), remove a selected skill (`R`), and update installed skills (`U`); install/remove/update snapshot skill directories, roll back on failure, and undo/redo as one history entry
-- **Settings & Diagnostics**: Optional `~/.toolkitbox/config.json` for theme, background following, probe workers, backup retention (per home), and a default canonical profile; invalid settings warn instead of silently defaulting. `doctor` shows effective settings, scope, profiles, validation, baseline, and counts; `canonical validate` and `check --project` support CI
+- **Settings & Diagnostics**: Press `,` for the Settings overlay with live theme preview (storm, catppuccin-mocha, tokyonight, nord), appearance (auto/dark/light), optional AI provider, probe workers, and backup retention. Settings persist to `~/.toolkitbox/config.json` (0600); invalid settings warn instead of silently defaulting. `doctor` shows effective settings, scope, profiles, validation, baseline, and counts; `canonical validate` and `check --project` support CI
+- **Themes and Backgrounds**: All chrome, tables, and dialogs are transparent so the terminal owns the surface in both dark and light themes. Only selection rows, the logo badge, and active buttons carry the accent background. `TOOLKITBOX_APPEARANCE=auto|dark|light` overrides the saved appearance, and `TOOLKITBOX_THEME` picks the palette family
+- **Optional AI Explainer**: `!` in the TUI or `toolkitbox explain [question] [--json]` sends the static, redacted audit report to a configured provider (Ollama locally by default, OpenAI, OpenRouter, or a custom OpenAI-compatible endpoint) and prints an ordered fix plan. It never runs health probes, never changes files, and never sends env/header secret values
 - **Safety**: Atomic writes, 0600 backups with rotation, comment-aware refusals, transactional sync undo, skill-operation snapshots, schema-versioned canonical files, undo/redo across rescans, and a scrollable command log (`l`)
 
 ## Troubleshooting
@@ -578,6 +593,56 @@ support ongoing maintenance and new agent adapters through
 Sponsorship is optional. Bug reports, documentation fixes, and well-tested
 pull requests are equally valuable.
 
+## Themes and Appearance
+
+Toolkitbox follows the terminal background on startup and on live OSC 11
+probes by default. Open Settings with `,` to change:
+
+- **Theme**: `storm` (default), `catppuccin-mocha`, `tokyonight`, `nord`
+- **Appearance**: `Auto` (follow terminal), `Dark` (pinned), `Light` (pinned)
+- **AI assistant**: Off, Ollama (local), OpenAI, OpenRouter (custom via config)
+- **Probe workers**: 1-16
+- **Backup retention**: 1-100 per config file
+
+Changes apply live and save to `~/.toolkitbox/config.json` with mode `0600`.
+Environment overrides remain available: `TOOLKITBOX_THEME`,
+`TOOLKITBOX_APPEARANCE=auto|dark|light`, and `TOOLKITBOX_FOLLOW_BG=0`.
+
+All chrome, table cells, and modal dialogs render with the terminal
+background, so dark and light terminals do not show mismatched rectangles
+behind text or inside dialogs.
+
+## Optional AI Assistant
+
+The AI helper is off by default. It exists for one bounded task: explaining
+the local audit report and turning it into an ordered fix plan.
+
+```bash
+toolkitbox explain "What should I fix first?"
+toolkitbox explain --json
+```
+
+Configure it with `,` then **AI assistant**, or in
+`~/.toolkitbox/config.json`:
+
+```json
+{
+  "ai_provider": "ollama",
+  "ai_base_url": "http://127.0.0.1:11434/v1",
+  "ai_model": "llama3.2"
+}
+```
+
+Providers: `ollama` (local, no key), `openai` (`OPENAI_API_KEY`),
+`openrouter` (`OPENROUTER_API_KEY`), and `custom` (set `ai_base_url` and
+`ai_model`; key from `TOOLKITBOX_AI_API_KEY`). API keys are read from the
+environment and never written to `config.json`. Remote endpoints must use
+HTTPS; plaintext HTTP is only allowed for loopback hosts. Only finding
+metadata and messages are sent, never config values or secret values, and
+the model cannot modify files. See
+[docs/ai-assistant.md](docs/ai-assistant.md) for the AI
+privacy and safety design.
+
 ## Contributing
 
 Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md)
@@ -598,7 +663,9 @@ instead of public issues. See [SECURITY.md](SECURITY.md).
 Toolkitbox runs locally with no telemetry or accounts. The documentation site
 has no analytics, cookies, or trackers. See the
 [privacy policy](https://ar4eve.github.io/toolkitbox/privacy.html) for details
-on the website and the application's explicit network actions.
+on the website and the application's explicit network actions, including the
+opt-in AI explainer which sends a redacted audit report only when you invoke
+it.
 
 ## License
 

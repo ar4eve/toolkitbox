@@ -38,6 +38,8 @@ const (
 	overlayConfirm
 	overlayRemoteSkills
 	overlayPlugins
+	overlaySettings
+	overlayAI
 )
 
 // overlayFrame records what had focus before the overlay opened so
@@ -50,7 +52,7 @@ type overlayFrame struct {
 // overlayOpen reports modal state: any overlay owns the screen and the
 // base layer is inert.
 func (m Model) overlayOpen() bool {
-	return m.showPalette || m.showDetail || m.showMarket || m.showInstall || m.showServerEdit || m.showServerImport || m.showPresets || m.showSync || m.showProfiles || m.showLog || m.showToolFilter || m.showHelp || m.showConfirm || m.showWelcome || m.showRemoteSkills || m.showPlugins
+	return m.showPalette || m.showDetail || m.showMarket || m.showInstall || m.showServerEdit || m.showServerImport || m.showPresets || m.showSync || m.showProfiles || m.showLog || m.showToolFilter || m.showHelp || m.showConfirm || m.showWelcome || m.showRemoteSkills || m.showPlugins || m.showSettings || m.showAI
 }
 
 // openOverlay shows one overlay, saving focus first.
@@ -88,6 +90,10 @@ func (m *Model) openOverlay(o overlay) {
 		m.showRemoteSkills = true
 	case overlayPlugins:
 		m.showPlugins = true
+	case overlaySettings:
+		m.showSettings = true
+	case overlayAI:
+		m.showAI = true
 	}
 }
 
@@ -124,6 +130,10 @@ func (m Model) topOverlay() (overlay, bool) {
 		return overlayRemoteSkills, true
 	case m.showPlugins:
 		return overlayPlugins, true
+	case m.showSettings:
+		return overlaySettings, true
+	case m.showAI:
+		return overlayAI, true
 	}
 	return 0, false
 }
@@ -185,6 +195,10 @@ func (m *Model) closeTopOverlay() {
 		m.showRemoteSkills = false
 	case overlayPlugins:
 		m.showPlugins = false
+	case overlaySettings:
+		m.showSettings = false
+	case overlayAI:
+		m.showAI = false
 	}
 }
 
@@ -275,6 +289,12 @@ func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.showRemoteSkills {
 		return m.remoteSkillsKey(msg)
+	}
+	if m.showSettings {
+		return m.settingsKey(msg)
+	}
+	if m.showAI {
+		return m.aiKey(msg)
 	}
 	if m.showPlugins {
 		return m.pluginsKey(msg)

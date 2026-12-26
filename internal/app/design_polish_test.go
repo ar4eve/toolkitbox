@@ -6,6 +6,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
+	"github.com/ar4eve/toolkitbox/internal/settings"
 )
 
 // overlayBuilders returns every modal state at the requested size. The
@@ -63,6 +64,18 @@ func overlayBuilders() map[string]func(t *testing.T, w, h int) Model {
 		"log": func(t *testing.T, w, h int) Model {
 			m := makeBase(t, w, h)
 			m.showLog = true
+			return m
+		},
+		"settings": func(t *testing.T, w, h int) Model {
+			m := makeBase(t, w, h)
+			m.openSettings()
+			m.settingsSel = 1
+			return m
+		},
+		"ai_setup": func(t *testing.T, w, h int) Model {
+			m := makeBase(t, w, h)
+			m.prefs = settings.Normalize(m.prefs)
+			_ = m.openAIExplain()
 			return m
 		},
 	}

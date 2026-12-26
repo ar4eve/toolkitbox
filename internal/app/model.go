@@ -133,6 +133,16 @@ type Model struct {
 	remoteSkillSel    int
 	showPlugins       bool
 	pluginSel         int
+	showSettings      bool
+	settingsSel       int
+	showAI            bool
+	aiLines           []string
+	aiErr             string
+	aiLoading         bool
+	aiScroll          int
+	aiProvider        string
+	prefs             settings.Settings
+	terminalDark      bool
 	showConfirm       bool
 	showDetail        bool
 	// overlays is the dialog stack (see dialog.go): open/close go
@@ -365,6 +375,16 @@ func newModel(home string, demo bool) Model {
 	if st.Theme != "" && strings.TrimSpace(os.Getenv("TOOLKITBOX_THEME")) == "" {
 		styles.SetTheme(st.Theme)
 	}
+	if envMode := strings.TrimSpace(os.Getenv("TOOLKITBOX_APPEARANCE")); envMode != "" {
+		st.Mode = settings.NormalizeMode(envMode)
+	}
+	terminalDark := styles.IsDark()
+	switch st.Mode {
+	case "dark":
+		styles.SetDark(true)
+	case "light":
+		styles.SetDark(false)
+	}
 	spin := spinner.New(
 		spinner.WithSpinner(spinner.Line),
 		spinner.WithStyle(styles.StatusHint),
@@ -399,7 +419,9 @@ func newModel(home string, demo bool) Model {
 		inspectVP:        viewport.New(),
 		helpVP:           viewport.New(),
 		marks:            map[string]bool{},
-		pinBG:            !st.FollowBackground(),
+		pinBG:            st.Mode != "auto" || !st.FollowBackground(),
+		prefs:            st,
+		terminalDark:     terminalDark,
 		probeWorkers:     st.ProbeWorkers,
 		auditMemo:        &auditMemo{},
 	}
@@ -442,11 +464,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.BackgroundColorMsg:
 		// Live theme follow: rebuild the palette and refresh the
 		// stateful components (tables re-style on every render).
-		// Warp answers the OSC 11 probe with its own theme color, which
-		// can contradict the app palette mid-session — pin with
-		// TOOLKITBOX_FOLLOW_BG=0 to keep the startup theme.
-		if os.Getenv("TOOLKITBOX_FOLLOW_BG") != "0" && !m.pinBG {
-			styles.SetDark(msg.IsDark())
+		// A pinned appearance (Settings Dark/Light or legacy
+		// TOOLKITBOX_FOLLOW_BG=0) keeps the palette the user chose.
+		m.terminalDark = msg.IsDark()
+		if m.prefs.Mode == "auto" && os.Getenv("TOOLKITBOX_FOLLOW_BG") != "0" && !m.pinBG {
+			styles.SetDark(m.terminalDark)
 			m.refreshComponentStyles()
 		}
 		return m, nil
@@ -518,6 +540,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.statusMsg = msg.name + " health unknown: " + msg.msg
 			return m, m.showToast("", m.statusMsg, toastInfo, 0)
 		}
+
+	case aiExplainDoneMsg:
+		m.aiLoading = false
+		if msg.err != "" {
+			m.aiErr = msg.err
+			m.aiLines = nil
+		} else {
+			m.aiErr = ""
+			m.aiLines = strings.Split(msg.answer, "\n")
+		}
+		m.aiScroll = 0
+		m.clampAIScroll()
+		return m, nil
 
 	case remoteSkillDoneMsg:
 		if msg.err != nil {

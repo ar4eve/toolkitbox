@@ -140,13 +140,11 @@ func IsDark() bool {
 }
 
 func buildStyles() {
-	// Warp-proof rule: the terminal owns the background. All chrome
-	// styles are transparent (foreground only) so Warp / themed /
-	// blurred terminals render one uniform surface. Only selection
-	// elements (SelRow, LogoBadge, ButtonActive) and the floating
-	// DialogBox carry a solid background — and dialog innards stay
-	// transparent so they inherit the dialog surface instead of
-	// punching black boxes into it.
+	// Warp-proof rule: the terminal owns the background. Every chrome
+	// style is transparent (foreground only) so dark and light terminal
+	// themes render one uniform surface with no mismatched rectangles
+	// behind text or inside dialogs. Only selection elements (SelRow,
+	// LogoBadge, ButtonActive) carry the accent background.
 	AppStyle = lipgloss.NewStyle().
 		Foreground(Text)
 
@@ -316,8 +314,7 @@ func buildStyles() {
 	DialogBox = lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(BorderFocus).
-		Padding(1, 2).
-		Background(BgSurface)
+		Padding(1, 2)
 
 	ButtonActive = lipgloss.NewStyle().
 		Foreground(BgBase).
