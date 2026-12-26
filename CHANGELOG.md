@@ -6,6 +6,17 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+### Documentation
+
+- Added a real terminal demo recording (`assets/demo.gif`) generated with VHS
+  from `toolkitbox --demo`, with the reproducible tape at `docs/demo.tape`.
+- Refreshed the GitHub Pages site for v0.2.2 with the animated demo, install
+  tabs, feature sections, 26 supported agents, documentation and community
+  links, sponsor section, and current release assets.
+- Added a privacy policy covering the static GitHub Pages site and the
+  local-first application, plus a custom 404 page, favicon, `robots.txt`,
+  `sitemap.xml`, canonical URLs, and social metadata.
+
 ## [0.2.2] - 2026-12-26
 
 ### Added
