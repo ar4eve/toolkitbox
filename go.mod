@@ -1,6 +1,6 @@
 module github.com/ar4eve/toolkitbox
 
-go 1.26.0
+go 1.26.1
 
 require (
 	charm.land/bubbles/v2 v2.2.2

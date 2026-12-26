@@ -11,6 +11,8 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      PACKAGING_TOKEN: ${{ secrets.PACKAGING_TOKEN }}
     steps:
       - uses: actions/checkout@v7
 
@@ -56,9 +58,7 @@ jobs:
           cat checksums.txt
 
       - name: Update distribution taps
-        if: ${{ secrets.PACKAGING_TOKEN != '' }}
-        env:
-          PACKAGING_TOKEN: ${{ secrets.PACKAGING_TOKEN }}
+        if: env.PACKAGING_TOKEN != ''
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           python3 scripts/update_packaging.py "$VERSION" checksums.txt

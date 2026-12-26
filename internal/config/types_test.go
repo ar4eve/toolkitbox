@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -60,6 +61,9 @@ func TestToolDefinitionsCountAndLookup(t *testing.T) {
 }
 
 func TestEnsureDirsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows does not honor POSIX directory permission bits")
+	}
 	home := t.TempDir()
 	if err := EnsureDirs(home); err != nil {
 		t.Fatal(err)
