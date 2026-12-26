@@ -1,0 +1,30 @@
+{
+  "version": "0.2.1",
+  "description": "Terminal dashboard for managing MCP servers, skills, and agents across 26 AI coding tools.",
+  "homepage": "https://github.com/ar4eve/toolkitbox",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/ar4eve/toolkitbox/releases/download/v0.2.1/toolkitbox-windows-amd64.exe#/toolkitbox.exe",
+      "hash": "e71b2d5e317807df9b97820331043074acd4a3709cacafb5309a850079d1d441"
+    },
+    "arm64": {
+      "url": "https://github.com/ar4eve/toolkitbox/releases/download/v0.2.1/toolkitbox-windows-arm64.exe#/toolkitbox.exe",
+      "hash": "9e63ab4c48f0297dc86cac497d84602a971c80cd4c44b9d618be94057792f807"
+    }
+  },
+  "bin": "toolkitbox.exe",
+  "checkver": {
+    "github": "https://github.com/ar4eve/toolkitbox"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/ar4eve/toolkitbox/releases/download/v$version/toolkitbox-windows-amd64.exe#/toolkitbox.exe"
+      },
+      "arm64": {
+        "url": "https://github.com/ar4eve/toolkitbox/releases/download/v$version/toolkitbox-windows-arm64.exe#/toolkitbox.exe"
+      }
+    }
+  }
+}
