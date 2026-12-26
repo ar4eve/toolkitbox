@@ -104,6 +104,11 @@ func SearchMarketplace(query string, limit int) ([]MarketplaceItem, error) {
 	return fetchMarketplace(legacy)
 }
 
+// HasSkillsAuditToken reports whether a skills.sh API token is configured.
+func HasSkillsAuditToken() bool {
+	return skillsAPIToken() != ""
+}
+
 func skillsAPIToken() string {
 	for _, k := range []string{"SKILLS_SH_TOKEN", "VERCEL_OIDC_TOKEN"} {
 		if v := strings.TrimSpace(os.Getenv(k)); v != "" {

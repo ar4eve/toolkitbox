@@ -450,7 +450,7 @@ func detailMCP(m Model, idx, w int) []string {
 				}
 				lines = append(lines, kv("●", label, w)...)
 			}
-			lines = append(lines, styles.PanelMeta.Render("read-only · origin-scoped, import explicitly before use"))
+			lines = append(lines, styles.PanelMeta.Render("read-only · import explicitly: toolkitbox skills import-remote "+s.Name+" <skill>"))
 		}
 	}
 	if checked := m.sc.HealthCheckedAt(s); !checked.IsZero() {

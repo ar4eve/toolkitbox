@@ -393,12 +393,23 @@ MIT
   instructions, and **Skills over MCP** metadata (`skills/list`, extension
   `io.modelcontextprotocol/skills`). Remote skills show in MCP inspect as
   read-only, origin-scoped entries; they are never auto-imported or run.
+  Import one explicitly with `toolkitbox skills import-remote <server> <skill>`
+  (flags: `--tool`, `--project`, `--force`, `--json`). The import writes
+  `SKILL.md` plus `.toolkitbox-origin.json` and refuses to overwrite an
+  existing canonical skill by default.
 - Claude Code plugins under `~/.claude/plugins/` are inventoried read-only
   (name, version, bundled MCP servers, skills, agents). Audit warns with a
   `plugin_shadow` finding when a plugin MCP server is also defined directly.
 - The Skills marketplace uses the skills.sh v1 API when `SKILLS_SH_TOKEN` or
   `VERCEL_OIDC_TOKEN` is set, falls back to the legacy public endpoint, and
-  exposes `FetchSkillAudit` (`/api/v1/skills/audit/...`). Install picker shows
-  curated/audit badges when search results provide them.
+  fetches `/api/v1/skills/audit/...` asynchronously when opening the install
+  picker. The picker shows the audit status/summary (or explains how to enable
+  it) alongside curated badges.
+- Canonical skill sync prefers the shared `~/.agents/skills/` (or project
+  `.agents/skills/`) directory when a client documents reading it, so one
+  shared symlink covers multiple agents instead of duplicating per-tool links.
+- OpenClaw JSON5 configs support comments, single-quoted strings, unquoted
+  keys, and trailing commas for scanning; writes are refused when JSON5
+  normalization was required so original formatting is never destroyed.
 - The skills CLI agent mapping now includes Amp, Antigravity CLI, Junie, Kiro
   CLI, Mistral Vibe, OpenClaw, OpenHands, Warp, and Hermes Agent.

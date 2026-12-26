@@ -254,8 +254,8 @@ func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if it.Source == "" {
 				return m, nil
 			}
-			m.openInstallOptions(it)
-			return m, nil
+			cmd := m.openInstallOptions(it)
+			return m, cmd
 		}
 		return m, nil
 	}

@@ -71,6 +71,113 @@ func stripJSONComments(content string) (string, bool) {
 	return b.String(), hasComments
 }
 
+// normalizeJSON5 handles the JSON5 subset used by agent configs: single
+// quoted strings, unquoted object keys, and trailing commas. It returns
+// changed=true when normalization was needed; callers treat that like
+// comments so writes never destroy the original JSON5 formatting.
+func normalizeJSON5(raw string) (string, bool) {
+	var b strings.Builder
+	b.Grow(len(raw) + 16)
+	changed := false
+	i := 0
+	for i < len(raw) {
+		c := raw[i]
+		switch {
+		case c == '"':
+			b.WriteByte(c)
+			i++
+			for i < len(raw) {
+				b.WriteByte(raw[i])
+				if raw[i] == '\\' && i+1 < len(raw) {
+					i++
+					b.WriteByte(raw[i])
+					i++
+					continue
+				}
+				if raw[i] == '"' {
+					i++
+					break
+				}
+				i++
+			}
+		case c == '\'':
+			changed = true
+			b.WriteByte('"')
+			i++
+			for i < len(raw) {
+				ch := raw[i]
+				if ch == '\\' && i+1 < len(raw) {
+					n := raw[i+1]
+					switch n {
+					case '\'':
+						b.WriteByte('\'')
+					case '"':
+						b.WriteString(`\"`)
+					default:
+						b.WriteByte('\\')
+						b.WriteByte(n)
+					}
+					i += 2
+					continue
+				}
+				if ch == '\'' {
+					b.WriteByte('"')
+					i++
+					break
+				}
+				if ch == '"' {
+					b.WriteString(`\"`)
+				} else {
+					b.WriteByte(ch)
+				}
+				i++
+			}
+		case isJSON5IdentStart(c):
+			start := i
+			i++
+			for i < len(raw) && isJSON5IdentPart(raw[i]) {
+				i++
+			}
+			j := i
+			for j < len(raw) && (raw[j] == ' ' || raw[j] == '\t' || raw[j] == '\n' || raw[j] == '\r') {
+				j++
+			}
+			if j < len(raw) && raw[j] == ':' {
+				changed = true
+				b.WriteByte('"')
+				b.WriteString(raw[start:i])
+				b.WriteByte('"')
+			} else {
+				b.WriteString(raw[start:i])
+			}
+		case c == ',':
+			j := i + 1
+			for j < len(raw) && (raw[j] == ' ' || raw[j] == '\t' || raw[j] == '\n' || raw[j] == '\r') {
+				j++
+			}
+			if j < len(raw) && (raw[j] == '}' || raw[j] == ']') {
+				changed = true
+				i++
+				continue
+			}
+			b.WriteByte(c)
+			i++
+		default:
+			b.WriteByte(c)
+			i++
+		}
+	}
+	return b.String(), changed
+}
+
+func isJSON5IdentStart(c byte) bool {
+	return c == '_' || c == '$' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+func isJSON5IdentPart(c byte) bool {
+	return isJSON5IdentStart(c) || (c >= '0' && c <= '9') || c == '-' || c == '.'
+}
+
 func decodeJSON(content []byte, allowComments bool) (map[string]any, bool, error) {
 	raw := string(content)
 	hadComments := false
@@ -85,6 +192,11 @@ func decodeJSON(content []byte, allowComments bool) (map[string]any, bool, error
 	}
 	var data map[string]any
 	if err := json.Unmarshal([]byte(raw), &data); err != nil {
+		if norm, changed := normalizeJSON5(raw); changed {
+			if err2 := json.Unmarshal([]byte(norm), &data); err2 == nil {
+				return data, true, nil
+			}
+		}
 		return nil, hadComments, err
 	}
 	return data, hadComments, nil

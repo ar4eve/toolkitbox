@@ -82,14 +82,35 @@ func (s *Scanner) skillSyncTargets(opts SyncSkillsOptions) ([]skillTarget, error
 			if len(def.ProjectSkillsDirs) == 0 {
 				continue
 			}
-			rel := strings.TrimSuffix(def.ProjectSkillsDirs[0], "/")
-			dir = filepath.Join(s.projectRoot, filepath.FromSlash(rel))
+			shared := filepath.Join(s.projectRoot, ".agents", "skills")
+			for _, rel := range def.ProjectSkillsDirs {
+				cand := filepath.Join(s.projectRoot, filepath.FromSlash(strings.TrimSuffix(rel, "/")))
+				if filepath.Clean(cand) == shared {
+					dir = shared
+					break
+				}
+			}
+			if dir == "" {
+				rel := strings.TrimSuffix(def.ProjectSkillsDirs[0], "/")
+				dir = filepath.Join(s.projectRoot, filepath.FromSlash(rel))
+			}
 		} else {
 			paths := def.GetSkillsPaths(s.home)
 			if len(paths) == 0 {
 				continue
 			}
-			dir = paths[0]
+			// Prefer the cross-agent ~/.agents/skills fabric when the tool
+			// documents reading it, so one shared link covers many clients.
+			shared := filepath.Join(s.home, ".agents", "skills")
+			for _, p := range paths {
+				if filepath.Clean(p) == shared {
+					dir = shared
+					break
+				}
+			}
+			if dir == "" {
+				dir = paths[0]
+			}
 		}
 		dir = filepath.Clean(dir)
 		if dir == "" || dir == "." || seen[dir] {

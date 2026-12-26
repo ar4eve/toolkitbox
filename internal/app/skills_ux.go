@@ -85,13 +85,31 @@ func skillRemoveArgs(name string, global bool, agent string) []string {
 	return args
 }
 
-func (m *Model) openInstallOptions(it scanner.MarketplaceItem) {
+func (m *Model) openInstallOptions(it scanner.MarketplaceItem) tea.Cmd {
 	m.closeTopOverlay()
 	m.installItem = it
 	m.installGlobal = false
 	m.installAgents = map[string]bool{}
 	m.installSel = 0
+	m.installAudit = scanner.SkillAudit{}
+	m.installAuditLoading = false
+	m.installAuditErr = ""
 	m.openOverlay(overlayInstall)
+	if !scanner.HasSkillsAuditToken() {
+		return nil
+	}
+	source, skill := it.Source, it.SkillID
+	if skill == "" {
+		skill = it.Name
+	}
+	if source == "" || skill == "" {
+		return nil
+	}
+	m.installAuditLoading = true
+	return func() tea.Msg {
+		a, err := scanner.FetchSkillAudit(source, skill)
+		return installAuditMsg{source: source, skill: skill, audit: a, err: err}
+	}
 }
 
 func (m Model) installSelectedAgents() []string {
@@ -181,6 +199,25 @@ func (m Model) installView() string {
 	if len(metaBits) > 0 {
 		lines = append(lines, styles.PanelMeta.Render(truncatePlain(strings.Join(metaBits, " · "), bodyW)))
 	}
+	switch {
+	case m.installAuditLoading:
+		lines = append(lines, styles.PanelMeta.Render("Security audit: checking…"))
+	case m.installAuditErr != "":
+		lines = append(lines, styles.PanelMeta.Render(truncatePlain("Security audit: "+m.installAuditErr, bodyW)))
+	case m.installAudit.Status != "":
+		auditLine := "Security audit: " + m.installAudit.Status
+		if m.installAudit.Summary != "" {
+			auditLine += " · " + m.installAudit.Summary
+		}
+		if len(m.installAudit.Findings) > 0 {
+			auditLine += fmt.Sprintf(" · %d finding%s", len(m.installAudit.Findings), plural(len(m.installAudit.Findings)))
+		}
+		lines = append(lines, styles.PanelMeta.Render(truncatePlain(auditLine, bodyW)))
+	default:
+		if !scanner.HasSkillsAuditToken() {
+			lines = append(lines, styles.PanelMeta.Render("Security audit: unavailable (set SKILLS_SH_TOKEN)"))
+		}
+	}
 	lines = append(lines, "")
 	row := func(idx int, label string) string {
 		marker := "  "
@@ -202,7 +239,7 @@ func (m Model) installView() string {
 	// Keep the picker bounded on short terminals: show a window around
 	// the selected agent with above/below indicators instead of letting
 	// the dialog grow taller than the screen.
-	maxAgents := m.height - 15
+	maxAgents := m.height - 16
 	if maxAgents < 3 {
 		maxAgents = 3
 	}

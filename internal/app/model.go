@@ -211,11 +211,14 @@ type Model struct {
 	serverTestPending  bool
 
 	// Marketplace install target picker (scope + agent directories).
-	showInstall   bool
-	installItem   scanner.MarketplaceItem
-	installGlobal bool
-	installAgents map[string]bool
-	installSel    int
+	showInstall         bool
+	installItem         scanner.MarketplaceItem
+	installAudit        scanner.SkillAudit
+	installAuditLoading bool
+	installAuditErr     string
+	installGlobal       bool
+	installAgents       map[string]bool
+	installSel          int
 
 	// toast is the transient overlay (see toast.go): variant-tagged
 	// feedback with a TTL. statusMsg/errorMsg stay the storage.
@@ -257,6 +260,12 @@ type marketDoneMsg struct {
 	err   error
 }
 type editorDoneMsg struct{ err error }
+type installAuditMsg struct {
+	source string
+	skill  string
+	audit  scanner.SkillAudit
+	err    error
+}
 type installDoneMsg struct {
 	err     error
 	label   string
@@ -528,6 +537,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.refreshing = true
 			return m, tea.Batch(m.rescanCmd(), spinCmd())
 		}
+
+	case installAuditMsg:
+		if m.showInstall && m.installItem.Source == msg.source && (m.installItem.SkillID == msg.skill || m.installItem.Name == msg.skill) {
+			m.installAuditLoading = false
+			if msg.err != nil {
+				m.installAuditErr = msg.err.Error()
+			} else {
+				m.installAudit = msg.audit
+				m.installAuditErr = ""
+			}
+		}
+		return m, nil
 
 	case installDoneMsg:
 		if msg.snapDir != "" {

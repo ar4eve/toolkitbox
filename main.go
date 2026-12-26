@@ -34,6 +34,7 @@ Usage:
   toolkitbox --export-canonical [--project]   seed canonical.json from current snapshot
   toolkitbox --sync-canonical [--dry-run] [--profile name] [--tools a,b] [--diff]  push canonical → tools
   toolkitbox --sync-skills [--dry-run] [--project] [--tools a,b] [--json] [--force]  link canonical skills
+  toolkitbox skills import-remote <server> <skill> [--tool t] [--project] [--force]  import a skills-over-MCP skill
   toolkitbox --profile-list | --profile-use name | --profile-delete name
   toolkitbox --profile-set name --servers a,b [--profile-tools claude,cursor] [--profile-desc text]
   toolkitbox --tool-filter server [--allow a,b] [--deny c,d]
@@ -416,6 +417,9 @@ func main() {
 	}
 	if len(os.Args) > 2 && os.Args[1] == "skills" && os.Args[2] == "outdated" {
 		os.Exit(runSkillsOutdated())
+	}
+	if len(os.Args) > 2 && os.Args[1] == "skills" && os.Args[2] == "import-remote" {
+		os.Exit(runImportRemoteSkill(os.Args[3:]))
 	}
 	// Audit is checked before the other flags so `toolkitbox --json --audit`
 	// still produces the audit report rather than the full snapshot.
