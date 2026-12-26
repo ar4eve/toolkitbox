@@ -20,7 +20,7 @@ All notable changes to Toolkitbox are documented here. The format follows
   skill collision audit findings, and a read-only Claude plugin inventory (`O`).
 - Shell completions via `toolkitbox --completions bash|zsh|fish`.
 - Adapter canonical round-trip matrix test across all 26 tools.
-- Cross-platform CI matrix (Ubuntu, macOS, Windows), govulncheck workflow,
+- Cross-platform CI matrix (Ubuntu, macOS, Windows), latest Go 1.26.12 patch, govulncheck workflow,
   OpenSSF Scorecard workflow, CodeQL default setup, release-note categories,
   and automated Homebrew/Scoop updates when `PACKAGING_TOKEN` is configured.
 

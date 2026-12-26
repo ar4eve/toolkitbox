@@ -129,7 +129,7 @@ sudo rpm -i toolkitbox-0.2.1-1.x86_64.rpm
 
 ### Go install
 
-Requires Go 1.26 or newer:
+Requires Go 1.26.12 or newer (latest 1.26 patch):
 
 ```bash
 go install github.com/ar4eve/toolkitbox@latest
@@ -149,7 +149,7 @@ make build
 
 - A real TTY for the interactive TUI. Piped or CI usage should use the CLI
   flags such as `toolkitbox audit --json`.
-- Go 1.26+ only when installing with `go install` or building from source.
+- Go 1.26.12+ only when installing with `go install` or building from source.
 - Homebrew, Scoop, and Linux `.deb`/`.rpm` packages are covered above.
   Prebuilt binaries cover macOS, Linux, and Windows directly.
 
