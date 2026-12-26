@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Toolkitbox: manage MCP servers, skills, and agents</title>
+  <meta name="description" content="Terminal dashboard for MCP servers, skills, and agents across 26 AI coding tools. Local-first, audited, backed up, and undoable.">
+  <meta property="og:title" content="Toolkitbox">
+  <meta property="og:description" content="One terminal dashboard for MCP servers, skills, and agents across 26 AI coding tools.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://ar4eve.github.io/toolkitbox/assets/preview.svg">
+  <style>
+    :root {
+      --bg: #080c10;
+      --panel: #0e151c;
+      --panel-2: #121c25;
+      --line: #1e2c38;
+      --text: #dbe4ec;
+      --muted: #8b9baa;
+      --teal: #36c5b4;
+      --teal-dim: #153c3a;
+      --amber: #e7b45a;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { background: var(--bg); color: var(--text); }
+    body { margin: 0; font-family: var(--sans); line-height: 1.6; }
+    a { color: var(--teal); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+    header { border-bottom: 1px solid var(--line); background: rgba(8,12,16,.88); position: sticky; top: 0; z-index: 5; backdrop-filter: blur(10px); }
+    .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); letter-spacing: .01em; }
+    .brand-mark { font-family: var(--mono); color: var(--teal); font-size: 20px; }
+    .nav-links { display: flex; flex-wrap: wrap; gap: 18px; font-size: 14px; }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); }
+    main { padding: 64px 0 72px; }
+    .hero { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 44px; align-items: center; }
+    .eyebrow { font-family: var(--mono); color: var(--teal); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 12px; }
+    h1 { margin: 0 0 18px; font-size: clamp(38px, 6vw, 64px); line-height: 1.04; letter-spacing: -.03em; font-weight: 760; }
+    .lede { font-size: 18px; color: var(--muted); max-width: 58ch; margin: 0 0 26px; }
+    .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; padding: 11px 18px; border-radius: 9px; font-weight: 650; font-size: 14px; border: 1px solid var(--line); color: var(--text); background: var(--panel); }
+    .btn:hover { text-decoration: none; border-color: #355064; }
+    .btn-primary { background: var(--teal); border-color: var(--teal); color: #05201e; }
+    .btn-primary:hover { background: #4bd6c5; border-color: #4bd6c5; }
+    .meta { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+    .hero-shot { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--panel); box-shadow: 0 22px 70px rgba(0,0,0,.38); }
+    .hero-shot img { display: block; width: 100%; height: auto; }
+    .install { margin-top: 56px; }
+    .section-head { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+    .section-head h2 { margin: 0; font-size: 26px; letter-spacing: -.02em; }
+    .section-head p { margin: 0; color: var(--muted); font-size: 14px; }
+    .terminal-card { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; overflow: hidden; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--line); background: var(--panel-2); }
+    .tab { appearance: none; background: transparent; color: var(--muted); border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; font: 600 13px var(--sans); cursor: pointer; }
+    .tab.active { color: var(--text); border-bottom-color: var(--teal); }
+    .tab-panel { display: none; padding: 18px 20px; }
+    .tab-panel.active { display: block; }
+    .cmd-row { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; }
+    pre { margin: 0; overflow-x: auto; font: 13px/1.65 var(--mono); color: #cfe1ee; white-space: pre; }
+    .copy { flex: none; border: 1px solid var(--line); background: var(--bg); color: var(--muted); border-radius: 7px; padding: 6px 10px; font: 600 12px var(--sans); cursor: pointer; }
+    .copy:hover { color: var(--text); border-color: #355064; }
+    .platform-note { margin: 12px 0 0; color: var(--muted); font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 26px; }
+    .card { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 20px; }
+    .card h3 { margin: 0 0 8px; font-size: 16px; }
+    .card p { margin: 0; color: var(--muted); font-size: 14px; }
+    .card code { font-family: var(--mono); color: var(--teal); font-size: 12.5px; }
+    .section { margin-top: 72px; }
+    .agents { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .agent-group { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 20px; }
+    .agent-group h3 { margin: 0 0 10px; font-size: 14px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip { font-family: var(--mono); font-size: 12px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 9px; }
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .list { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+    .list li { margin: 6px 0; }
+    .list strong { color: var(--text); font-weight: 600; }
+    footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 13px; }
+    .footer-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px; align-items: center; }
+    .footer-links { display: flex; flex-wrap: wrap; gap: 16px; }
+    @media (max-width: 900px) {
+      .hero { grid-template-columns: 1fr; gap: 28px; }
+      .grid { grid-template-columns: 1fr 1fr; }
+      .agents, .split { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 600px) {
+      main { padding-top: 42px; }
+      .grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+      .cmd-row { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#top" aria-label="Toolkitbox home">
+        <span class="brand-mark">◆</span>
+        <span>toolkitbox</span>
+      </a>
+      <nav class="nav-links" aria-label="Main navigation">
+        <a href="#install">Install</a>
+        <a href="#features">Features</a>
+        <a href="#agents">Agents</a>
+        <a href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+        <a href="https://github.com/ar4eve/toolkitbox/blob/main/README.md">Docs</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="wrap">
+    <section class="hero">
+      <div>
+        <div class="eyebrow">Local-first developer tool</div>
+        <h1>One terminal for every MCP and skill.</h1>
+        <p class="lede">
+          Toolkitbox manages MCP servers, skills, and agents for 26 coding tools
+          in one keyboard-driven TUI. Scan your real configs, find drift, sync
+          one canonical definition safely, and undo any change in one step.
+        </p>
+        <div class="cta">
+          <a class="btn btn-primary" href="#install">Install toolkitbox</a>
+          <a class="btn" href="https://github.com/ar4eve/toolkitbox">View on GitHub</a>
+        </div>
+        <div class="meta">MIT licensed · macOS, Linux, Windows (amd64 + arm64) · Go 1.26+</div>
+      </div>
+      <div class="hero-shot">
+        <img src="assets/preview.svg" alt="Toolkitbox terminal interface showing tool list, MCP details, and audit status">
+      </div>
+    </section>
+
+    <section class="install" id="install">
+      <div class="section-head">
+        <h2>Install</h2>
+        <p>Prebuilt binaries, verified checksums, or <code>go install</code>.</p>
+      </div>
+      <div class="terminal-card">
+        <div class="tabs" role="tablist" aria-label="Install methods">
+          <button class="tab active" role="tab" aria-selected="true" data-tab="unix">macOS / Linux</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="go">Go install</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="windows">Windows</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="source">From source</button>
+        </div>
+        <div class="tab-panel active" data-panel="unix">
+          <div class="cmd-row">
+            <pre id="cmd-unix">curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh</pre>
+            <button class="copy" data-copy="cmd-unix">Copy</button>
+          </div>
+          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying <code>checksums.txt</code>. Pass <code>--version v0.2.0 --dir /usr/local/bin</code> to customize.</p>
+        </div>
+        <div class="tab-panel" data-panel="go">
+          <div class="cmd-row">
+            <pre id="cmd-go">go install github.com/ar4eve/toolkitbox@latest</pre>
+            <button class="copy" data-copy="cmd-go">Copy</button>
+          </div>
+          <p class="platform-note">Requires Go 1.26 or newer. Works on macOS, Linux, and Windows.</p>
+        </div>
+        <div class="tab-panel" data-panel="windows">
+          <div class="cmd-row">
+            <pre id="cmd-win">Invoke-WebRequest https://github.com/ar4eve/toolkitbox/releases/latest/download/toolkitbox-windows-amd64.exe -OutFile toolkitbox.exe
+Invoke-WebRequest https://github.com/ar4eve/toolkitbox/releases/latest/download/checksums.txt -OutFile checksums.txt
+Get-FileHash toolkitbox.exe -Algorithm SHA256
+.\toolkitbox.exe</pre>
+            <button class="copy" data-copy="cmd-win">Copy</button>
+          </div>
+          <p class="platform-note">Use <code>toolkitbox-windows-arm64.exe</code> on arm64 Windows devices.</p>
+        </div>
+        <div class="tab-panel" data-panel="source">
+          <div class="cmd-row">
+            <pre id="cmd-src">git clone https://github.com/ar4eve/toolkitbox.git
+cd toolkitbox
+go mod download
+make build
+./toolkitbox</pre>
+            <button class="copy" data-copy="cmd-src">Copy</button>
+          </div>
+          <p class="platform-note">All release assets, checksums, and install script are on the <a href="https://github.com/ar4eve/toolkitbox/releases">releases page</a>.</p>
+        </div>
+      </div>
+      <div class="grid">
+        <div class="card">
+          <h3>Modern MCP probes</h3>
+          <p>Uses MCP 2026-07-28 <code>server/discover</code> and stateless <code>tools/list</code> with automatic legacy fallback.</p>
+        </div>
+        <div class="card">
+          <h3>Canonical sync</h3>
+          <p>Preview every target, apply as one undoable batch, with backups and per-server tool filters.</p>
+        </div>
+        <div class="card">
+          <h3>Skills over MCP</h3>
+          <p>See remote skills advertised by servers, read-only until you explicitly import with provenance.</p>
+        </div>
+        <div class="card">
+          <h3>Audit and secrets</h3>
+          <p>Drift, plaintext credentials, OAuth notices, tool budgets, regressions, and plugin conflicts.</p>
+        </div>
+        <div class="card">
+          <h3>Shared skills</h3>
+          <p>Link one canonical skill into native or shared <code>.agents/skills</code> directories with snapshots and undo.</p>
+        </div>
+        <div class="card">
+          <h3>Local-first safety</h3>
+          <p>No telemetry, no gateway, atomic writes, comment-aware refusals, and persistent history.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="section-head">
+        <h2>What it does</h2>
+        <p>Built for people running several coding agents at once.</p>
+      </div>
+      <div class="split">
+        <div class="card">
+          <h3>Explore and edit</h3>
+          <ul class="list">
+            <li><strong>Tools, MCPs, Skills, Agents, Errors, Audit</strong> tabs with live detail panes and filtering.</li>
+            <li><strong>Server editor</strong> with duplicate warnings, JSON import, pinned presets, and connection tests.</li>
+            <li><strong>Profiles</strong> as tool-budget namespaces with target tool subsets and project canonicals.</li>
+            <li><strong>Drift detection</strong> showing exactly which field differs per tool before you sync.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Operate safely</h3>
+          <ul class="list">
+            <li><strong>CLI audit</strong> with <code>--health</code>, <code>--strict</code>, and JSON schema for CI.</li>
+            <li><strong>Doctor, check, validate</strong> commands for config resolution and project enforcement.</li>
+            <li><strong>Backups, snapshots, undo/redo</strong>, and a command log for every mutation.</li>
+            <li><strong>skills.sh marketplace</strong> with security audit status and agent-directory picker.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="agents">
+      <div class="section-head">
+        <h2>26 supported agents</h2>
+        <p>Native formats, project scopes, and shared <code>.agents/skills</code> where documented.</p>
+      </div>
+      <div class="agents">
+        <div class="agent-group">
+          <h3>Terminal and CLI</h3>
+          <div class="chips">
+            <span class="chip">Claude Code</span><span class="chip">Codex</span><span class="chip">Gemini CLI</span>
+            <span class="chip">OpenCode</span><span class="chip">Qwen Code</span><span class="chip">Goose</span>
+            <span class="chip">Crush</span><span class="chip">Copilot CLI</span><span class="chip">Amazon Q</span>
+            <span class="chip">Warp</span><span class="chip">OpenHands</span><span class="chip">Hermes Agent</span>
+            <span class="chip">Mistral Vibe</span><span class="chip">OpenClaw</span>
+          </div>
+        </div>
+        <div class="agent-group">
+          <h3>Editor and IDE</h3>
+          <div class="chips">
+            <span class="chip">Cursor</span><span class="chip">Windsurf</span><span class="chip">Cline</span>
+            <span class="chip">Continue.dev</span><span class="chip">Trae</span><span class="chip">Zed</span>
+            <span class="chip">Kilo Code</span><span class="chip">Roo Code</span><span class="chip">Antigravity</span>
+            <span class="chip">Kiro</span><span class="chip">Junie</span><span class="chip">Amp</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Documentation</h2>
+        <p>Everything lives in the repository.</p>
+      </div>
+      <div class="grid">
+        <div class="card">
+          <h3><a href="https://github.com/ar4eve/toolkitbox#readme">README</a></h3>
+          <p>Install guides, CLI flags, TUI keys, supported tools, and safety model.</p>
+        </div>
+        <div class="card">
+          <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/CONTRIBUTING.md">Contributing</a></h3>
+          <p>Setup, test commands, architecture map, and adding a new agent adapter.</p>
+        </div>
+        <div class="card">
+          <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/SECURITY.md">Security</a></h3>
+          <p>Private vulnerability reporting and the security boundaries in scope.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap footer-row">
+      <div>MIT License · Copyright 2026 Ambar Agrawal</div>
+      <div class="footer-links">
+        <a href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+        <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
+        <a href="https://github.com/ar4eve/toolkitbox/issues">Issues</a>
+        <a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">Changelog</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const tabs = [...document.querySelectorAll('.tab')];
+    const panels = [...document.querySelectorAll('.tab-panel')];
+    tabs.forEach(tab => tab.addEventListener('click', () => {
+      tabs.forEach(t => { t.classList.toggle('active', t === tab); t.setAttribute('aria-selected', t === tab ? 'true' : 'false'); });
+      panels.forEach(p => p.classList.toggle('active', p.dataset.panel === tab.dataset.tab));
+    }));
+    document.querySelectorAll('.copy').forEach(btn => btn.addEventListener('click', async () => {
+      const el = document.getElementById(btn.dataset.copy);
+      if (!el) return;
+      const text = el.textContent;
+      try { await navigator.clipboard.writeText(text); } catch (e) {
+        const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      }
+      const old = btn.textContent; btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = old; }, 1400);
+    }));
+  </script>
+</body>
+</html>

@@ -1,0 +1,91 @@
+# Contributing to Toolkitbox
+
+Thanks for helping improve Toolkitbox. Bug reports, focused pull requests,
+documentation fixes, and new agent adapters are welcome.
+
+## Development setup
+
+Requirements:
+
+- Go 1.26 or newer
+- A terminal with TTY support (for running the TUI)
+- Optional: `golangci-lint` v2.16.0 for the same lint pass used by CI
+
+```bash
+git clone https://github.com/ar4eve/toolkitbox.git
+cd toolkitbox
+go mod download
+go test ./...
+go run .
+```
+
+Useful commands:
+
+```bash
+make build      # build ./toolkitbox
+make test       # go test ./...
+make lint       # golangci-lint run ./...
+make fmt        # gofmt
+make build-all  # cross-compile all release targets
+```
+
+## Before opening a pull request
+
+1. Keep the change focused. Avoid drive-by refactors in unrelated files.
+2. Add or update tests for behavior changes. Scanner, CLI, and app layers all
+   have focused test suites under `internal/`.
+3. Run the checks that CI runs:
+
+   ```bash
+   gofmt -w .
+   go test ./...
+   go test -race ./...
+   go vet ./...
+   golangci-lint run ./...
+   ```
+
+4. Update `README.md` or `CHANGELOG.md` when behavior, flags, config support,
+   or user-facing output changes.
+5. If an overlay or rendered layout changes, refresh goldens with:
+
+   ```bash
+   UPDATE_GOLDEN=1 go test -run TestOverlayGolden ./internal/app
+   ```
+
+## Architecture map
+
+| Path | Responsibility |
+|------|----------------|
+| `main.go`, `cli_*.go` | CLI flags, audit/doctor/check, registry, skills sync, release version |
+| `internal/config/` | supported tool definitions, paths, project config mapping |
+| `internal/scanner/` | snapshot scan, parsing, canonical sync, health probes, skill sync, plugins, marketplace |
+| `internal/audit/` | read-only findings and safety checks |
+| `internal/app/` | Bubble Tea v2 model, commands, overlays, views, geometry tests |
+| `internal/ui/styles/` | design tokens and themes |
+| `docs/` | product/design notes and GitHub Pages site |
+
+## Adding a tool adapter
+
+1. Add a `ToolDefinition` in `internal/config/types.go` with display name,
+   config path, format, skill/agent dirs, binary names, and disable
+   convention.
+2. Add project-relative config paths in `internal/config/project.go` when
+   the tool supports project scope.
+3. If the config layout differs from `mcpServers`, update
+   `canonicalSpecFor` in `internal/scanner/canonical.go` and any parser
+   special case in `internal/scanner/`.
+4. Add a scan test and a canonical layout test under `internal/scanner/`.
+5. Document the adapter in `README.md` and mention any format limitations.
+
+Prefer using each client's official configuration schema and keep unknown
+fields intact on write. Writes must stay backed up, atomic, and undoable.
+
+## Pull request expectations
+
+- Use clear, plain language in the title and description.
+- Explain what changed, why, and how it was tested.
+- Never include real API keys, tokens, or private config values in commits,
+  tests, screenshots, or issue reports. Use placeholders such as
+  `${GITHUB_TOKEN}`.
+- By contributing, you agree that your contribution is licensed under the
+  repository's MIT License.

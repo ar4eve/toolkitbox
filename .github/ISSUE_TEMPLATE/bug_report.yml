@@ -1,0 +1,73 @@
+name: Bug report
+description: Report a problem with Toolkitbox
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Remove all real secrets and private config
+        values before posting. Use `${VAR}` placeholders.
+  - type: input
+    id: version
+    attributes:
+      label: Toolkitbox version
+      description: Output of `toolkitbox --version` or the release tag / commit.
+      placeholder: v0.2.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, architecture, terminal, and terminal size.
+      placeholder: macOS 26 arm64, Ghostty, 160x45
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - TUI layout or key handling
+        - MCP scanning or toggles
+        - Canonical sync or profiles
+        - Skills or skill sync
+        - Agents or plugin inventory
+        - Audit or health probes
+        - CLI / flags / JSON output
+        - Install or release binary
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Describe the actual behavior and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `toolkitbox`
+        2. Press ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Relevant output or config shape
+      description: Redact secrets. `toolkitbox doctor --json` or `toolkitbox audit --json` is often useful.
+      render: shell
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I removed secrets and private token values from this report.
+          required: true
+        - label: I searched existing issues for the same problem.
+          required: true

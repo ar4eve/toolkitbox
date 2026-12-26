@@ -1,87 +1,187 @@
 # Toolkitbox
 
-TUI for managing AI skills and MCPs across multiple coding agents. Built with Go + Bubble Tea.
+**One terminal dashboard for MCP servers, skills, and agents across 26 AI coding tools.**
 
-## Supported Tools (26)
+[![CI](https://github.com/ar4eve/toolkitbox/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ar4eve/toolkitbox/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ar4eve/toolkitbox?sort=semver&display_name=tag)](https://github.com/ar4eve/toolkitbox/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Go version](https://img.shields.io/github/go-mod/go-version/ar4eve/toolkitbox)](go.mod)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-0f766e)](https://ar4eve.github.io/toolkitbox/)
 
-- Claude Code
-- OpenCode
-- Cursor
-- Gemini CLI
-- Codex
-- Cline
-- Windsurf
-- Qwen Code
-- Continue.dev
-- Amazon Q
-- Goose
-- Trae
-- Zed
-- Crush
-- Kilo Code
-- Roo Code
-- Copilot CLI
-- Antigravity
-- Kiro
-- Junie
-- Warp
-- OpenHands
-- Amp
-- Hermes Agent
-- Mistral Vibe
-- OpenClaw
+![Toolkitbox TUI preview](assets/toolkitbox-preview.svg)
 
-Amp settings use the `amp.mcpServers` key; Hermes uses `mcp_servers` in
-`~/.hermes/config.yaml`; Mistral Vibe uses `[[mcp_servers]]` array-of-tables
-in TOML; OpenClaw uses `mcp.servers` under its JSON5 config; the rest use
-standard `mcpServers` JSON.
+Toolkitbox brings MCP server configs, agent skills, custom agents, and audit
+findings for every coding tool on your machine into one keyboard-driven TUI.
+It reads each client's real config format, explains drift between tools,
+syncs one canonical definition safely, and writes every change through atomic
+backups with one-step undo and redo.
 
-## Installation
+It is local-first: no account, no telemetry, no server process, and no
+gateway. Toolkitbox manages configuration; your agents keep doing the work.
 
-### Quick Install (macOS/Linux)
+## Highlights
+
+- **26 coding agents and CLIs** detected from config files and installed
+  binaries, including Claude Code, Codex, Cursor, Gemini CLI, OpenCode,
+  Antigravity, Kiro, Junie, Amp, Warp, OpenHands, Hermes Agent, Vibe, and
+  OpenClaw.
+- **MCP servers**: view, inspect, toggle, add, edit, import, and remove across
+  global and project scopes; health-check servers with the MCP 2026-07-28
+  stateless probe and automatic legacy fallback.
+- **Canonical sync**: define a server once, preview every target, and push it
+  in one undoable batch using each client's real config shape.
+- **Skills and agents**: discover local skills and agents, browse skills.sh
+  with security audit status, install/remove/update through the skills CLI,
+  and link shared canonical skills into client directories.
+- **Skills over MCP**: see remote skills advertised by MCP servers during a
+  health check, read-only and origin-scoped, with explicit import.
+- **Audit and safety**: drift, plaintext secret references, OAuth-required
+  servers, tool-budget and context-budget warnings, plugin conflicts, skill
+  and agent validation, backups, snapshots, and persistent history.
+
+## Install
+
+### One-line installer (macOS and Linux)
+
+Detects your OS and architecture, downloads the matching release binary,
+verifies `checksums.txt`, and installs to `~/.local/bin`:
 
 ```bash
-# Via Go (recommended)
-go install github.com/ar4eve/toolkitbox@latest
-
-# Or run directly
-go run main.go
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh
 ```
 
-### From Source
+Choose a version or install directory:
 
 ```bash
-# Clone the repository
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.2.0 --dir /usr/local/bin
+```
+
+### Prebuilt binaries
+
+Every release publishes macOS, Linux, and Windows builds for arm64 and amd64,
+plus `checksums.txt`.
+
+| Platform | Asset |
+|----------|-------|
+| macOS Apple Silicon | `toolkitbox-darwin-arm64` |
+| macOS Intel | `toolkitbox-darwin-amd64` |
+| Linux arm64 | `toolkitbox-linux-arm64` |
+| Linux amd64 | `toolkitbox-linux-amd64` |
+| Windows arm64 | `toolkitbox-windows-arm64.exe` |
+| Windows amd64 | `toolkitbox-windows-amd64.exe` |
+
+macOS or Linux manual download:
+
+```bash
+# Change the asset name for your platform
+curl -fL https://github.com/ar4eve/toolkitbox/releases/latest/download/toolkitbox-darwin-arm64 -o toolkitbox
+curl -fL https://github.com/ar4eve/toolkitbox/releases/latest/download/checksums.txt -o checksums.txt
+shasum -a 256 toolkitbox
+chmod +x toolkitbox
+sudo mv toolkitbox /usr/local/bin/   # or move into ~/.local/bin
+```
+
+Windows PowerShell:
+
+```powershell
+Invoke-WebRequest https://github.com/ar4eve/toolkitbox/releases/latest/download/toolkitbox-windows-amd64.exe -OutFile toolkitbox.exe
+Invoke-WebRequest https://github.com/ar4eve/toolkitbox/releases/latest/download/checksums.txt -OutFile checksums.txt
+Get-FileHash toolkitbox.exe -Algorithm SHA256
+.\toolkitbox.exe --version
+```
+
+The installer is also available at
+[`scripts/install.sh`](scripts/install.sh).
+
+### Go install
+
+Requires Go 1.26 or newer:
+
+```bash
+go install github.com/ar4eve/toolkitbox@latest
+```
+
+### From source
+
+```bash
 git clone https://github.com/ar4eve/toolkitbox.git
 cd toolkitbox
-
-# Build the binary
+go mod download
 make build
-
-# Run
 ./toolkitbox
 ```
 
-### Pre-built Binaries
+### Requirements
 
-Download the latest release from [GitHub Releases](https://github.com/ar4eve/toolkitbox/releases):
+- A real TTY for the interactive TUI. Piped or CI usage should use the CLI
+  flags such as `toolkitbox audit --json`.
+- Go 1.26+ only when installing with `go install` or building from source.
+- No Homebrew formula, Scoop manifest, or distro package is published yet.
+  Prebuilt binaries cover macOS, Linux, and Windows.
+
+## Quick start
 
 ```bash
-# macOS (Apple Silicon)
-curl -L https://github.com/ar4eve/toolkitbox/releases/latest/download/toolkitbox-darwin-arm64 -o toolkitbox
-chmod +x toolkitbox
-./toolkitbox
-
-# macOS (Intel)
-curl -L https://github.com/ar4eve/toolkitbox/releases/latest/download/toolkitbox-darwin-amd64 -o toolkitbox
-chmod +x toolkitbox
-./toolkitbox
-
-# Linux
-curl -L https://github.com/ar4eve/toolkitbox/releases/latest/download/toolkitbox-linux-amd64 -o toolkitbox
-chmod +x toolkitbox
-./toolkitbox
+toolkitbox                      # open the TUI
+toolkitbox audit                # read-only findings report
+toolkitbox audit --health       # probe configured servers + tool budgets
+toolkitbox doctor               # effective settings, scope, config resolution
+toolkitbox --json               # full snapshot (masks secrets by default)
+toolkitbox --sync-canonical --dry-run
+toolkitbox --sync-skills --dry-run
 ```
+
+Inside the TUI press `?` for help, `6` for the Audit tab, `S` for canonical
+sync preview, `B` for the skills.sh marketplace, and `q` to quit.
+
+## Supported agents
+
+| Kind | Agents |
+|------|--------|
+| Terminal and CLI agents | Claude Code, Codex, Gemini CLI, OpenCode, Qwen Code, Goose, Crush, Copilot CLI, Amazon Q, Warp, OpenHands, Hermes Agent, Mistral Vibe, OpenClaw |
+| Editor and IDE agents | Cursor, Windsurf, Cline, Continue.dev, Trae, Zed, Kilo Code, Roo Code, Antigravity, Kiro, Junie, Amp |
+
+Format notes:
+
+- Claude Code reads user/local/project scopes from `~/.claude.json` and
+  `.mcp.json`.
+- OpenCode supports both V1 flat `mcp` and V2 nested `mcp.servers` layouts.
+- Amp settings use `amp.mcpServers`; Hermes stores servers under
+  `mcp_servers` in `~/.hermes/config.yaml`.
+- Mistral Vibe uses `[[mcp_servers]]` array-of-tables in TOML; OpenClaw uses
+  `mcp.servers` under its JSON5 config.
+- The rest use `mcpServers` JSON or their documented YAML/TOML layout.
+- Skills and agents are discovered from native dirs plus shared
+  `~/.agents/skills` / `.agents/skills` conventions where supported.
+
+## Documentation
+
+- [Changelog](CHANGELOG.md)
+- [Contributing guide](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Canonical skills behavior](docs/quickstart.html)
+- [TUI design notes](docs/design notes)
+- [Security notes](docs/security.html)
+- [Agent contract skill](skills/toolkitbox/SKILL.md)
+- [GitHub Pages documentation](https://ar4eve.github.io/toolkitbox/)
+
+## Contents
+
+- [Usage](#usage)
+- [Audit (piped / CI)](#audit-piped--ci)
+- [Shared canonical skills](#shared-canonical-skills)
+- [Profiles and tool filters](#profiles-and-tool-filters)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Features](#features)
+- [Health checks](#health-checks)
+- [Protocol and discovery support](#protocol-and-discovery-support)
+- [Safety model](#safety-model)
+- [Building from source](#building-from-source)
+- [Troubleshooting](#troubleshooting)
+- [Tech stack](#tech-stack-charm-v2-generation)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Usage
 
@@ -331,17 +431,14 @@ make build-all
 - **Canonical Sync**: Push one canonical definition to installed tools using each client's real config shape, with per-server add/update/remove changes, field-level diffs in inspect, profiles that act as tool-budget namespaces with target-tool subsets, project-scope canonicals, transactional preflight + single-step undo for multi-tool writes, and TUI add/edit/remove/adopt/import/preset flows with test connection
 - **Tool Filters**: Per-server allow/deny tool lists stored in canonical.json and synced to Gemini/Qwen (`includeTools`/`excludeTools`), Codex/Crush (`enabled_tools`/`disabled_tools`), and Copilot (`tools`), with probed tool-name checkboxes, typo warnings, search by tool name, budget breakdown, and persistence in the health baseline (`--find-tool`)
 - **Audit & Hygiene**: Read-only findings for scan errors, drift, plaintext secrets (env, headers, args, URL query, and canonical.json), health failures/regressions, OAuth requirements, tool budget, and skill/agent duplicates or invalid frontmatter; the Audit tab (`6`) surfaces findings with remediation, `v` replaces env/header literals in canonical.json or the selected client config, regressions persist across restarts, and secret servers are flagged in the MCP list
-- **Health Checks**: Real MCP `initialize` → `notifications/initialized` → `tools/list` handshakes over stdio and HTTP; `ctrl+h` probes listed/marked servers concurrently with one confirmation, captures tool names and counts, and updates the last-known-good baseline and persisted regressions
+- **Health Checks**: MCP 2026-07-28 stateless `server/discover` and `tools/list` probes with automatic legacy `initialize` fallback over stdio and HTTP; captures capabilities, extensions, instructions, tool names/schemas, and Skills over MCP metadata; `ctrl+h` probes listed/marked servers concurrently and updates the last-known-good regression baseline
 - **Marketplace & Skills**: Search skills.sh, install with a scope (project/global) and agent-directory picker (`npx skills add ...`), remove a selected skill (`R`), and update installed skills (`U`); install/remove/update snapshot skill directories, roll back on failure, and undo/redo as one history entry
 - **Settings & Diagnostics**: Optional `~/.toolkitbox/config.json` for theme, background following, probe workers, backup retention (per home), and a default canonical profile; invalid settings warn instead of silently defaulting. `doctor` shows effective settings, scope, profiles, validation, baseline, and counts; `canonical validate` and `check --project` support CI
 - **Safety**: Atomic writes, 0600 backups with rotation, comment-aware refusals, transactional sync undo, skill-operation snapshots, schema-versioned canonical files, undo/redo across rescans, and a scrollable command log (`l`)
 
-## Requirements
+## Troubleshooting
 
-- Go 1.26+
-- Terminal with TTY support
-
-### Running Without TTY
+### Running without a TTY
 
 If the binary gets killed, try:
 
@@ -364,52 +461,79 @@ tmux attach -t toolkitbox
 
 ## Health Checks
 
-`H` runs a real MCP handshake per server, not a process-exists probe (or
-`ctrl+h` probes all listed/marked servers with one confirmation using the
-configured worker count, default 4; results feed the Audit tab's health and
-tool-budget findings, capture `tools/list` names for filter pickers/search/
-`--find-tool`, and update the regression baseline, which persists active
-regressions across restarts):
+`H` runs a real MCP probe per server, and `ctrl+h` probes all listed or
+marked servers concurrently with one confirmation using the configured worker
+count (default 4). Results feed the Audit tab, capture tool names for search
+and filter pickers, and update the persisted last-known-good regression
+baseline.
 
-- **stdio**: JSON-RPC `initialize` → wait for response →
-  `notifications/initialized` → `tools/list` over pipes with early-kill,
-  tool count in the result (`3 tools · fake 9.9`), config env passed through
-- **remote**: `POST initialize` (session header respected), then
-  `notifications/initialized` and `tools/list` with stored headers, `GET`
-  fallback with headers for legacy SSE endpoints
-- Protocol version is the current MCP revision (`2026-07-28`); JSON-RPC
-  errors and non-MCP output report `fail`, never `ok`
+- **Modern flow (MCP 2026-07-28)**: `server/discover` plus stateless
+  `tools/list`, protocol metadata in `_meta`, and `Mcp-Method` /
+  `MCP-Protocol-Version` headers for Streamable HTTP. Captures protocol
+  version, capabilities, extensions, instructions, and `skills/list` metadata
+  when the Skills over MCP extension is present.
+- **Legacy fallback**: older stdio and HTTP servers that do not understand
+  `server/discover` automatically use `initialize` ->
+  `notifications/initialized` -> `tools/list`, including stored auth headers
+  and the legacy GET liveness fallback for SSE endpoints.
+- **Honest outcomes**: JSON-RPC errors, non-MCP output, and timeouts report
+  `fail`; OAuth-protected endpoints report `auth` and are informational in
+  strict audits.
+- Health probing is opt-in in CLI audit because it executes commands and makes
+  network requests from your own configuration.
+
+### Protocol and discovery support
+
+- **Skills over MCP**: servers declaring `io.modelcontextprotocol/skills` are
+  queried with `skills/list`; remote skills appear read-only in MCP inspect
+  with origin context. `toolkitbox skills import-remote <server> <skill>`
+  fetches content explicitly into canonical skills with
+  `.toolkitbox-origin.json` provenance and overwrite protection.
+- **Skills marketplace**: skills.sh v1 API when `SKILLS_SH_TOKEN` or
+  `VERCEL_OIDC_TOKEN` is set, with legacy endpoint fallback; automatic audit
+  lookup in the install picker when a token is available.
+- **Claude Code plugins**: installed plugins under `~/.claude/plugins/` are
+  inventoried read-only; audit emits `plugin_shadow` when a plugin MCP server
+  is also defined directly.
+- **OpenClaw JSON5**: comments, single-quoted strings, unquoted keys, and
+  trailing commas are parsed for scanning; writes are refused when JSON5
+  normalization was needed so original formatting is preserved.
+- **Official MCP Registry** search and canonical installs, plus pinned server
+  presets, JSON import, tool filters, and remote skill import.
+
+## Safety model
+
+- Every config write is backed up under `~/.toolkitbox/backups/` (last 10 kept
+  per file by default) and written atomically with the original file mode.
+- Multi-tool sync validates every target before the first write and records a
+  single undo/redo step. Skill operations snapshot skill roots first and roll
+  back on failure.
+- Comment-bearing configs are never rewritten. OpenClaw JSON5 files are read
+  but writes are refused when normalization was required.
+- Secret values are never printed. Audit reports key names only, and JSON
+  exports mask plaintext credentials unless `--show-secrets` is passed.
+- Audit is read-only. Health probes are the only path that runs configured
+  commands or makes network requests, and only when explicitly requested.
+- Remote skills are untrusted metadata until you explicitly import and review
+  them. Nothing is auto-enabled or auto-run.
+
+## Contributing
+
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md)
+for local setup, tests, architecture map, and the tool-adapter checklist.
+
+```bash
+go test ./...
+go vet ./...
+golangci-lint run ./...
+```
+
+Please report security issues privately through
+[GitHub Security Advisories](https://github.com/ar4eve/toolkitbox/security/advisories/new)
+instead of public issues. See [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT
-## Protocol and discovery support
+Toolkitbox is open source under the [MIT License](LICENSE).
 
-- Health probes use the MCP **2026-07-28 stateless flow**: `server/discover`
-  plus `_meta` protocol metadata and Streamable HTTP `Mcp-Method` headers,
-  with automatic fallback to the legacy `initialize` handshake for older
-  servers.
-- Probe results capture protocol version, capabilities, extensions,
-  instructions, and **Skills over MCP** metadata (`skills/list`, extension
-  `io.modelcontextprotocol/skills`). Remote skills show in MCP inspect as
-  read-only, origin-scoped entries; they are never auto-imported or run.
-  Import one explicitly with `toolkitbox skills import-remote <server> <skill>`
-  (flags: `--tool`, `--project`, `--force`, `--json`). The import writes
-  `SKILL.md` plus `.toolkitbox-origin.json` and refuses to overwrite an
-  existing canonical skill by default.
-- Claude Code plugins under `~/.claude/plugins/` are inventoried read-only
-  (name, version, bundled MCP servers, skills, agents). Audit warns with a
-  `plugin_shadow` finding when a plugin MCP server is also defined directly.
-- The Skills marketplace uses the skills.sh v1 API when `SKILLS_SH_TOKEN` or
-  `VERCEL_OIDC_TOKEN` is set, falls back to the legacy public endpoint, and
-  fetches `/api/v1/skills/audit/...` asynchronously when opening the install
-  picker. The picker shows the audit status/summary (or explains how to enable
-  it) alongside curated badges.
-- Canonical skill sync prefers the shared `~/.agents/skills/` (or project
-  `.agents/skills/`) directory when a client documents reading it, so one
-  shared symlink covers multiple agents instead of duplicating per-tool links.
-- OpenClaw JSON5 configs support comments, single-quoted strings, unquoted
-  keys, and trailing commas for scanning; writes are refused when JSON5
-  normalization was required so original formatting is never destroyed.
-- The skills CLI agent mapping now includes Amp, Antigravity CLI, Junie, Kiro
-  CLI, Mistral Vibe, OpenClaw, OpenHands, Warp, and Hermes Agent.
+Copyright (c) 2026 Ambar Agrawal.

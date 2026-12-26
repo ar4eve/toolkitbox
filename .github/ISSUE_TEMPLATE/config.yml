@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation and install guide
+    url: https://github.com/ar4eve/toolkitbox#readme
+    about: Install instructions, supported tools, and CLI usage.
+  - name: Security vulnerability
+    url: https://github.com/ar4eve/toolkitbox/security/advisories/new
+    about: Report security issues privately. Do not open a public issue.

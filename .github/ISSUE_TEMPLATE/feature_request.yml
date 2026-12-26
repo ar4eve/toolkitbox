@@ -1,0 +1,34 @@
+name: Feature request
+description: Suggest an improvement or a new agent adapter
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or workflow
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the change and how it should feel in the TUI or CLI.
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: If this is a new agent adapter
+      description: Tool name, official docs link, config path, and skill/agent directories.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and docs before opening this request.
+          required: true
