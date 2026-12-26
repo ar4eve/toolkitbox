@@ -58,7 +58,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.2.1 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.2.2 --dir /usr/local/bin
 ```
 
 ### Prebuilt binaries
@@ -116,15 +116,15 @@ scoop install toolkitbox
 Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.1/toolkitbox_0.2.1_amd64.deb
-sudo dpkg -i toolkitbox_0.2.1_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.2/toolkitbox_0.2.2_amd64.deb
+sudo dpkg -i toolkitbox_0.2.2_amd64.deb
 ```
 
 Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.1/toolkitbox-0.2.1-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.2.1-1.x86_64.rpm
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.2/toolkitbox-0.2.2-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.2.2-1.x86_64.rpm
 ```
 
 ### Go install

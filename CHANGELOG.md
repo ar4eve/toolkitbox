@@ -6,6 +6,8 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-26
+
 ### Added
 
 - GitHub Sponsors metadata (`.github/FUNDING.yml`), README support section,
@@ -92,6 +94,7 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.2
 [0.2.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.1
 [0.2.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.0
