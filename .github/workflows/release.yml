@@ -27,7 +27,7 @@ jobs:
 
       - name: Build binaries
         run: |
-          VERSION="${GITHUB_REF_NAME}"
+          VERSION="${GITHUB_REF_NAME#v}"
           LDFLAGS="-s -w -X main.version=${VERSION}"
           CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o toolkitbox-darwin-arm64 .
           CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o toolkitbox-darwin-amd64 .
@@ -36,9 +36,19 @@ jobs:
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o toolkitbox-windows-amd64.exe .
           CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o toolkitbox-windows-arm64.exe .
 
+      - name: Build Linux packages
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@latest
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          VERSION="${GITHUB_REF_NAME#v}"
+          for arch in amd64 arm64; do
+            OUT=. VERSION="$VERSION" BIN="toolkitbox-linux-${arch}" ARCH="$arch" scripts/package-linux.sh
+          done
+          ls -lh toolkitbox_*.deb toolkitbox-*.rpm
+
       - name: Checksums
         run: |
-          shasum -a 256 toolkitbox-* > checksums.txt
+          shasum -a 256 toolkitbox-* toolkitbox_*.deb > checksums.txt
           cat checksums.txt
 
       - name: Create Release
@@ -51,6 +61,8 @@ jobs:
             toolkitbox-linux-amd64
             toolkitbox-windows-amd64.exe
             toolkitbox-windows-arm64.exe
+            toolkitbox_*.deb
+            toolkitbox-*.rpm
             checksums.txt
             scripts/install.sh
           draft: false

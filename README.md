@@ -53,7 +53,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.2.0 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.2.1 --dir /usr/local/bin
 ```
 
 ### Prebuilt binaries
@@ -93,6 +93,35 @@ Get-FileHash toolkitbox.exe -Algorithm SHA256
 The installer is also available at
 [`scripts/install.sh`](scripts/install.sh).
 
+### Homebrew (macOS and Linux)
+
+```bash
+brew install ar4eve/toolkitbox/toolkitbox
+```
+
+### Scoop (Windows)
+
+```powershell
+scoop bucket add toolkitbox https://github.com/ar4eve/scoop-toolkitbox
+scoop install toolkitbox
+```
+
+### Linux packages (.deb and .rpm)
+
+Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
+
+```bash
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.1/toolkitbox_0.2.1_amd64.deb
+sudo dpkg -i toolkitbox_0.2.1_amd64.deb
+```
+
+Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
+
+```bash
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.1/toolkitbox-0.2.1-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.2.1-1.x86_64.rpm
+```
+
 ### Go install
 
 Requires Go 1.26 or newer:
@@ -116,8 +145,8 @@ make build
 - A real TTY for the interactive TUI. Piped or CI usage should use the CLI
   flags such as `toolkitbox audit --json`.
 - Go 1.26+ only when installing with `go install` or building from source.
-- No Homebrew formula, Scoop manifest, or distro package is published yet.
-  Prebuilt binaries cover macOS, Linux, and Windows.
+- Homebrew, Scoop, and Linux `.deb`/`.rpm` packages are covered above.
+  Prebuilt binaries cover macOS, Linux, and Windows directly.
 
 ## Quick start
 

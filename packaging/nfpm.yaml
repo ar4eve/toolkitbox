@@ -1,0 +1,20 @@
+# nfpm config for Linux .deb and .rpm packages.
+# scripts/package-linux.sh substitutes __VERSION__, __ARCH__, and __BIN__.
+name: toolkitbox
+arch: __ARCH__
+platform: linux
+version: __VERSION__
+section: utils
+priority: optional
+maintainer: "Ambar Agrawal <ar4eve@users.noreply.github.com>"
+description: |
+  Terminal dashboard for managing MCP servers, skills, and agents across
+  26 AI coding tools.
+vendor: Ambar Agrawal
+homepage: https://github.com/ar4eve/toolkitbox
+license: MIT
+contents:
+  - src: __BIN__
+    dst: /usr/bin/toolkitbox
+    file_info:
+      mode: 0755

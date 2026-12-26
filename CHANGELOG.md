@@ -6,7 +6,26 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-26
+
 ### Added
+
+- Homebrew tap, Scoop bucket, and Linux `.deb`/`.rpm` package builds.
+- Checksum-verifying install script in release assets.
+- Production repository files: MIT license metadata, security policy,
+  contributing guide, code of conduct, changelog, issue and PR templates,
+  Dependabot configuration, GitHub Pages site.
+- New preview image generated from the current TUI with padded selected rows.
+
+### Fixed
+
+- Selected-row highlights now include one-cell horizontal padding.
+- Preview SVG reset handling and cache-busting asset names for README and Pages.
+- CI uses golangci-lint-action v9 and current checkout/setup-go actions.
+- Modern MCP discover detection requires a modern marker before falling back
+  to legacy initialize, avoiding slow false-modern detection.
+
+### Changed
 
 - Shared `.agents/skills` preference during canonical skill sync.
 - Explicit `toolkitbox skills import-remote <server> <skill>` flow with
@@ -55,5 +74,6 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.1
 [0.2.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.0

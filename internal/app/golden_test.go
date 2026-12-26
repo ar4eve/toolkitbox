@@ -43,10 +43,13 @@ func TestOverlayGolden(t *testing.T) {
 			return m.installView()
 		},
 		"sync_preview": func(t *testing.T) string {
-			m := canonicalFixtureModel(t)
+			// Deterministic preview content: do not depend on which agent
+			// binaries happen to be installed on the test machine.
+			m := graftFull(newScannedModel(t, nil))
 			m.width, m.height = 100, 30
 			m.activeTab = TabMCPs
-			m.syncDryRun()
+			m.syncRes = map[string]int{"claude": 2, "cursor": 2}
+			m.syncLines = []string{"claude  +fs  +gh", "cursor  +fs  +gh"}
 			return m.syncView()
 		},
 	}

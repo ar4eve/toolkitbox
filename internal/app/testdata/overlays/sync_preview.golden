@@ -2,23 +2,14 @@
 │                                                                             │
 │  Canonical sync (global) · preview · all servers                            │
 │                                                                             │
-│  • antigravity: 2 servers                                                   │
-│  • codex: 2 servers                                                         │
-│  • gemini: 2 servers                                                        │
-│  • hermes: 2 servers                                                        │
-│  • opencode: 2 servers                                                      │
-│  … +2 more tools                                                            │
+│  • claude: 2 servers                                                        │
+│  • cursor: 2 servers                                                        │
 │                                                                             │
-│  14 servers would change                                                    │
+│  4 servers would change                                                     │
 │                                                                             │
 │  Changes (compact)                                                          │
-│  opencode  +fs  +gh                                                         │
-│  gemini  +fs  +gh                                                           │
-│  codex  +fs  +gh                                                            │
-│  qwen  +fs  +gh                                                             │
-│  zed  +fs  +gh                                                              │
-│  antigravity  +fs  +gh                                                      │
-│  hermes  +fs  +gh                                                           │
+│  claude  +fs  +gh                                                           │
+│  cursor  +fs  +gh                                                           │
 │                                                                             │
 │  ctrl+s apply · d full diff · esc cancel · one undoable backup-backed step  │
 │                                                                             │

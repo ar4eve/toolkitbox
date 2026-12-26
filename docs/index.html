@@ -126,7 +126,7 @@
           <a class="btn btn-primary" href="#install">Install toolkitbox</a>
           <a class="btn" href="https://github.com/ar4eve/toolkitbox">View on GitHub</a>
         </div>
-        <div class="meta">MIT licensed · macOS, Linux, Windows (amd64 + arm64) · Go 1.26+</div>
+        <div class="meta">MIT licensed · Homebrew, Scoop, .deb/.rpm, and prebuilt binaries · Go 1.26+</div>
       </div>
       <div class="hero-shot">
         <img src="assets/preview-v2.svg" alt="Toolkitbox terminal interface showing tool list, MCP details, and audit status">
@@ -141,6 +141,9 @@
       <div class="terminal-card">
         <div class="tabs" role="tablist" aria-label="Install methods">
           <button class="tab active" role="tab" aria-selected="true" data-tab="unix">macOS / Linux</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="brew">Homebrew</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="scoop">Scoop</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="linuxpkg">Linux packages</button>
           <button class="tab" role="tab" aria-selected="false" data-tab="go">Go install</button>
           <button class="tab" role="tab" aria-selected="false" data-tab="windows">Windows</button>
           <button class="tab" role="tab" aria-selected="false" data-tab="source">From source</button>
@@ -151,6 +154,34 @@
             <button class="copy" data-copy="cmd-unix">Copy</button>
           </div>
           <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying <code>checksums.txt</code>. Pass <code>--version v0.2.0 --dir /usr/local/bin</code> to customize.</p>
+        </div>
+        <div class="tab-panel" data-panel="brew">
+          <div class="cmd-row">
+            <pre id="cmd-brew">brew install ar4eve/toolkitbox/toolkitbox</pre>
+            <button class="copy" data-copy="cmd-brew">Copy</button>
+          </div>
+          <p class="platform-note">Uses the <code>ar4eve/homebrew-toolkitbox</code> tap on macOS and Linux.</p>
+        </div>
+        <div class="tab-panel" data-panel="scoop">
+          <div class="cmd-row">
+            <pre id="cmd-scoop">scoop bucket add toolkitbox https://github.com/ar4eve/scoop-toolkitbox
+scoop install toolkitbox</pre>
+            <button class="copy" data-copy="cmd-scoop">Copy</button>
+          </div>
+          <p class="platform-note">Manifest supports Windows amd64 and arm64.</p>
+        </div>
+        <div class="tab-panel" data-panel="linuxpkg">
+          <div class="cmd-row">
+            <pre id="cmd-linuxpkg"># Debian / Ubuntu amd64
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.1/toolkitbox_0.2.1_amd64.deb
+sudo dpkg -i toolkitbox_0.2.1_amd64.deb
+
+# Fedora / RHEL x86_64
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.1/toolkitbox-0.2.1-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.2.1-1.x86_64.rpm</pre>
+            <button class="copy" data-copy="cmd-linuxpkg">Copy</button>
+          </div>
+          <p class="platform-note">arm64 packages are published as <code>_arm64.deb</code> and <code>.aarch64.rpm</code>.</p>
         </div>
         <div class="tab-panel" data-panel="go">
           <div class="cmd-row">
