@@ -321,9 +321,14 @@ func runAudit() int {
 		fmt.Fprintf(os.Stderr, "scan warning [%s] %s: %v\n", se.Tool, se.Path, se.Err)
 	}
 
+	pc, pcErr := scanner.LoadProbeConsent(config.UserHome())
+	if pcErr != nil {
+		fmt.Fprintf(os.Stderr, "probe consent load: %v\n", pcErr)
+	}
 	opts := audit.Options{
 		Canonical:     sc.CanonicalServers(),
 		CanonicalPath: sc.CanonicalPath(),
+		ProbeConsent:  pc,
 	}
 	if st, err := settings.Load(config.UserHome()); err == nil {
 		opts.ProbeWorkers = settings.Normalize(st).ProbeWorkers
@@ -337,6 +342,16 @@ func runAudit() int {
 			bl = baseline.New()
 		}
 		opts.Baseline = bl
+	}
+	if opts.Health && pc != nil {
+		for _, m := range snap.MCPServers {
+			if m.Command != "" || m.URL != "" {
+				pc.Approve(m)
+			}
+		}
+		if err := scanner.SaveProbeConsent(config.UserHome(), pc); err != nil {
+			fmt.Fprintf(os.Stderr, "probe consent save: %v\n", err)
+		}
 	}
 	r := audit.Build(snap, opts)
 	if opts.Baseline != nil {
@@ -362,6 +377,15 @@ func runAudit() int {
 func main() {
 	applyProjectDir()
 	warnSettings()
+	if hasArg("--completions") {
+		os.Exit(runCompletions([]string{argValue("--completions")}))
+	}
+	if len(os.Args) > 2 && os.Args[1] == "completions" {
+		os.Exit(runCompletions(os.Args[2:]))
+	}
+	if hasArg("--demo") && hasArg("--completions") {
+		os.Exit(2)
+	}
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "history":
@@ -507,7 +531,19 @@ func main() {
 	}
 	// v2: alt-screen + mouse are declarative View fields (set in
 	// Model.View), not program options. TTY input is automatic.
-	program := tea.NewProgram(app.New())
+	var model app.Model
+	if hasArg("--demo") {
+		demoHome, cleanup, err := scanner.SetupDemoHome()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "demo setup failed: %v\n", err)
+			os.Exit(1)
+		}
+		defer cleanup()
+		model = app.NewDemo(demoHome)
+	} else {
+		model = app.New()
+	}
+	program := tea.NewProgram(model)
 	if _, err := program.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)

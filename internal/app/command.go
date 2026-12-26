@@ -22,6 +22,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/scanner"
 )
 
 // command is a named action: stable name, help metadata, tab scope,
@@ -427,13 +428,22 @@ func (m *Model) requestHealth() {
 		return
 	}
 	srv := m.sc.MCPServers()[refs[m.sel[TabMCPs]].idx]
-	// Probing a stdio server executes its command: confirm first.
+	// Probing a stdio server executes its command: show the exact target
+	// and approval state before running it.
 	label := "Check health of " + srv.Name + " (" + srv.Tool + ")?"
-	desc := "probes initialize + tools/list over HTTP · y yes · n no · esc cancel"
-	if srv.Command != "" {
-		cmd := strings.Join(append([]string{srv.Command}, srv.Args...), " ")
-		desc = "runs: " + cmd + " · y yes · n no · esc cancel"
+	trustNote := "new probe target · will be remembered after this run"
+	if m.probeConsent != nil {
+		if trusted, changed := m.probeConsent.Status(srv); changed {
+			trustNote = "definition changed since last approval · review carefully"
+		} else if trusted {
+			trustNote = "approved previously"
+		}
 	}
+	kindLine := "HTTP probe"
+	if srv.Command != "" || srv.URL == "" {
+		kindLine = "runs command"
+	}
+	desc := kindLine + ": " + scanner.ProbeTargetPreview(srv) + "\n" + srv.Tool + " · " + trustNote + "\ny yes · n no · esc cancel"
 	m.pending = pendingAction{
 		kind:  confirmHealth,
 		mcp:   refs[m.sel[TabMCPs]],
@@ -478,11 +488,30 @@ func (m *Model) requestHealthAll() {
 	if workers <= 0 {
 		workers = 4
 	}
+	newCount, changedCount := 0, 0
+	var targets []string
+	for _, srv := range servers {
+		if m.probeConsent != nil {
+			if trusted, changed := m.probeConsent.Status(srv); changed {
+				changedCount++
+			} else if !trusted {
+				newCount++
+			}
+		}
+		if len(targets) < 4 {
+			targets = append(targets, "• "+srv.Tool+"/"+srv.Name+": "+scanner.ProbeTargetPreview(srv))
+		}
+	}
+	if len(servers) > len(targets) {
+		targets = append(targets, fmt.Sprintf("… +%d more", len(servers)-len(targets)))
+	}
+	trustLine := fmt.Sprintf("%d new · %d changed since approval", newCount, changedCount)
+	desc := fmt.Sprintf("runs commands / HTTP with %d workers · %s\n%s\ny yes · n no · esc cancel", workers, trustLine, strings.Join(targets, "\n"))
 	m.pending = pendingAction{
 		kind:          confirmHealthAll,
 		healthServers: servers,
 		label:         fmt.Sprintf("Health check %d %s MCP server%s?", len(servers), scope, plural(len(servers))),
-		desc:          fmt.Sprintf("probes initialize + tools/list with %d workers (runs commands / HTTP) · y yes · n no · esc cancel", workers),
+		desc:          desc,
 	}
 	m.openOverlay(overlayConfirm)
 }

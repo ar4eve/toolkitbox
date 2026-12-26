@@ -103,6 +103,12 @@ func (m Model) View() tea.View {
 		content = m.centered(m.logView())
 	case m.showToolFilter:
 		content = m.centered(m.toolFilterView())
+	case m.showRemoteSkills:
+		content = m.centered(m.remoteSkillsView())
+	case m.showPlugins:
+		content = m.centered(m.pluginsView())
+	case m.showWelcome:
+		content = m.centered(m.welcomeView())
 	case m.showHelp:
 		content = m.centered(m.helpView())
 	case m.showConfirm:
@@ -785,11 +791,11 @@ func (m Model) emptyStateText(tab Tab) (string, string) {
 	}
 	switch tab {
 	case TabTools:
-		return "No coding tools detected", "tool configs appear here automatically"
+		return "No coding tools detected", "try `toolkitbox --demo` or `toolkitbox doctor` · install an agent or run `n` after opening one"
 	case TabMCPs:
-		return "No MCP servers configured", "add servers to a tool config, then press r"
+		return "No MCP servers configured", "press n to add one, I to import JSON, or N for presets · B browse skill marketplace"
 	case TabSkills:
-		return "No skills installed", "skill folders with SKILL.md appear here"
+		return "No skills installed", "press B to browse skills.sh · add SKILL.md folders and press r"
 	case TabAgents:
 		return "No custom agents defined", "agent markdown files appear here (claude, opencode, gemini, copilot, kilo)"
 	case TabErrors:
@@ -1089,6 +1095,25 @@ func (m *Model) openHelp() {
 	m.helpVP.SetContent(m.helpText())
 	m.helpVP.GotoTop()
 	m.showHelp = true
+}
+
+func (m Model) welcomeView() string {
+	body := []string{
+		styles.DialogTitle.Render("Welcome to toolkitbox"),
+		styles.DialogContent.Render("No installed agent configs were detected yet."),
+		"",
+		styles.PanelTitle.Render("Try the sandbox demo"),
+		styles.PanelMeta.Render("toolkitbox --demo    explore the full UI with temporary sample configs"),
+		styles.PanelMeta.Render("toolkitbox doctor    check settings, scope, and tool detection"),
+		"",
+		styles.PanelTitle.Render("If you already use a coding agent"),
+		styles.PanelMeta.Render("• press n to add an MCP server, I to import JSON, N for presets"),
+		styles.PanelMeta.Render("• press B to browse skills.sh or s for local skills"),
+		styles.PanelMeta.Render("• press ? for all keys, r to rescan after editing configs"),
+		"",
+		styles.EmptyHint.Render("press any key to continue"),
+	}
+	return styles.DialogBox.Render(strings.Join(body, "\n"))
 }
 
 func (m Model) helpView() string {

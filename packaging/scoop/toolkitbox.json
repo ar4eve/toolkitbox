@@ -20,10 +20,10 @@
   "autoupdate": {
     "architecture": {
       "64bit": {
-        "url": "https://github.com/ar4eve/toolkitbox/releases/download/v$version/toolkitbox-windows-amd64.exe#/toolkitbox.exe"
+        "url": "https://github.com/ar4eve/toolkitbox/releases/download/v0.2.1/toolkitbox-windows-amd64.exe#/toolkitbox.exe"
       },
       "arm64": {
-        "url": "https://github.com/ar4eve/toolkitbox/releases/download/v$version/toolkitbox-windows-arm64.exe#/toolkitbox.exe"
+        "url": "https://github.com/ar4eve/toolkitbox/releases/download/v0.2.1/toolkitbox-windows-arm64.exe#/toolkitbox.exe"
       }
     }
   }

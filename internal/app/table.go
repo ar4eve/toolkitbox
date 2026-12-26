@@ -177,6 +177,15 @@ func flagBadges(styled, plain *string, badges ...string) {
 		case "filter":
 			*styled += "  " + styles.PanelMeta.Render("filter")
 			*plain += "  filter"
+		case "remote":
+			*styled += "  " + styles.PanelMeta.Render("remote")
+			*plain += "  remote"
+		case "apps":
+			*styled += "  " + styles.PanelMeta.Render("apps")
+			*plain += "  apps"
+		case "tasks":
+			*styled += "  " + styles.PanelMeta.Render("tasks")
+			*plain += "  tasks"
 		}
 	}
 }
@@ -266,6 +275,20 @@ func (m Model) mcpCells(r ref, selected bool) table.Row {
 	}
 	if len(server.Tools) > 0 || len(server.ExcludeTools) > 0 {
 		badges = append(badges, "filter")
+	}
+	if res := m.sc.CachedProbe(server); res.Status == "ok" {
+		if len(res.RemoteSkills) > 0 {
+			badges = append(badges, "remote")
+		}
+		for _, ext := range res.Extensions {
+			e := strings.ToLower(ext)
+			switch {
+			case strings.Contains(e, "/ui") || strings.Contains(e, "mcp-apps"):
+				badges = append(badges, "apps")
+			case strings.Contains(e, "tasks"):
+				badges = append(badges, "tasks")
+			}
+		}
 	}
 	flagBadges(&name, &plain, badges...)
 	if selected {

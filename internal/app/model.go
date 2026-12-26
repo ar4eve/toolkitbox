@@ -122,11 +122,19 @@ type Model struct {
 	marketQuery   string
 	marketSel     int
 
-	loading     bool
-	refreshing  bool
-	showHelp    bool
-	showConfirm bool
-	showDetail  bool
+	loading           bool
+	refreshing        bool
+	showHelp          bool
+	showWelcome       bool
+	welcomeChecked    bool
+	demo              bool
+	showRemoteSkills  bool
+	remoteSkillServer config.MCPServer
+	remoteSkillSel    int
+	showPlugins       bool
+	pluginSel         int
+	showConfirm       bool
+	showDetail        bool
 	// overlays is the dialog stack (see dialog.go): open/close go
 	// through openOverlay/closeTopOverlay, which save and restore
 	// focus. The show* flags stay the storage (View + tests).
@@ -160,6 +168,7 @@ type Model struct {
 	// Settings and baseline integration.
 	pinBG        bool
 	probeWorkers int
+	probeConsent *scanner.ProbeConsent
 	regressions  []audit.Finding
 	auditMemo    *auditMemo
 
@@ -339,7 +348,18 @@ func (m *Model) refreshComponentStyles() {
 }
 
 func New() Model {
-	st, settingsErr := settings.Load(config.UserHome())
+	return newModel(config.UserHome(), false)
+}
+
+// NewDemo starts the TUI against a disposable fixture home.
+func NewDemo(home string) Model {
+	m := newModel(home, true)
+	m.statusMsg = "Demo mode · sample configs in a temporary home · q quits"
+	return m
+}
+
+func newModel(home string, demo bool) Model {
+	st, settingsErr := settings.Load(home)
 	st = settings.Normalize(st)
 	styles.Init()
 	if st.Theme != "" && strings.TrimSpace(os.Getenv("TOOLKITBOX_THEME")) == "" {
@@ -360,8 +380,14 @@ func New() Model {
 	hm := help.New()
 	hm.ShortSeparator = " · "
 	hm.Styles = footerHelpStyles()
+	pc, _ := scanner.LoadProbeConsent(home)
+	if pc == nil {
+		pc = &scanner.ProbeConsent{Version: 1, Servers: map[string]string{}}
+	}
 	m := Model{
-		sc:               scanner.New(),
+		sc:               scanner.NewWithHome(home),
+		probeConsent:     pc,
+		demo:             demo,
 		loading:          true,
 		width:            80,
 		height:           24,
@@ -385,12 +411,12 @@ func New() Model {
 }
 
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(scanCmd(), spinCmd(), tea.RequestBackgroundColor)
+	return tea.Batch(m.initialScanCmd(), spinCmd(), tea.RequestBackgroundColor)
 }
 
-func scanCmd() tea.Cmd {
+func (m Model) initialScanCmd() tea.Cmd {
+	sc := m.sc
 	return func() tea.Msg {
-		sc := scanner.New()
 		if err := sc.ScanAll(); err != nil {
 			return scanErrMsg{err}
 		}
@@ -440,6 +466,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refreshing = false
 		m.loadBaselineRegressions()
 		m.clampSelections()
+		if !m.welcomeChecked {
+			m.welcomeChecked = true
+			installed := 0
+			for _, t := range m.sc.Tools() {
+				if t.Installed {
+					installed++
+				}
+			}
+			if installed == 0 && !m.demo {
+				m.showWelcome = true
+			}
+		}
 		return m, nil
 
 	case scanErrMsg:
@@ -480,6 +518,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.statusMsg = msg.name + " health unknown: " + msg.msg
 			return m, m.showToast("", m.statusMsg, toastInfo, 0)
 		}
+
+	case remoteSkillDoneMsg:
+		if msg.err != nil {
+			m.errorMsg = "Remote skill import failed: " + msg.err.Error()
+			return m, m.showToast("", m.errorMsg, toastErr, 0)
+		}
+		m.statusMsg = "Imported remote skill " + msg.skill + " from " + msg.server + " into " + displayPath(m.sc.Home(), msg.path) + " · review before syncing"
+		return m, tea.Batch(m.rescanCmd(), m.showToast("", m.statusMsg, toastOk, 0))
 
 	case healthAllDoneMsg:
 		m.healthPending = false
@@ -1032,6 +1078,13 @@ func (m Model) execPending() (tea.Model, tea.Cmd) {
 
 	case confirmHealth:
 		server := m.sc.MCPServers()[act.mcp.idx]
+		if m.probeConsent == nil {
+			m.probeConsent = &scanner.ProbeConsent{Version: 1, Servers: map[string]string{}}
+		}
+		m.probeConsent.Approve(server)
+		if err := scanner.SaveProbeConsent(m.sc.Home(), m.probeConsent); err != nil {
+			m.errorMsg = "probe consent save failed: " + err.Error()
+		}
 		m.healthPending = true
 		m.healthTarget = server.Name + " (" + server.Tool + ")"
 		m.statusMsg = "Checking " + m.healthTarget + "…"
@@ -1041,6 +1094,15 @@ func (m Model) execPending() (tea.Model, tea.Cmd) {
 		if len(act.healthServers) == 0 {
 			m.statusMsg = "No MCP servers to check"
 			return m, nil
+		}
+		if m.probeConsent == nil {
+			m.probeConsent = &scanner.ProbeConsent{Version: 1, Servers: map[string]string{}}
+		}
+		for _, srv := range act.healthServers {
+			m.probeConsent.Approve(srv)
+		}
+		if err := scanner.SaveProbeConsent(m.sc.Home(), m.probeConsent); err != nil {
+			m.errorMsg = "probe consent save failed: " + err.Error()
 		}
 		m.healthPending = true
 		m.healthTarget = fmt.Sprintf("%d servers", len(act.healthServers))

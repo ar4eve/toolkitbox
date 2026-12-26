@@ -55,6 +55,31 @@ jobs:
           shasum -a 256 toolkitbox-* toolkitbox_*.deb > checksums.txt
           cat checksums.txt
 
+      - name: Update distribution taps
+        if: ${{ secrets.PACKAGING_TOKEN != '' }}
+        env:
+          PACKAGING_TOKEN: ${{ secrets.PACKAGING_TOKEN }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          python3 scripts/update_packaging.py "$VERSION" checksums.txt
+          for repo in homebrew-toolkitbox scoop-toolkitbox; do
+            dir="/tmp/${repo}"
+            rm -rf "$dir"
+            git clone -q "https://x-access-token:${PACKAGING_TOKEN}@github.com/ar4eve/${repo}.git" "$dir"
+            if [ "$repo" = "homebrew-toolkitbox" ]; then
+              cp packaging/homebrew/toolkitbox.rb "$dir/Formula/toolkitbox.rb"
+            else
+              cp packaging/scoop/toolkitbox.json "$dir/bucket/toolkitbox.json"
+            fi
+            git -C "$dir" config user.name "github-actions[bot]"
+            git -C "$dir" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C "$dir" add -A
+            if ! git -C "$dir" diff --cached --quiet; then
+              git -C "$dir" commit -q -m "toolkitbox ${VERSION}"
+              git -C "$dir" push -q origin HEAD:main
+            fi
+          done
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:

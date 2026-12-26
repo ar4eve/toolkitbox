@@ -10,6 +10,19 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 - GitHub Sponsors metadata (`.github/FUNDING.yml`), README support section,
   and sponsor link on the docs site.
+- `toolkitbox --demo` sandbox with sample configs and welcome onboarding when
+  no agent configs are detected; actionable empty states and a `doctor` next
+  step recommendation.
+- Trust-on-first-use for health probes: exact target confirmation, changed
+  target warnings, persisted probe consent, and `probe_changed` /
+  `probe_untrusted` audit findings.
+- TUI remote skill import (`T`) with local/remote capability badges, remote
+  skill collision audit findings, and a read-only Claude plugin inventory (`O`).
+- Shell completions via `toolkitbox --completions bash|zsh|fish`.
+- Adapter canonical round-trip matrix test across all 26 tools.
+- Cross-platform CI matrix (Ubuntu, macOS, Windows), govulncheck workflow,
+  OpenSSF Scorecard workflow, CodeQL default setup, release-note categories,
+  and automated Homebrew/Scoop updates when `PACKAGING_TOKEN` is configured.
 
 ## [0.2.1] - 2026-12-26
 

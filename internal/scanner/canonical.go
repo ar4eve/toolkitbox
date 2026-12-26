@@ -867,6 +867,7 @@ func canonicalSpecFor(def config.ToolDefinition, data map[string]any) canonicalS
 		spec.includeName = true
 		spec.stateKey = ""
 	case "openclaw":
+		spec.root = "mcp"
 		spec.nested = "servers"
 		spec.stateKey = ""
 	case "antigravity", "kiro", "junie", "warp", "openhands":

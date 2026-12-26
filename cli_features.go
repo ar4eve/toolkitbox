@@ -188,6 +188,22 @@ func runDoctor() int {
 		fmt.Printf("mcp servers:      %d (%d enabled)\n", len(sc.MCPServers()), sc.EnabledMCPServers())
 		fmt.Printf("skills/agents:    %d/%d\n", len(sc.Skills()), len(sc.Agents()))
 		fmt.Printf("scan errors:      %d\n", len(sc.Errors()))
+		next := ""
+		switch {
+		case installed == 0:
+			next = "run `toolkitbox --demo` to explore safely, then install or configure an agent"
+		case len(sc.MCPServers()) == 0:
+			next = "add an MCP server in the TUI (n), import JSON (I), or use presets (N)"
+		case len(sc.Errors()) > 0:
+			next = "fix the scan errors in the Errors tab (5), or restore from ~/.toolkitbox/backups"
+		case len(issues) > 0:
+			next = "fix canonical issues with `toolkitbox canonical validate`"
+		case len(sc.Skills()) == 0:
+			next = "browse skills with `toolkitbox` then press B, or sync canonical skills"
+		default:
+			next = "run `toolkitbox audit` for findings, or open the TUI and press ? for keys"
+		}
+		fmt.Printf("next step:        %s\n", next)
 	}
 	return 0
 }

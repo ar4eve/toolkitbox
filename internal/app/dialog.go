@@ -36,6 +36,8 @@ const (
 	overlayToolFilter
 	overlayHelp
 	overlayConfirm
+	overlayRemoteSkills
+	overlayPlugins
 )
 
 // overlayFrame records what had focus before the overlay opened so
@@ -48,7 +50,7 @@ type overlayFrame struct {
 // overlayOpen reports modal state: any overlay owns the screen and the
 // base layer is inert.
 func (m Model) overlayOpen() bool {
-	return m.showPalette || m.showDetail || m.showMarket || m.showInstall || m.showServerEdit || m.showServerImport || m.showPresets || m.showSync || m.showProfiles || m.showLog || m.showToolFilter || m.showHelp || m.showConfirm
+	return m.showPalette || m.showDetail || m.showMarket || m.showInstall || m.showServerEdit || m.showServerImport || m.showPresets || m.showSync || m.showProfiles || m.showLog || m.showToolFilter || m.showHelp || m.showConfirm || m.showWelcome || m.showRemoteSkills || m.showPlugins
 }
 
 // openOverlay shows one overlay, saving focus first.
@@ -82,6 +84,10 @@ func (m *Model) openOverlay(o overlay) {
 		m.showHelp = true
 	case overlayConfirm:
 		m.showConfirm = true
+	case overlayRemoteSkills:
+		m.showRemoteSkills = true
+	case overlayPlugins:
+		m.showPlugins = true
 	}
 }
 
@@ -114,6 +120,10 @@ func (m Model) topOverlay() (overlay, bool) {
 		return overlayHelp, true
 	case m.showConfirm:
 		return overlayConfirm, true
+	case m.showRemoteSkills:
+		return overlayRemoteSkills, true
+	case m.showPlugins:
+		return overlayPlugins, true
 	}
 	return 0, false
 }
@@ -171,6 +181,10 @@ func (m *Model) closeTopOverlay() {
 		m.showHelp = false
 	case overlayConfirm:
 		m.cancelPending()
+	case overlayRemoteSkills:
+		m.showRemoteSkills = false
+	case overlayPlugins:
+		m.showPlugins = false
 	}
 }
 
@@ -259,8 +273,18 @@ func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if m.showRemoteSkills {
+		return m.remoteSkillsKey(msg)
+	}
+	if m.showPlugins {
+		return m.pluginsKey(msg)
+	}
 	if m.showSync {
 		m.showSync = false
+		return m, nil
+	}
+	if m.showWelcome {
+		m.showWelcome = false
 		return m, nil
 	}
 	if m.showHelp {

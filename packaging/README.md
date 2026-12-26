@@ -21,9 +21,10 @@ Release artifacts are produced by `.github/workflows/release.yml` on every
 
 1. Update `CHANGELOG.md` and example version references.
 2. Push a `vX.Y.Z` tag. Wait for the Release workflow to finish.
-3. Update `packaging/homebrew/toolkitbox.rb` URLs and SHA256 values from
-   `checksums.txt`, copy it to the tap repository, and push.
-4. Update `packaging/scoop/toolkitbox.json` URLs and hashes, copy it to the
-   bucket repository, and push.
+3. The Release workflow updates Homebrew and Scoop automatically when the
+   `PACKAGING_TOKEN` secret is set (fine-grained PAT with contents write on
+   the tap and bucket repos). Without the secret, run
+   `python3 scripts/update_packaging.py VERSION checksums.txt` and push the
+   generated manifests manually.
 5. Run `brew audit --strict ar4eve/toolkitbox/toolkitbox` and a smoke install.
 6. Verify `scripts/install.sh` against the new latest release.

@@ -37,7 +37,8 @@ type Options struct {
 	Baseline      *baseline.Baseline          // optional last-known-good state; mutated in place
 	Canonical     map[string]config.MCPServer // optional canonical servers to secret-scan
 	CanonicalPath string
-	Now           time.Time // zero means time.Now()
+	ProbeConsent  *scanner.ProbeConsent // optional trusted probe targets
+	Now           time.Time             // zero means time.Now()
 }
 
 type Summary struct {
@@ -61,6 +62,7 @@ type Summary struct {
 	RiskyConfigs     int `json:"risky_configs"`
 	ToolCollisions   int `json:"tool_collisions"`
 	Plugins          int `json:"claude_plugins,omitempty"`
+	RemoteSkills     int `json:"remote_skills,omitempty"`
 }
 
 type serverToolLoad struct {
@@ -217,6 +219,7 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 	r.Findings = append(r.Findings, auditSkills(snap.Skills)...)
 	r.Findings = append(r.Findings, auditAgents(snap.Agents)...)
 	r.Findings = append(r.Findings, auditPlugins(snap.Plugins, snap.MCPServers)...)
+	r.Findings = append(r.Findings, auditProbeConsent(snap.MCPServers, opts)...)
 
 	budget := opts.ToolBudget
 	if budget <= 0 {
@@ -231,12 +234,25 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 		// not serialize timeouts; aggregate in stable order.
 		servers := snap.MCPServers
 		results := scanner.ProbeConcurrent(servers, opts.ProbeWorkers, opts.Probe)
+		localSkills := map[string][]string{}
+		for _, sk := range snap.Skills {
+			localSkills[sk.Name] = append(localSkills[sk.Name], sk.Tool)
+		}
 		for i, m := range servers {
 			res := results[i]
 			if res.Status == "" {
 				// Not probed yet (cached-health callers): skip rather
 				// than reporting a failure.
 				continue
+			}
+			r.Summary.RemoteSkills += len(res.RemoteSkills)
+			for _, rs := range res.RemoteSkills {
+				if owners := localSkills[rs.Name]; len(owners) > 0 {
+					r.Findings = append(r.Findings, Finding{
+						Severity: "warning", Kind: "remote_skill_collision", Tool: m.Tool, Name: m.Name, Key: rs.Name,
+						Message: "remote skill " + rs.Name + " collides with local skill(s) in " + strings.Join(owners, ", ") + "; import only after reviewing and rename to avoid shadowing",
+					})
+				}
 			}
 			r.Summary.HealthChecked++
 			if opts.Baseline != nil {
@@ -389,6 +405,30 @@ func auditPlugins(plugins []scanner.PluginInfo, servers []config.MCPServer) []Fi
 				Severity: "warning", Kind: "plugin_shadow", Tool: "claude", Name: name, Key: p.Name,
 				Message: "MCP server " + name + " is bundled by plugin " + p.Name + " and also defined directly (" + strings.Join(byName[name], ", ") + "); edit it through /plugin or remove the direct copy",
 			})
+		}
+	}
+	return out
+}
+
+// auditProbeConsent warns when a server's probe target changed after the user
+// previously trusted it, and notes servers that have never been approved.
+func auditProbeConsent(servers []config.MCPServer, opts Options) []Finding {
+	if opts.ProbeConsent == nil {
+		return nil
+	}
+	var out []Finding
+	for _, m := range servers {
+		if m.Command == "" && m.URL == "" {
+			continue
+		}
+		trusted, changed := opts.ProbeConsent.Status(m)
+		switch {
+		case changed:
+			out = append(out, Finding{Severity: "warning", Kind: "probe_changed", Tool: m.Tool, Name: m.Name, Key: m.Key(),
+				Message: "probe target changed since it was trusted (" + scanner.ProbeTargetPreview(m) + "); review and re-probe to approve"})
+		case !trusted && opts.Health:
+			out = append(out, Finding{Severity: "info", Kind: "probe_untrusted", Tool: m.Tool, Name: m.Name, Key: m.Key(),
+				Message: "probe target has not been explicitly approved yet (" + scanner.ProbeTargetPreview(m) + "); approved after this run"})
 		}
 	}
 	return out

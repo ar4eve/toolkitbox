@@ -22,6 +22,8 @@ gateway. Toolkitbox manages configuration; your agents keep doing the work.
 
 ## Highlights
 
+- **Try it safely**: `toolkitbox --demo` opens the full TUI against disposable
+  sample configs without touching your real home directory.
 - **26 coding agents and CLIs** detected from config files and installed
   binaries, including Claude Code, Codex, Cursor, Gemini CLI, OpenCode,
   Antigravity, Kiro, Junie, Amp, Warp, OpenHands, Hermes Agent, Vibe, and
@@ -37,8 +39,10 @@ gateway. Toolkitbox manages configuration; your agents keep doing the work.
 - **Skills over MCP**: see remote skills advertised by MCP servers during a
   health check, read-only and origin-scoped, with explicit import.
 - **Audit and safety**: drift, plaintext secret references, OAuth-required
-  servers, tool-budget and context-budget warnings, plugin conflicts, skill
-  and agent validation, backups, snapshots, and persistent history.
+  servers, tool-budget and context-budget warnings, plugin conflicts, remote
+  skill collisions, skill and agent validation, backups, snapshots, and
+  persistent history. Health probes show the exact command or URL and use
+  trust-on-first-use with changed-target warnings.
 
 ## Install
 
@@ -159,7 +163,12 @@ toolkitbox doctor               # effective settings, scope, config resolution
 toolkitbox --json               # full snapshot (masks secrets by default)
 toolkitbox --sync-canonical --dry-run
 toolkitbox --sync-skills --dry-run
+toolkitbox --demo               # explore with temporary sample configs
+toolkitbox --completions zsh    # bash | zsh | fish
 ```
+
+On a machine with no agent configs yet, the TUI opens a welcome card with the
+demo, doctor, add, import, and marketplace next steps.
 
 Inside the TUI press `?` for help, `6` for the Audit tab, `S` for canonical
 sync preview, `B` for the skills.sh marketplace, and `q` to quit.
@@ -186,6 +195,7 @@ Format notes:
 
 ## Documentation
 
+- [Roadmap](ROADMAP.md)
 - [Changelog](CHANGELOG.md)
 - [Contributing guide](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
@@ -512,20 +522,25 @@ baseline.
   strict audits.
 - Health probing is opt-in in CLI audit because it executes commands and makes
   network requests from your own configuration.
+- Probe consent is remembered per target in `~/.toolkitbox/probe-consent.json`.
+  Changing a command, args, URL, or env/header key set marks the server
+  `probe_changed` in audit until you review and re-approve it. Rotating a
+  secret value does not invalidate consent.
 
 ### Protocol and discovery support
 
 - **Skills over MCP**: servers declaring `io.modelcontextprotocol/skills` are
   queried with `skills/list`; remote skills appear read-only in MCP inspect
-  with origin context. `toolkitbox skills import-remote <server> <skill>`
-  fetches content explicitly into canonical skills with
-  `.toolkitbox-origin.json` provenance and overwrite protection.
+  with origin context and capability badges (`remote`, `apps`, `tasks`) in the
+  MCP table. Press `T` on a probed server to import explicitly from the TUI,
+  or use `toolkitbox skills import-remote <server> <skill>`. Imports write
+  `.toolkitbox-origin.json` provenance and refuse overwrite by default.
 - **Skills marketplace**: skills.sh v1 API when `SKILLS_SH_TOKEN` or
   `VERCEL_OIDC_TOKEN` is set, with legacy endpoint fallback; automatic audit
   lookup in the install picker when a token is available.
-- **Claude Code plugins**: installed plugins under `~/.claude/plugins/` are
-  inventoried read-only; audit emits `plugin_shadow` when a plugin MCP server
-  is also defined directly.
+- **Claude Code plugins**: press `O` for a read-only inventory of installed
+  plugins and bundled MCP servers, skills, and agents. Audit emits
+  `plugin_shadow` when a plugin MCP server is also defined directly.
 - **OpenClaw JSON5**: comments, single-quoted strings, unquoted keys, and
   trailing commas are parsed for scanning; writes are refused when JSON5
   normalization was needed so original formatting is preserved.
