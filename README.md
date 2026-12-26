@@ -7,6 +7,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Go version](https://img.shields.io/github/go-mod/go-version/ar4eve/toolkitbox)](go.mod)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-0f766e)](https://ar4eve.github.io/toolkitbox/)
+[![Sponsor](https://img.shields.io/badge/sponsor-GitHub-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/ar4eve)
 
 ![Toolkitbox TUI preview](assets/toolkitbox-preview-v2.svg)
 
@@ -209,6 +210,7 @@ Format notes:
 - [Building from source](#building-from-source)
 - [Troubleshooting](#troubleshooting)
 - [Tech stack](#tech-stack-charm-v2-generation)
+- [Support](#support)
 - [Contributing](#contributing)
 - [License](#license)
 
@@ -545,6 +547,15 @@ baseline.
   commands or makes network requests, and only when explicitly requested.
 - Remote skills are untrusted metadata until you explicitly import and review
   them. Nothing is auto-enabled or auto-run.
+
+## Support
+
+Toolkitbox is built and maintained in the open. If it saves you time, you can
+support ongoing maintenance and new agent adapters through
+[GitHub Sponsors](https://github.com/sponsors/ar4eve).
+
+Sponsorship is optional. Bug reports, documentation fixes, and well-tested
+pull requests are equally valuable.
 
 ## Contributing
 

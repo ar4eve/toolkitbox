@@ -6,6 +6,11 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- GitHub Sponsors metadata (`.github/FUNDING.yml`), README support section,
+  and sponsor link on the docs site.
+
 ## [0.2.1] - 2026-12-26
 
 ### Added
