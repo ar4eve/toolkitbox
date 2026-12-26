@@ -1,0 +1,59 @@
+# Changelog
+
+All notable changes to Toolkitbox are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and releases use
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- Shared `.agents/skills` preference during canonical skill sync.
+- Explicit `toolkitbox skills import-remote <server> <skill>` flow with
+  provenance metadata and overwrite protection.
+- OpenClaw JSON5 scanning for comments, single quotes, unquoted keys, and
+  trailing commas, with write refusal when normalization was required.
+- Asynchronous skills.sh audit fetch in the install picker.
+
+## [0.2.0] - 2026-12-26
+
+### Added
+
+- TUI for managing MCP servers, skills, and agents across 26 coding tools:
+  Claude Code, OpenCode, Cursor, Gemini CLI, Codex, Cline, Windsurf, Qwen
+  Code, Continue.dev, Amazon Q, Goose, Trae, Zed, Crush, Kilo Code, Roo Code,
+  Copilot CLI, Antigravity, Kiro, Junie, Warp, OpenHands, Amp, Hermes Agent,
+  Mistral Vibe, and OpenClaw.
+- MCP 2026-07-28 stateless health probe using `server/discover` and `_meta`
+  metadata, with automatic fallback to the legacy `initialize` handshake.
+- Capability, extension, instruction, and Skills-over-MCP (`skills/list`)
+  discovery surfaced read-only in MCP inspect.
+- Canonical sync with profiles, per-tool allow/deny filters, project scope,
+  transactional multi-tool writes, preview/diff, and one-step undo/redo.
+- Shared canonical skills sync with snapshots, backups, conflict detection,
+  and lockfile provenance.
+- Read-only audit with drift, secret, health, tool budget, duplicate and
+  invalid skill/agent findings, plus `doctor`, `check`, and baseline
+  regression tracking.
+- Claude Code plugin inventory and `plugin_shadow` conflict audit findings.
+- skills.sh marketplace with optional v1 token flow, curated/audit display,
+  and install/remove/update operations with rollback.
+- Official MCP Registry search and canonical install, pinned server presets,
+  server editor, JSON import, and `--find-tool`.
+- Public release assets for macOS, Linux, and Windows on arm64 and amd64 with `checksums.txt` and a checksum-verifying `scripts/install.sh`.
+- MIT License, security policy, contributing guide, code of conduct, issue
+  templates, changelog, and GitHub Pages documentation site.
+
+### Fixed
+
+- Dialog spacing, panel header rhythm, and exact-height geometry across all
+  tabs and overlay sizes.
+- Empty-state overflow, sidebar hint truncation, and bounded sync previews
+  on short terminals.
+- Plaintext credential masking in JSON exports and secret remediation
+  previews.
+- Comment-preserving writes and refusal behavior for comment-bearing or
+  JSON5-normalized configs.
+
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.0
