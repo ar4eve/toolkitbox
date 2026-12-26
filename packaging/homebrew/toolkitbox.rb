@@ -5,21 +5,21 @@ class Toolkitbox < Formula
 
   on_macos do
     if Hardware::CPU.arm?
-      url "https://github.com/ar4eve/toolkitbox/releases/download/v0.2.1/toolkitbox-darwin-arm64"
-      sha256 "1ef9509451019c77f13562ab426cfd02929ff69e2a9375fc3dbfc6af90fa1d98"
+      url "https://github.com/ar4eve/toolkitbox/releases/download/v0.2.2/toolkitbox-darwin-arm64"
+      sha256 "91fda2b683916f4d4573e0e4f8451f18ff1d92c8b72e93cc505010dfddc55e23"
     else
-      url "https://github.com/ar4eve/toolkitbox/releases/download/v0.2.1/toolkitbox-darwin-amd64"
-      sha256 "99634a9fdda44ac82f949cd94495649a9ed7a6738eb92bd2ffa14c1c8e58b07d"
+      url "https://github.com/ar4eve/toolkitbox/releases/download/v0.2.2/toolkitbox-darwin-amd64"
+      sha256 "70cd699cf485d1d005b11e58fc6987a54437bf1618a7285225747f2ccb0f8349"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm? && Hardware::CPU.is_64_bit?
-      url "https://github.com/ar4eve/toolkitbox/releases/download/v0.2.1/toolkitbox-linux-arm64"
-      sha256 "f4ad2f352877b745ffa8c17454eeaab21ff94348d55c5ce24e61e9792ea56e40"
+      url "https://github.com/ar4eve/toolkitbox/releases/download/v0.2.2/toolkitbox-linux-arm64"
+      sha256 "77e5dfcc6a994f1f1a55d9e77fa0cc3c9fc49cf20d39b426119db26eeb11b1ff"
     else
-      url "https://github.com/ar4eve/toolkitbox/releases/download/v0.2.1/toolkitbox-linux-amd64"
-      sha256 "fc74ea87dad14dc4858903b7da42698782d50c105ef5fef920ab686b9212f53d"
+      url "https://github.com/ar4eve/toolkitbox/releases/download/v0.2.2/toolkitbox-linux-amd64"
+      sha256 "92f503c9ca0a3081ddd63d48d95743ca89559f5cb3e9e086010584369885a50d"
     end
   end
 
