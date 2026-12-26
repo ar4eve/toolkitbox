@@ -9,7 +9,11 @@
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-0f766e)](https://ar4eve.github.io/toolkitbox/)
 [![Sponsor](https://img.shields.io/badge/sponsor-GitHub-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/ar4eve)
 
-![Toolkitbox TUI preview](assets/toolkitbox-preview-v2.svg)
+![Toolkitbox terminal demo](assets/demo.gif)
+
+*Real terminal demo recorded with VHS. Try it yourself with `toolkitbox --demo`.*
+
+Static preview: [assets/toolkitbox-preview-v2.svg](assets/toolkitbox-preview-v2.svg).
 
 Toolkitbox brings MCP server configs, agent skills, custom agents, and audit
 findings for every coding tool on your machine into one keyboard-driven TUI.
@@ -205,6 +209,8 @@ Format notes:
 - [Security notes](docs/security.html)
 - [Agent contract skill](skills/toolkitbox/SKILL.md)
 - [GitHub Pages documentation](https://ar4eve.github.io/toolkitbox/)
+- [Privacy policy](docs/privacy.html)
+- [Demo recording script](docs/demo.tape)
 
 ## Contents
 
@@ -586,6 +592,13 @@ golangci-lint run ./...
 Please report security issues privately through
 [GitHub Security Advisories](https://github.com/ar4eve/toolkitbox/security/advisories/new)
 instead of public issues. See [SECURITY.md](SECURITY.md).
+
+## Privacy
+
+Toolkitbox runs locally with no telemetry or accounts. The documentation site
+has no analytics, cookies, or trackers. See the
+[privacy policy](https://ar4eve.github.io/toolkitbox/privacy.html) for details
+on the website and the application's explicit network actions.
 
 ## License
 

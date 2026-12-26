@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ar4eve.github.io/toolkitbox/sitemap.xml
