@@ -39,25 +39,64 @@
     });
   }
 
-  // Demo dark/light switch.
+  // Site-wide dark/light theme, no cookies or local storage.
+  // Light mode is carried between pages as ?theme=light on internal links.
   var demoImg = document.getElementById('demo-img');
   var heroShot = document.getElementById('hero-shot');
   var darkBtn = document.getElementById('btn-dark-demo');
   var lightBtn = document.getElementById('btn-light-demo');
-  function setDemoTheme(light) {
-    if (!demoImg || !heroShot || !darkBtn || !lightBtn) return;
-    demoImg.src = light ? 'assets/demo-light.gif' : 'assets/demo.gif';
-    heroShot.classList.toggle('light', light);
-    darkBtn.classList.toggle('active', !light);
-    lightBtn.classList.toggle('active', light);
-    darkBtn.setAttribute('aria-pressed', !light ? 'true' : 'false');
-    lightBtn.setAttribute('aria-pressed', light ? 'true' : 'false');
+  var siteToggle = document.getElementById('site-theme-toggle');
+  var metaTheme = document.querySelector('meta[name="theme-color"]');
+  var currentTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+
+  function syncInternalLinks(light) {
+    Array.prototype.slice.call(document.querySelectorAll('a[href]')).forEach(function (a) {
+      var raw = a.getAttribute('href');
+      if (!raw || raw.charAt(0) === '#' || /^(mailto:|tel:|javascript:)/i.test(raw)) return;
+      var u;
+      try { u = new URL(raw, location.href); } catch (e) { return; }
+      if (u.origin !== location.origin) return;
+      if (!/\.html$/.test(u.pathname) && u.pathname.charAt(u.pathname.length - 1) !== '/') return;
+      if (light) u.searchParams.set('theme', 'light'); else u.searchParams.delete('theme');
+      a.setAttribute('href', u.pathname + (u.search ? u.search : '') + u.hash);
+    });
   }
-  if (darkBtn && lightBtn) {
-    darkBtn.addEventListener('click', function () { setDemoTheme(false); });
-    lightBtn.addEventListener('click', function () { setDemoTheme(true); });
-    setDemoTheme(false);
+
+  function setTheme(theme, updateURL) {
+    var light = theme === 'light';
+    currentTheme = light ? 'light' : 'dark';
+    document.documentElement.dataset.theme = currentTheme;
+    if (metaTheme) metaTheme.setAttribute('content', light ? '#e8edf4' : '#080c10');
+    if (demoImg) demoImg.src = light ? 'assets/demo-light.gif' : 'assets/demo.gif';
+    if (heroShot) heroShot.classList.toggle('light', light);
+    if (darkBtn) {
+      darkBtn.classList.toggle('active', !light);
+      darkBtn.setAttribute('aria-pressed', !light ? 'true' : 'false');
+    }
+    if (lightBtn) {
+      lightBtn.classList.toggle('active', light);
+      lightBtn.setAttribute('aria-pressed', light ? 'true' : 'false');
+    }
+    if (siteToggle) {
+      siteToggle.textContent = light ? 'Dark' : 'Light';
+      siteToggle.setAttribute('aria-label', light ? 'Switch to dark theme' : 'Switch to light theme');
+    }
+    syncInternalLinks(light);
+    if (updateURL) {
+      try {
+        var url = new URL(location.href);
+        if (light) url.searchParams.set('theme', 'light'); else url.searchParams.delete('theme');
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+      } catch (e) {}
+    }
   }
+
+  if (darkBtn) darkBtn.addEventListener('click', function () { setTheme('dark', true); });
+  if (lightBtn) lightBtn.addEventListener('click', function () { setTheme('light', true); });
+  if (siteToggle) siteToggle.addEventListener('click', function () {
+    setTheme(currentTheme === 'light' ? 'dark' : 'light', true);
+  });
+  setTheme(new URLSearchParams(location.search).get('theme') === 'light' ? 'light' : 'dark', false);
 
   // Copy buttons.
   Array.prototype.slice.call(document.querySelectorAll('.copy')).forEach(function (btn) {

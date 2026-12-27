@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>document.documentElement.dataset.theme = new URLSearchParams(location.search).get('theme') === 'light' ? 'light' : 'dark';</script>
   <title>Toolkitbox: one safe place for your AI coding tools</title>
   <meta name="description" content="Toolkitbox is a free, open-source app that shows what your AI coding tools have set up, spots problems early, and helps you fix them safely. Works with 26 tools. No account, no tracking.">
   <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/">
@@ -18,7 +19,7 @@
   <meta name="twitter:title" content="Toolkitbox: one safe place for your AI coding tools">
   <meta name="twitter:description" content="One clear view of your AI coding tools, with backups and one-key undo. Free, local-first, and open source.">
 </head>
-<body>
+<body class="is-home">
   <a class="skip" href="#main">Skip to content</a>
   <header>
     <div class="wrap nav">
@@ -67,7 +68,7 @@
         </div>
         <figcaption class="caption">
           <span>Real terminal recording · sample data in a temporary folder <span class="swipe-hint">· swipe preview →</span></span>
-          <span class="demo-controls" role="group" aria-label="Demo theme">
+          <span class="demo-controls" role="group" aria-label="Website and demo theme" title="Changes the whole website and demo preview">
             <button id="btn-dark-demo" class="active" type="button" aria-pressed="true">Dark</button>
             <button id="btn-light-demo" type="button" aria-pressed="false">Light</button>
           </span>

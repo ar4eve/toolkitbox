@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>document.documentElement.dataset.theme = new URLSearchParams(location.search).get('theme') === 'light' ? 'light' : 'dark';</script>
   <title>Docs · Toolkitbox</title>
   <meta name="description" content="Toolkitbox documentation hub: quickstart, safety and privacy model, catalog and gateway recipes, FAQ, and privacy policy.">
   <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/guides.html">
@@ -20,7 +21,7 @@
       </a>
       <button class="menu-btn" id="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
       <nav class="nav-links" id="nav-links" aria-label="Main navigation">
-        <a href="index.html#demo">Demo</a><a href="index.html#install">Install</a><a href="index.html#how">Why toolkitbox</a><a href="index.html#features">Features</a><a href="index.html#agents">Works with</a><a href="guides.html" aria-current="page">Docs</a><a class="nav-pill" href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+        <a href="index.html#demo">Demo</a><a href="index.html#install">Install</a><a href="index.html#how">Why toolkitbox</a><a href="index.html#features">Features</a><a href="index.html#agents">Works with</a><a href="guides.html" aria-current="page">Docs</a><button class="theme-toggle" id="site-theme-toggle" type="button" aria-label="Switch to light theme">Light</button><a class="nav-pill" href="https://github.com/ar4eve/toolkitbox">GitHub</a>
       </nav>
     </div>
   </header>

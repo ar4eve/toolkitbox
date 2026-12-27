@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>document.documentElement.dataset.theme = new URLSearchParams(location.search).get('theme') === 'light' ? 'light' : 'dark';</script>
   <title>Privacy Policy · Toolkitbox</title>
   <meta name="description" content="Privacy policy for the Toolkitbox website and local-first desktop CLI/TUI application.">
   <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/privacy.html">
@@ -20,7 +21,7 @@
       </a>
       <button class="menu-btn" id="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
       <nav class="nav-links" id="nav-links" aria-label="Main navigation">
-        <a href="index.html#demo">Demo</a><a href="index.html#install">Install</a><a href="index.html#how">Why toolkitbox</a><a href="index.html#features">Features</a><a href="index.html#agents">Works with</a><a href="guides.html" aria-current="page">Docs</a><a class="nav-pill" href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+        <a href="index.html#demo">Demo</a><a href="index.html#install">Install</a><a href="index.html#how">Why toolkitbox</a><a href="index.html#features">Features</a><a href="index.html#agents">Works with</a><a href="guides.html" aria-current="page">Docs</a><button class="theme-toggle" id="site-theme-toggle" type="button" aria-label="Switch to light theme">Light</button><a class="nav-pill" href="https://github.com/ar4eve/toolkitbox">GitHub</a>
       </nav>
     </div>
   </header>
@@ -51,6 +52,7 @@
   <li>No cookies or local storage are set by this site. The navigation menu, install tabs, demo theme switch, and docs filter keep state only in the current page view.</li>
   <li>No forms collect names, email addresses, or other personal information.</li>
   <li>Fonts, styles, scripts, and other images are served from this repository or GitHub Pages; the page makes no third-party analytics requests. The homepage embeds one shields.io badge image to show the release download count. Loading that image makes a request to <code>img.shields.io</code>; it is not an analytics script and does not set cookies or local storage.</li>
+  <li>Theme preference (dark or light) stays in the page only. When light mode is selected, navigation links carry a <code>theme=light</code> URL parameter so the choice follows you between pages; it is not stored in cookies or local storage.</li>
   <li>Outbound links go to GitHub, the Homebrew and Scoop repositories, skills.sh, external MCP directories, and GitHub Sponsors. Their privacy practices are governed by those services. The shields.io badge image is covered above.</li>
   <li>GitHub, as the hosting provider, may process standard technical request data such as IP addresses and user-agent strings in its server logs under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-subdomains">GitHub Privacy Statement</a>. The project maintainer does not receive or store those logs.</li>
 </ul>
