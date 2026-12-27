@@ -1,6 +1,6 @@
 # Toolkitbox
 
-**One terminal dashboard for MCP servers, skills, and agents across 26 AI coding tools.**
+**One safe place to manage your AI coding tools.**
 
 [![CI](https://github.com/ar4eve/toolkitbox/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ar4eve/toolkitbox/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ar4eve/toolkitbox?sort=semver&display_name=tag)](https://github.com/ar4eve/toolkitbox/releases)
@@ -16,14 +16,18 @@
 
 Static preview: [assets/toolkitbox-preview-v2.svg](assets/toolkitbox-preview-v2.svg).
 
-Toolkitbox brings MCP server configs, agent skills, custom agents, and audit
-findings for every coding tool on your machine into one keyboard-driven TUI.
-It reads each client's real config format, explains drift between tools,
-syncs one canonical definition safely, and writes every change through atomic
-backups with one-step undo and redo.
+Toolkitbox is a free, open-source app for people who use several AI coding
+assistants. It reads the settings each tool already uses, shows what is set up
+in one clear view, points out what is broken or out of sync, and helps you fix
+it safely. Every change is backed up and reversible.
 
-It is local-first: no account, no telemetry, no server process, and no
-gateway. Toolkitbox manages configuration; your agents keep doing the work.
+It covers MCP connections, skills, custom agents, and audit findings across 26
+AI coding tools, with a keyboard-driven terminal interface and CLI commands for
+power users. It is local-first: no account, no telemetry, no background
+service, and no proxy. Your AI tools keep doing the work; Toolkitbox looks
+after their settings.
+
+New here? Start with the [Quickstart](https://ar4eve.github.io/toolkitbox/quickstart.html) or run the guided demo with `toolkitbox --demo`.
 
 ## Highlights
 

@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Toolkitbox: MCP, skills, and agent manager for 26 coding tools</title>
-  <meta name="description" content="Local-first terminal dashboard for MCP servers, skills, and agents across 26 AI coding tools. Try the demo, install with Homebrew or Scoop, and sync configs safely with undo.">
+  <title>Toolkitbox: one safe place for your AI coding tools</title>
+  <meta name="description" content="Toolkitbox is a free, open-source app that shows what your AI coding tools have set up, spots problems early, and helps you fix them safely. Works with 26 tools. No account, no tracking.">
   <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
   <meta name="theme-color" content="#0b0f14">
-  <meta property="og:title" content="Toolkitbox">
-  <meta property="og:description" content="One terminal dashboard for MCP servers, skills, and agents across 26 AI coding tools. Local-first, audited, undoable.">
+  <meta property="og:title" content="Toolkitbox: one safe place for your AI coding tools">
+  <meta property="og:description" content="See what each AI coding tool has set up, spot problems early, and fix them safely with backups and one-key undo. Free and open source.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://ar4eve.github.io/toolkitbox/">
   <meta property="og:image" content="https://ar4eve.github.io/toolkitbox/assets/preview-v2.svg">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Toolkitbox">
-  <meta name="twitter:description" content="One terminal dashboard for MCP servers, skills, and agents across 26 AI coding tools.">
+  <meta name="twitter:title" content="Toolkitbox: one safe place for your AI coding tools">
+  <meta name="twitter:description" content="One clear view of your AI coding tools, with backups and one-key undo. Free, local-first, and open source.">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -30,9 +30,9 @@
       <nav class="nav-links" id="nav-links" aria-label="Main navigation">
         <a href="#demo">Demo</a>
         <a href="#install">Install</a>
-        <a href="#how">How it works</a>
+        <a href="#how">Why toolkitbox</a>
         <a href="#features">Features</a>
-        <a href="#agents">Agents</a>
+        <a href="#agents">Works with</a>
         <a href="guides.html">Docs</a>
         <a class="nav-pill" href="https://github.com/ar4eve/toolkitbox">GitHub</a>
       </nav>
@@ -42,38 +42,31 @@
   <main id="main" class="wrap">
     <section class="hero" id="top">
       <div>
-        <div class="eyebrow">Local-first developer tool · v0.6.0</div>
-        <h1>One terminal for every MCP and skill.</h1>
+        <div class="eyebrow">Free and open source · Works offline · v0.6.0</div>
+        <h1>One safe place for all your AI coding tools.</h1>
         <p class="lede">
-          Toolkitbox manages MCP servers, skills, and agents for 26 coding tools
-          in one keyboard-driven TUI. See what differs across real configs, sync
-          one canonical setup safely, and undo any change in one step.
+          Toolkitbox shows what each AI coding assistant has set up, points out
+          what is broken or out of sync, and helps you fix it safely. Every
+          change is backed up and easy to undo.
         </p>
-        <div class="hero-install">
-          <code id="cmd-hero">brew install ar4eve/toolkitbox/toolkitbox</code>
-          <button class="copy" data-copy="cmd-hero" type="button" aria-label="Copy Homebrew install command">Copy</button>
-        </div>
         <div class="cta">
-          <a class="btn btn-primary" href="#install">Install toolkitbox</a>
-          <a class="btn" href="quickstart.html">Quickstart</a>
+          <a class="btn btn-primary" href="#install">Install free</a>
+          <a class="btn" href="#how">See how it works</a>
         </div>
-        <div class="meta">Apache License 2.0 · macOS, Linux, Windows · Homebrew, Scoop, .deb/.rpm, Go 1.26.12+</div>
-        <div class="callout">
-          <span><strong>Try it without touching your configs:</strong> <code id="cmd-demo">toolkitbox --demo</code></span>
-          <button class="copy" data-copy="cmd-demo" type="button" aria-label="Copy demo command">Copy</button>
-        </div>
-        <p class="badge-row">
-          <a href="https://github.com/ar4eve/toolkitbox/releases" aria-label="Toolkitbox release downloads">
-            <img src="https://img.shields.io/github/downloads/ar4eve/toolkitbox/total?label=release%20downloads&color=0f766e" alt="Release downloads" height="20">
-          </a>
-        </p>
+        <ul class="trust-strip" aria-label="Key properties">
+          <li>No account needed</li>
+          <li>Works offline</li>
+          <li>Automatic backups</li>
+          <li>macOS, Linux, Windows</li>
+        </ul>
+        <p class="audience-note">Works with Claude Code, Cursor, Codex, and 23 more AI coding tools.</p>
       </div>
       <figure id="demo" style="margin:0">
         <div class="hero-shot" id="hero-shot">
           <img id="demo-img" src="assets/demo.gif" alt="Animated terminal demo showing Toolkitbox tools list, MCP details, canonical sync preview, Settings, Audit tab, and help overlay">
         </div>
         <figcaption class="caption">
-          <span>Real terminal recording · demo data in a temporary home <span class="swipe-hint">· swipe preview →</span></span>
+          <span>Real terminal recording · sample data in a temporary folder <span class="swipe-hint">· swipe preview →</span></span>
           <span class="demo-controls" role="group" aria-label="Demo theme">
             <button id="btn-dark-demo" class="active" type="button" aria-pressed="true">Dark</button>
             <button id="btn-light-demo" type="button" aria-pressed="false">Light</button>
@@ -82,35 +75,89 @@
       </figure>
     </section>
 
+    <section class="section" id="what">
+      <div class="section-head">
+        <h2>What is toolkitbox?</h2>
+        <p>A simple control panel for the AI coding tools you already use.</p>
+      </div>
+      <div class="plain-grid">
+        <div>
+          <p class="plain-lead">When you use several AI coding assistants, each one keeps its own settings in a different place. Toolkitbox reads those settings, shows them in one clear view, and helps you change them without guessing.</p>
+          <p>It is not another AI assistant. It runs on your computer, works with the tools you already have, and never runs in the background.</p>
+          <p class="scope-note"><strong>Two useful terms:</strong> connections (often called MCP servers) are the extra tools your assistant can use. Skills and agents are reusable instructions and helpers you can share between tools. Toolkitbox keeps both organized.</p>
+        </div>
+        <ul class="benefit-list">
+          <li>
+            <strong>See everything in one view.</strong>
+            Which tools are installed, what they are connected to, and what looks broken or out of date.
+          </li>
+          <li>
+            <strong>Fix without fear.</strong>
+            Preview a change before it happens, keep automatic backups, and undo it with one key.
+          </li>
+          <li>
+            <strong>Change once, use everywhere.</strong>
+            Keep one setup and apply it only to the tools you choose.
+          </li>
+          <li>
+            <strong>Stay private by default.</strong>
+            No account, no tracking, and no background service. Network features are opt-in.
+          </li>
+        </ul>
+      </div>
+    </section>
+
     <section class="section" id="how">
       <div class="section-head">
-        <h2>How it works</h2>
-        <p>Three steps, all local, every write backed up and reversible.</p>
+        <h2>Why toolkitbox</h2>
+        <p>Less hunting through settings files. More confidence in what your tools are doing.</p>
+      </div>
+      <div class="before-after">
+        <div class="compare-card before">
+          <span class="compare-tag">Before</span>
+          <h3>Settings in five places</h3>
+          <ul class="list">
+            <li>Each AI tool has its own settings file and format.</li>
+            <li>The same connection gets copied by hand, then drifts out of date.</li>
+            <li>It is hard to tell which change broke a tool.</li>
+            <li>Editing settings directly feels risky.</li>
+          </ul>
+        </div>
+        <div class="compare-card after">
+          <span class="compare-tag">After</span>
+          <h3>One clear view, safe changes</h3>
+          <ul class="list">
+            <li>See tools, connections, skills, and helpers together.</li>
+            <li>Spot problems early in plain language.</li>
+            <li>Preview a sync and apply it to selected tools.</li>
+            <li>Undo any change, with backups kept automatically.</li>
+          </ul>
+        </div>
       </div>
       <div class="steps">
         <div class="step">
           <div class="step-num">1</div>
-          <h3>Scan real configs</h3>
-          <p>Toolkitbox reads the actual JSON, JSONC, YAML, TOML, and JSON5 files each agent uses, then shows installed tools, MCP servers, skills, agents, parse errors, and drift in one place.</p>
+          <h3>It looks at what you have</h3>
+          <p>Toolkitbox reads the real settings for each supported tool and shows installed tools, connections, skills, helpers, and errors in one place.</p>
         </div>
         <div class="step">
           <div class="step-num">2</div>
-          <h3>Review before writing</h3>
-          <p>Edit one canonical definition, preview a sync diff per tool, and run audit to catch plaintext secrets, drifted servers, remote skill collisions, tool-budget issues, and health regressions.</p>
+          <h3>It points out what needs attention</h3>
+          <p>See what is out of sync, duplicated, unsafe, or likely to cause trouble. Every warning comes with a clear next step.</p>
         </div>
         <div class="step">
           <div class="step-num">3</div>
-          <h3>Apply, then undo if needed</h3>
-          <p>Writes are atomic with backups under <code>~/.toolkitbox/backups/</code>. Press <code>u</code> to reverse a change, or restore any earlier entry from persistent history.</p>
+          <h3>You decide what to change</h3>
+          <p>Preview a change, apply it safely, and undo it with one key if you change your mind. Every write is backed up first.</p>
         </div>
       </div>
-      <p class="scope-note"><strong>Scope:</strong> toolkitbox is a config control plane, not an agent, MCP gateway, proxy, or credential vault. It never runs servers in the background. Health probes execute configured commands or connect to endpoints only after you opt in.</p>
+      <p class="scope-note"><strong>What it is not:</strong> toolkitbox manages your settings. It is not an AI assistant, a proxy, a gateway, or a credential vault. It only checks a server or connection after you say yes.</p>
     </section>
 
     <section class="section" id="install">
       <div class="section-head">
-        <h2>Install</h2>
-        <p>Checksum-verifying installer, package managers, prebuilt binaries, or <code>go install</code>.</p>
+        <h2>Install in a minute</h2>
+        <p>Free and open source. No account, no sign-up, and no subscription.</p>
       </div>
       <div class="terminal-card">
         <div class="tabs" role="tablist" aria-label="Install methods">
@@ -127,7 +174,7 @@
             <pre id="cmd-unix">curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh</pre>
             <button class="copy" data-copy="cmd-unix" type="button">Copy</button>
           </div>
-          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying <code>checksums.txt</code>. Pass <code>--version v0.6.0 --dir /usr/local/bin</code> to customize.</p>
+          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying the download. Pass <code>--version v0.6.0 --dir /usr/local/bin</code> to customize.</p>
         </div>
         <div class="tab-panel" data-panel="brew">
           <div class="cmd-row">
@@ -142,7 +189,7 @@
 scoop install toolkitbox</pre>
             <button class="copy" data-copy="cmd-scoop" type="button">Copy</button>
           </div>
-          <p class="platform-note">Manifest supports Windows amd64 and arm64 with checkver and autoupdate.</p>
+          <p class="platform-note">Works on Windows amd64 and arm64.</p>
         </div>
         <div class="tab-panel" data-panel="linuxpkg">
           <div class="cmd-row">
@@ -172,7 +219,7 @@ Get-FileHash toolkitbox.exe -Algorithm SHA256
 .\toolkitbox.exe --version</pre>
             <button class="copy" data-copy="cmd-win" type="button">Copy</button>
           </div>
-          <p class="platform-note">Use <code>toolkitbox-windows-arm64.exe</code> on arm64 Windows devices. The TUI needs a real terminal (Windows Terminal or similar).</p>
+          <p class="platform-note">Use <code>toolkitbox-windows-arm64.exe</code> on arm64 Windows devices. The app runs in Windows Terminal or a similar terminal.</p>
         </div>
         <div class="tab-panel" data-panel="source">
           <div class="cmd-row">
@@ -186,97 +233,67 @@ make build
           <p class="platform-note">All release assets, checksums, Linux packages, and the install script live on the <a href="https://github.com/ar4eve/toolkitbox/releases">releases page</a>. Next: <a href="quickstart.html">quickstart guide</a>.</p>
         </div>
       </div>
-      <div class="grid">
-        <div class="card">
-          <h3>MCP 2026-07-28 probes</h3>
-          <p>Stateless <code>server/discover</code> and <code>tools/list</code> with automatic legacy fallback and extension badges.</p>
-        </div>
-        <div class="card">
-          <h3>Trusted before execution</h3>
-          <p>Health probes show the exact command or URL and ask before running new or changed targets.</p>
-        </div>
-        <div class="card">
-          <h3>Safe canonical sync</h3>
-          <p>Preview every target, apply as one undoable batch, with backups, per-server tool filters, and profiles.</p>
-        </div>
-        <div class="card">
-          <h3>Skills over MCP</h3>
-          <p>See remote skills advertised by servers, read-only until you explicitly import with provenance.</p>
-        </div>
-        <div class="card">
-          <h3>Audit and hygiene</h3>
-          <p>Drift, plaintext credentials, OAuth notices, tool budgets, regressions, remote collisions, plugin conflicts, and shared gateway endpoints.</p>
-        </div>
-        <div class="card">
-          <h3>Unified catalog search</h3>
-          <p>Press <code>K</code> or run <code>toolkitbox catalog search</code> to search the Official MCP Registry and skills.sh with source attribution and a 15-minute cache. External directories stay browser links, never scraped.</p>
-        </div>
-        <div class="card">
-          <h3>Dark, light, or auto</h3>
-          <p>Press <code>,</code> for Settings: switch Storm, Catppuccin, TokyoNight, or Nord, pin dark/light, or follow your terminal. No solid boxes behind text, so both backgrounds stay uniform.</p>
-        </div>
-        <div class="card">
-          <h3>Optional AI explainer</h3>
-          <p>Press <code>!</code> or run <code>toolkitbox explain</code> to ask local Ollama or an OpenAI-compatible model to explain audit findings and propose an ordered fix plan. Sends redacted audit data only; keys stay in env.</p>
-        </div>
-        <div class="card">
-          <h3>Local-first safety</h3>
-          <p>No telemetry, no accounts, atomic writes, comment-aware refusals, snapshots, restore, persistent history, and build provenance attestations on releases. <a href="security.html">Read the safety model</a>.</p>
-        </div>
-        <div class="card">
-          <h3>Handoff, not lock-in</h3>
-          <p>Optional Agensi remote preset with OAuth and single-agent notes, plus companion CLI hints in <code>doctor</code>. Toolkitbox manages client configs, never the gateway process or payments.</p>
-        </div>
-        <div class="card">
-          <h3>Skills marketplaces</h3>
-          <p>Browse skills.sh with async audit signals, install through the skills CLI picker, or import remote skills only after explicit review. Windows sync falls back to managed copies when symlinks are denied.</p>
-        </div>
-        <div class="card">
-          <h3>Profiles and project scope</h3>
-          <p>Profile-specific server sets and target tools, plus project canonicals under <code>.toolkitbox/canonical.json</code> for repo-level setups.</p>
-        </div>
+      <div class="callout">
+        <span><strong>Want to look around first?</strong> <code id="cmd-demo-inline">toolkitbox --demo</code> uses sample data in a temporary folder, so it never touches your real settings.</span>
+        <button class="copy" data-copy="cmd-demo-inline" type="button" aria-label="Copy demo command">Copy</button>
       </div>
+      <p class="platform-note">Updates are handled by the same tool you installed with. Run <code>toolkitbox doctor</code> to see the right update command for your setup.</p>
     </section>
 
     <section class="section" id="features">
       <div class="section-head">
-        <h2>What you can do</h2>
-        <p>Built for people running several coding agents across global and project scopes.</p>
+        <h2>What you can do with it</h2>
+        <p>Useful every day, without needing to become a settings-file expert.</p>
       </div>
-      <div class="split">
+      <div class="grid">
         <div class="card">
-          <h3>Explore and edit</h3>
-          <ul class="list">
-            <li><strong>Tools, MCPs, Skills, Agents, Errors, Audit</strong> tabs with live detail panes and filtering.</li>
-            <li><strong>Server editor</strong> with duplicate warnings, JSON import, pinned presets, and connection tests.</li>
-            <li><strong>Unified catalog</strong> with <code>K</code>: Official MCP Registry, skills.sh, and external directory links.</li>
-            <li><strong>Profiles</strong> as tool-budget namespaces with target-tool subsets and project canonicals.</li>
-            <li><strong>Claude plugin inventory</strong> showing bundled MCP servers, skills, and agents read-only.</li>
-            <li><strong>Settings overlay</strong> with live theme preview, appearance auto/dark/light, AI provider, probe workers, and backup retention. Open it with <code>,</code>; the footer and help always show the shortcut.</li>
-            <li><strong>Full scrollable details</strong>: click the details pane or press <code>i</code>; long server lists are never truncated, and <code>↑↓ j/k pgup/pgdn g/G</code> or the wheel moves through everything.</li>
-            <li><strong>Shell completions</strong> via <code>toolkitbox --completions bash|zsh|fish</code>.</li>
-          </ul>
+          <h3>Keep every tool in step</h3>
+          <p>Maintain one setup and apply it to the AI tools you choose. Preview what will change before anything is written.</p>
         </div>
         <div class="card">
-          <h3>Operate safely</h3>
-          <ul class="list">
-            <li><strong>CLI audit</strong> with <code>--health</code>, <code>--strict</code>, and JSON for CI.</li>
-            <li><strong>Doctor, check, validate</strong> commands with a next-step recommendation and companion CLI hints.</li>
-            <li><strong>Backups, snapshots, undo/redo, history restore</strong>, and a command log for every mutation.</li>
-            <li><strong>skills.sh marketplace</strong> with async security audit display and agent-directory picker.</li>
-            <li><strong>Onboarding</strong> with actionable empty states and a safe <code>--demo</code> mode.</li>
-            <li><strong>Optional AI audit explainer</strong> with local Ollama or hosted OpenAI-compatible providers.</li>
-            <li><strong>Redacted support bundle</strong> via <code>toolkitbox support-bundle</code> for easier bug reports without secrets.</li>
-            <li><strong>Gateway endpoint awareness</strong>: audit flags shared loopback or gateway-like endpoints as informational findings.</li>
-          </ul>
+          <h3>Catch problems early</h3>
+          <p>Find broken entries, duplicate connections, exposed secrets, overloaded tools, and settings that changed between tools.</p>
+        </div>
+        <div class="card">
+          <h3>Make skills and helpers easier to manage</h3>
+          <p>See reusable instructions, custom helpers, and shared skills across your tools, and keep track of where each one came from.</p>
+        </div>
+        <div class="card">
+          <h3>Find new connections without the wild west</h3>
+          <p>Search trusted public sources from inside the app, with clear source labels. External directories stay links you can choose to open.</p>
+        </div>
+        <div class="card">
+          <h3>Change things safely</h3>
+          <p>Automatic backups, atomic writes, snapshots, history, and one-key undo. If something looks unusual, you can put it back.</p>
+        </div>
+        <div class="card">
+          <h3>Private by design</h3>
+          <p>No telemetry, no accounts, no tracking, and no background service. Network features only run when you choose them. <a href="security.html">Read the safety model</a>.</p>
         </div>
       </div>
+      <details class="faq-item tech-details">
+        <summary>Under the hood: formats, probes, and power features</summary>
+        <div class="faq-body">
+          <ul class="list">
+            <li><strong>Real config formats:</strong> JSON, JSONC, JSON5, YAML, and TOML, with comments preserved where the format allows and safe refusal when a rewrite would destroy comments.</li>
+            <li><strong>Full workspace:</strong> Tools, MCPs, Skills, Agents, Errors, and Audit views with live detail panes, filtering, profiles, and project-level setups.</li>
+            <li><strong>Safe sync:</strong> canonical definitions, per-tool diff preview, backups under <code>~/.toolkitbox/backups/</code>, undo/redo, persistent history, and comment-aware writes.</li>
+            <li><strong>Health checks you control:</strong> MCP 2026-07-28 <code>server/discover</code> and <code>tools/list</code> probes with legacy fallback. New or changed targets ask first.</li>
+            <li><strong>Audit and hygiene:</strong> drift, plaintext credentials, OAuth notices, tool budgets, health regressions, remote skill collisions, plugin conflicts, and shared gateway endpoints. Secrets are masked by default.</li>
+            <li><strong>Discovery:</strong> unified search over the Official MCP Registry and skills.sh, a 15-minute local cache, source attribution, and browser-only links for directories without an API.</li>
+            <li><strong>Power tools:</strong> <code>doctor</code>, <code>check</code>, <code>validate</code>, <code>audit</code>, <code>restore</code>, <code>support-bundle</code>, shell completions, machine-readable JSON output, and <code>--demo</code>.</li>
+            <li><strong>Optional extras:</strong> AI explanations for audit findings using local Ollama or an OpenAI-compatible provider, with redacted audit data. Themes include Storm, Catppuccin, TokyoNight, Nord, and dark, light, or auto appearance.</li>
+            <li><strong>Companions and gateways:</strong> hints for companion CLIs, gateway endpoint awareness, and an optional Agensi preset. Toolkitbox never handles payments, OAuth brokerage, or gateway processes.</li>
+            <li><strong>Release integrity:</strong> checksum-verified installs and build provenance attestations on release assets. <a href="security.html">How to verify releases</a>.</li>
+          </ul>
+        </div>
+      </details>
     </section>
 
     <section class="section" id="agents">
       <div class="section-head">
-        <h2>26 supported agents</h2>
-        <p>Native formats, project scopes, and shared <code>.agents/skills</code> where documented.</p>
+        <h2>Works with the tools you already use</h2>
+        <p>26 AI coding tools supported today, with native formats and project-level setups where available.</p>
       </div>
       <div class="agents">
         <div class="agent-group">
@@ -299,94 +316,112 @@ make build
           </div>
         </div>
       </div>
+      <p class="platform-note">Missing your tool? <a href="https://github.com/ar4eve/toolkitbox/issues">Tell us on GitHub</a>.</p>
     </section>
 
     <section class="section" id="faq">
       <div class="section-head">
         <h2>Common questions</h2>
-        <p>Short answers about scope, safety, and what toolkitbox does not do. <a href="faq.html">Full FAQ</a>.</p>
+        <p>Short answers about what toolkitbox does and does not do. <a href="faq.html">Full FAQ</a>.</p>
       </div>
       <div class="faq">
         <details class="faq-item">
-          <summary>Does toolkitbox run or proxy my MCP servers?</summary>
-          <div class="faq-body"><p>No. It reads and writes client config files and never runs a background daemon, gateway, or proxy. Health probes (<code>H</code>, <code>audit --health</code>, <code>doctor --health</code>) are opt-in and show the exact command or URL before running new or changed targets.</p></div>
+          <summary>What does toolkitbox actually do?</summary>
+          <div class="faq-body"><p>It gives you one clear place to see and manage the settings for your AI coding tools: which tools are installed, what connections and skills they use, what is out of sync, and what needs attention. You can fix issues safely, sync one setup to selected tools, and undo any change.</p></div>
         </details>
         <details class="faq-item">
-          <summary>Does it replace my agent or an MCP gateway?</summary>
-          <div class="faq-body"><p>No. Your agent still talks to its MCP servers. If you run MCPJungle, MCPHub, Toolport, or another gateway, toolkitbox can sync the single gateway endpoint into clients and flag shared endpoints in audit. The gateway stays external.</p></div>
+          <summary>Will it break my setup?</summary>
+          <div class="faq-body"><p>Toolkitbox is built to be careful. Every write is backed up first and written atomically. You can preview changes before applying them, press <code>u</code> to undo, or restore an earlier version from history. If a file has comments that would be destroyed by a rewrite, toolkitbox refuses instead of guessing.</p></div>
         </details>
         <details class="faq-item">
-          <summary>How safe are config changes?</summary>
-          <div class="faq-body"><p>Every write is backed up under <code>~/.toolkitbox/backups/</code> (last 10 per file), written atomically, and recorded in history. Press <code>u</code> to undo, or use <code>toolkitbox restore</code>. Commented configs are refused rather than rewritten without comments.</p></div>
+          <summary>Do I need to understand MCP or config files?</summary>
+          <div class="faq-body"><p>No. Toolkitbox labels things in plain language and guides you through changes. If you do want the details, the terminal interface, CLI commands, and <a href="quickstart.html">Quickstart</a> give you full control.</p></div>
         </details>
         <details class="faq-item">
           <summary>Does toolkitbox send my data anywhere?</summary>
-          <div class="faq-body"><p>No telemetry, accounts, or tracking. Network requests happen only when you explicitly trigger a feature: catalog or registry searches, skills.sh marketplace/audits, health probes, remote skill import, or the optional AI explainer. Secrets are masked in audit and JSON output by default. See the <a href="privacy.html">privacy policy</a>.</p></div>
+          <div class="faq-body"><p>No telemetry, accounts, or tracking. Network requests only happen when you explicitly use a feature like catalog search, health checks, skill imports, or the optional AI explainer. Secrets are masked by default. See the <a href="privacy.html">privacy policy</a>.</p></div>
         </details>
         <details class="faq-item">
-          <summary>Why is Agensi only a link and a preset?</summary>
-          <div class="faq-body"><p>Agensi is a third-party paid and free skill marketplace delivered through OAuth MCP, with one active agent per account and no open catalog API suitable for embedding. Toolkitbox links to it and offers an optional remote preset with guidance; it does not handle payments, balances, OAuth, or Agensi tool execution.</p></div>
+          <summary>Can it replace my AI assistant or a gateway?</summary>
+          <div class="faq-body"><p>No. Your assistant still does the work. Toolkitbox looks after its settings. If you use a gateway, toolkitbox can help keep the gateway endpoint in sync and flag shared endpoints, but it never runs or proxies the gateway.</p></div>
         </details>
         <details class="faq-item">
-          <summary>How do I try it without touching real configs?</summary>
-          <div class="faq-body"><p>Run <code>toolkitbox --demo</code>. It creates sample data in a temporary home and opens the TUI, so you can explore tools, servers, sync previews, Settings, and Audit without reading or writing your real configs.</p></div>
+          <summary>How do I try it without touching my real settings?</summary>
+          <div class="faq-body"><p>Run <code>toolkitbox --demo</code>. It opens the app with sample data in a temporary folder, so you can explore tools, connections, sync previews, settings, and audit findings safely.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>Is it free? Which systems does it support?</summary>
+          <div class="faq-body"><p>Yes. Toolkitbox is free and open source under the Apache License 2.0. It runs on macOS, Linux, and Windows. There are no paid tiers, accounts, or required services.</p></div>
         </details>
       </div>
     </section>
 
     <section class="section" id="docs">
       <div class="section-head">
-        <h2>Documentation and community</h2>
-        <p>Guides live on this site; source, changelog, and community files live on GitHub. Everything is Apache 2.0 licensed.</p>
+        <h2>Guides and project links</h2>
+        <p>Start with the quickstart, or go straight to the source and release notes.</p>
       </div>
       <div class="grid">
         <div class="card">
           <h3><a href="quickstart.html">Quickstart</a></h3>
-          <p>Install, update, run the demo, learn the keys, sync safely, and use the core CLI commands.</p>
+          <p>Install, update, run the demo, learn the shortcuts, sync safely, and use the core commands.</p>
         </div>
         <div class="card">
-          <h3><a href="security.html">Safety and privacy model</a></h3>
-          <p>Backups, atomic writes, comment refusal, probe consent, secret masking, remote skills, and network boundaries.</p>
+          <h3><a href="security.html">Safety and privacy</a></h3>
+          <p>How backups, previews, undo, secret handling, network access, and release verification work.</p>
         </div>
         <div class="card">
-          <h3><a href="catalog.html">Catalog and gateway recipes</a></h3>
-          <p>Unified catalog search, Agensi single-agent setup, gateway endpoint recipes, and companion CLI handoffs.</p>
+          <h3><a href="catalog.html">Catalog and gateway guide</a></h3>
+          <p>Find new connections, use the Agensi handoff, and set up gateway or companion CLI workflows.</p>
         </div>
         <div class="card">
           <h3><a href="faq.html">FAQ</a></h3>
-          <p>Scope, Windows support, profiles, project scope, troubleshooting, and non-goals.</p>
+          <p>Answers about scope, Windows support, profiles, project setups, updating, and troubleshooting.</p>
         </div>
         <div class="card">
           <h3><a href="guides.html">All docs</a></h3>
           <p>Searchable documentation index plus links to reference docs and guides.</p>
         </div>
         <div class="card">
+          <h3><a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a></h3>
+          <p>Download binaries, Linux packages, checksums, and the install script.</p>
+        </div>
+        <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox#readme">README</a></h3>
-          <p>Complete install guides, CLI flags, TUI keys, supported tools, and the safety model.</p>
+          <p>Complete install notes, command reference, supported tools, and architecture for contributors.</p>
         </div>
         <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">Changelog</a></h3>
-          <p>Keep a Changelog notes for every release, including v0.6.0.</p>
+          <p>What changed in each release, including the latest version.</p>
         </div>
         <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/ROADMAP.md">Roadmap</a></h3>
-          <p>What is shipping now, what comes next, and the project non-goals.</p>
+          <p>What is shipping next and what toolkitbox intentionally does not do.</p>
         </div>
         <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/CONTRIBUTING.md">Contributing</a></h3>
-          <p>Setup, tests, architecture map, and how to add an agent adapter.</p>
+          <p>Development setup, tests, and how to add support for another AI tool.</p>
         </div>
         <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/SECURITY.md">Security policy</a></h3>
-          <p>Private vulnerability reporting, supported versions, and security boundaries.</p>
+          <p>How to report a vulnerability privately and which versions are supported.</p>
         </div>
         <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/LICENSE">License</a></h3>
           <p>Apache License 2.0. Copyright 2026 Ambar Agrawal. Docs and site content share the same license.</p>
         </div>
-        <div class="card">
-          <h3><a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a></h3>
-          <p>Binaries, package files, checksums, and the install script.</p>
+      </div>
+    </section>
+
+    <section class="section" id="get-started">
+      <div class="final-cta">
+        <div>
+          <h2>Ready for a tidier AI setup?</h2>
+          <p>Install toolkitbox, try the sample demo, and keep your AI coding tools in sync without the guesswork.</p>
+        </div>
+        <div class="cta">
+          <a class="btn btn-primary" href="#install">Install free</a>
+          <a class="btn" href="quickstart.html">Read the quickstart</a>
         </div>
       </div>
     </section>
@@ -416,7 +451,10 @@ make build
           <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
         </div>
       </div>
-      <div class="footer-bottom">toolkitbox v0.6.0 · local-first · no analytics, cookies, or local storage on this site</div>
+      <div class="footer-bottom">
+        toolkitbox v0.6.0 · local-first · no analytics, cookies, or local storage on this site ·
+        <a href="https://github.com/ar4eve/toolkitbox/releases" aria-label="Toolkitbox release downloads"><img src="https://img.shields.io/github/downloads/ar4eve/toolkitbox/total?label=release%20downloads&color=0f766e" alt="Release downloads" height="18"></a>
+      </div>
     </div>
   </footer>
 
@@ -431,7 +469,7 @@ make build
     "license": "https://www.apache.org/licenses/LICENSE-2.0",
     "url": "https://ar4eve.github.io/toolkitbox/",
     "downloadUrl": "https://github.com/ar4eve/toolkitbox/releases",
-    "description": "Local-first terminal dashboard for MCP servers, skills, and agents across 26 AI coding tools.",
+    "description": "Free, local-first app that shows what your AI coding tools have set up, spots problems early, and helps you fix them safely across 26 tools.",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
   }
   </script>
@@ -442,23 +480,38 @@ make build
     "mainEntity": [
       {
         "@type": "Question",
-        "name": "Does toolkitbox run or proxy my MCP servers?",
-        "acceptedAnswer": { "@type": "Answer", "text": "No. It reads and writes client config files and never runs a background daemon, gateway, or proxy. Health probes are opt-in." }
+        "name": "What does toolkitbox actually do?",
+        "acceptedAnswer": { "@type": "Answer", "text": "It gives you one clear place to see and manage the settings for your AI coding tools: which tools are installed, what connections and skills they use, what is out of sync, and what needs attention. You can fix issues safely, sync one setup to selected tools, and undo any change." }
       },
       {
         "@type": "Question",
-        "name": "Does it replace my agent or an MCP gateway?",
-        "acceptedAnswer": { "@type": "Answer", "text": "No. Your agent still talks to its MCP servers. Toolkitbox can sync a gateway endpoint into clients and flag shared endpoints in audit, but the gateway stays external." }
+        "name": "Will it break my setup?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Toolkitbox is built to be careful. Every write is backed up first and written atomically. You can preview changes before applying them, press u to undo, or restore an earlier version from history. If a file has comments that would be destroyed by a rewrite, toolkitbox refuses instead of guessing." }
+      },
+      {
+        "@type": "Question",
+        "name": "Do I need to understand MCP or config files?",
+        "acceptedAnswer": { "@type": "Answer", "text": "No. Toolkitbox labels things in plain language and guides you through changes. If you do want the details, the terminal interface, CLI commands, and Quickstart give you full control." }
       },
       {
         "@type": "Question",
         "name": "Does toolkitbox send my data anywhere?",
-        "acceptedAnswer": { "@type": "Answer", "text": "No telemetry, accounts, or tracking. Network requests happen only when you explicitly trigger catalog search, marketplace, health probes, remote skill import, or the optional AI explainer." }
+        "acceptedAnswer": { "@type": "Answer", "text": "No telemetry, accounts, or tracking. Network requests only happen when you explicitly use a feature like catalog search, health checks, skill imports, or the optional AI explainer. Secrets are masked by default." }
       },
       {
         "@type": "Question",
-        "name": "Why is Agensi only a link and a preset?",
-        "acceptedAnswer": { "@type": "Answer", "text": "Agensi is an OAuth MCP skill marketplace with one active agent per account and no open catalog API suitable for embedding. Toolkitbox links to it and offers an optional remote preset." }
+        "name": "Can it replace my AI assistant or a gateway?",
+        "acceptedAnswer": { "@type": "Answer", "text": "No. Your assistant still does the work. Toolkitbox looks after its settings. If you use a gateway, toolkitbox can help keep the gateway endpoint in sync and flag shared endpoints, but it never runs or proxies the gateway." }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I try it without touching my real settings?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Run toolkitbox --demo. It opens the app with sample data in a temporary folder, so you can explore tools, connections, sync previews, settings, and audit findings safely." }
+      },
+      {
+        "@type": "Question",
+        "name": "Is it free? Which systems does it support?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Yes. Toolkitbox is free and open source under the Apache License 2.0. It runs on macOS, Linux, and Windows. There are no paid tiers, accounts, or required services." }
       }
     ]
   }

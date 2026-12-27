@@ -107,6 +107,32 @@ details.faq-item[open] summary::after { content: "−"; }
 .faq-body p { margin: 0 0 8px; }
 .faq-body p:last-child { margin-bottom: 0; }
 
+
+/* Product marketing sections */
+.trust-strip { list-style: none; padding: 0; margin: 4px 0 12px; display: flex; flex-wrap: wrap; gap: 8px 14px; color: var(--muted); font-size: 13px; }
+.trust-strip li { display: flex; align-items: center; gap: 7px; }
+.trust-strip li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--teal); flex: none; }
+.audience-note { color: var(--muted); font-size: 13.5px; margin: 0; }
+.plain-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; border: 1px solid var(--line); background: var(--panel); border-radius: 14px; padding: 24px; }
+.plain-grid p { color: var(--muted); font-size: 14.5px; margin: 0 0 10px; }
+.plain-lead { color: var(--text) !important; font-size: 16px !important; line-height: 1.6; }
+.benefit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.benefit-list li { border-left: 2px solid var(--teal); padding: 2px 0 2px 12px; color: var(--muted); font-size: 14px; }
+.benefit-list strong { display: block; color: var(--text); font-weight: 650; margin-bottom: 2px; }
+.before-after { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.compare-card { border: 1px solid var(--line); border-radius: 12px; padding: 20px; background: var(--panel); }
+.compare-card.after { border-color: rgba(54,197,180,.35); background: linear-gradient(135deg, var(--panel), rgba(16,34,40,.7)); }
+.compare-tag { display: inline-block; font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 8px; }
+.compare-card.after .compare-tag { color: var(--teal); }
+.compare-card h3 { margin: 0 0 10px; font-size: 17px; }
+.compare-card .list { font-size: 14px; }
+.tech-details { margin-top: 18px; }
+.final-cta { border: 1px solid rgba(54,197,180,.35); background: linear-gradient(135deg, #0e151c, #102228); border-radius: 14px; padding: 26px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; }
+.final-cta h2 { margin: 0 0 6px; font-size: 24px; }
+.final-cta p { margin: 0; color: var(--muted); max-width: 58ch; }
+.final-cta .cta { margin-bottom: 0; }
+.footer-bottom img { vertical-align: middle; height: 18px; width: auto; }
+
 /* Documentation pages */
 .docs-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 36px; padding: 44px 0 64px; }
 .docs-side { position: sticky; top: 88px; align-self: start; border-right: 1px solid var(--line); padding-right: 20px; }
@@ -153,7 +179,7 @@ details.faq-item[open] summary::after { content: "−"; }
 @media (max-width: 900px) {
   .hero { grid-template-columns: 1fr; gap: 28px; }
   .grid { grid-template-columns: 1fr 1fr; }
-  .agents, .split { grid-template-columns: 1fr; }
+  .agents, .split, .plain-grid, .before-after { grid-template-columns: 1fr; }
   .steps { grid-template-columns: 1fr; }
   .section-head { display: block; }
   .section-head p { text-align: left; margin-top: 6px; }
@@ -186,6 +212,10 @@ details.faq-item[open] summary::after { content: "−"; }
   .swipe-hint { display: inline; }
   .hero-install { align-items: flex-start; }
   .cta .btn { flex: 1 1 auto; }
+  .plain-grid, .compare-card, .final-cta { padding: 18px; }
+  .trust-strip { gap: 6px 12px; }
+  .audience-note { line-height: 1.5; }
+  .callout { align-items: flex-start; }
   .nav-links { left: -14px; right: -14px; padding-left: 14px; padding-right: 14px; }
   .docs-main h1 { font-size: 32px; }
   .docs-main .lead { font-size: 16px; }
