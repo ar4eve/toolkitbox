@@ -24,17 +24,19 @@ surface area.
 - Agensi remote preset and recipes, gateway endpoint audit detection, and
   companion CLI awareness in doctor
 - Cross-platform CI matrix, govulncheck, CodeQL, and OpenSSF Scorecard
+- Windows scanner/adapter CI, parser/secret fuzz smoke, and dependency-license CI
+- Build provenance attestations, checksum-pinned nfpm tooling, and doctor
+  install-source/update hints
 
 ## Next
 
 - Docker MCP Catalog and GitHub MCP Registry providers if their APIs and terms stay compatible
 - Optional trust enrichment from MCP Census or Glama with attribution
 - Gateway JSON import/export formats where documented, beyond the current endpoint recipe and audit detection
-- Automated Homebrew tap and Scoop bucket updates from release checksums when
-  the packaging token is configured
+- Configure `PACKAGING_TOKEN` so Homebrew tap and Scoop bucket updates happen
+  automatically from release checksums
 - More skill security signals in the install picker before install
 - Selected recent catalog searches and richer offline browse in the TUI
-- Fuzz and property tests for config parsers and backup/restore paths
 
 ## Later
 

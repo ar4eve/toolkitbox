@@ -6,6 +6,31 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-27
+
+### Added
+
+- Windows CI now runs the cross-platform config/settings/secrets/styles/audit
+  packages plus scanner adapter, catalog, and managed-copy fallback tests.
+- New adapter round-trip test toggles each adapter that has a disable
+  convention off and on, preserving an unknown top-level config field and using
+  a spaced Unicode home path.
+- Parser and secret helper fuzz tests (`FuzzDecodeConfig`, `FuzzJSONHelpers`,
+  `FuzzSecretsHelpers`) with a short fuzz smoke step in CI.
+- CI dependency-license check via `go-licenses` with an explicit permissive
+  allowlist.
+- Release binaries, Linux packages, checksums, and install script now receive
+  GitHub build provenance attestations; the nfpm download is verified against a
+  pinned SHA-256 checksum before execution.
+- `toolkitbox doctor` reports the detected install source and matching update
+  command.
+
+### Documentation
+
+- Added release verification instructions to README and the docs security page,
+  updating guidance in README/Quickstart/FAQ, and maintainer release setup notes
+  in CONTRIBUTING. Refreshed ROADMAP.
+
 ## [0.5.0] - 2026-12-27
 
 ### Changed
@@ -257,7 +282,8 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.6.0
 [0.5.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.5.0
 [0.4.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.4.0
 [0.3.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.3.1

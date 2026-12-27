@@ -89,3 +89,19 @@ fields intact on write. Writes must stay backed up, atomic, and undoable.
   `${GITHUB_TOKEN}`.
 - By contributing, you agree that your contribution is licensed under the
   repository's Apache License 2.0.
+
+## Releasing (maintainers)
+
+Release tags matching `v*` trigger `.github/workflows/release.yml`, which runs
+tests, builds cross-platform binaries and Linux packages (with nfpm checksum
+verification), creates build provenance attestations, uploads release assets,
+and attempts to refresh the Homebrew tap and Scoop bucket.
+
+For automatic tap/bucket updates, configure a repository secret named
+`PACKAGING_TOKEN` with a fine-grained token that has `contents: write` access
+only to `ar4eve/homebrew-toolkitbox` and `ar4eve/scoop-toolkitbox`. When the
+secret is absent, the step is skipped and the manifests must be refreshed with
+`python3 scripts/update_packaging.py <version> checksums.txt` and pushed.
+
+After a release, verify the published attestation and update the release notes
+or CHANGELOG if a manual packaging step was required.

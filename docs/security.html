@@ -92,6 +92,12 @@
 <p><code>toolkitbox support-bundle</code> writes a local 0600 JSON report without making network requests or running health probes. It keeps tool/server counts, env and header keys (not values), masked args and URLs, scan errors, audit findings, and companion CLI names. Review the file before sharing it.</p>
 <p>There is no telemetry, account system, crash reporting, or background update check. See the <a href="privacy.html">privacy policy</a> for the full site and app data map.</p>
 
+<h2>Release integrity</h2>
+<p>Tag-triggered releases run tests, build binaries and Linux packages, verify the nfpm download against a pinned SHA-256 checksum, and create GitHub build provenance attestations for the binaries, packages, checksums, and install script. Verify downloaded files with both checksums and provenance:</p>
+<div class="code-block"><pre id="sec-verify">sha256sum -c checksums.txt --ignore-missing
+gh attestation verify toolkitbox-darwin-arm64 --repo ar4eve/toolkitbox</pre><button class="copy" data-copy="sec-verify" type="button">Copy</button></div>
+<p>The CI pipeline also runs dependency-license checks with an explicit permissive allowlist, parser and secret fuzz smoke tests, and Windows adapter/catalog tests.</p>
+
 <h2>Gateways and companion CLIs</h2>
 <ul>
   <li>Toolkitbox does not run, proxy, or authenticate MCP gateways. If you run MCPJungle, MCPHub, or Toolport, toolkitbox manages the client configs that point to it.</li>
@@ -130,7 +136,7 @@
           <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
         </div>
       </div>
-      <div class="footer-bottom">toolkitbox v0.5.0 · local-first · no analytics, cookies, or local storage on this site</div>
+      <div class="footer-bottom">toolkitbox v0.6.0 · local-first · no analytics, cookies, or local storage on this site</div>
     </div>
   </footer>
   <script src="assets/site.js" defer></script>

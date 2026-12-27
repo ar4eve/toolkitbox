@@ -68,6 +68,9 @@ gateway. Toolkitbox manages configuration; your agents keep doing the work.
   symlink creation is denied (common on Windows). Copies are tracked in
   `~/.toolkitbox/skill-copies.json`, refreshed when the canonical skill changes,
   and pruned safely.
+- **Release verification**: binaries and Linux packages carry GitHub build
+  provenance attestations, and the Release workflow verifies the nfpm tarball
+  checksum before use. See [Verifying releases](#verifying-releases).
 - **Redacted support bundle**: `toolkitbox support-bundle [--out PATH]` writes a
   local 0600 JSON report with tool/server counts, redacted server metadata
   (env/header keys only), errors, and audit findings. Secret values are masked
@@ -92,7 +95,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.5.0 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.6.0 --dir /usr/local/bin
 ```
 
 ### Prebuilt binaries
@@ -150,15 +153,15 @@ scoop install toolkitbox
 Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.5.0/toolkitbox_0.5.0_amd64.deb
-sudo dpkg -i toolkitbox_0.5.0_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.6.0/toolkitbox_0.6.0_amd64.deb
+sudo dpkg -i toolkitbox_0.6.0_amd64.deb
 ```
 
 Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.5.0/toolkitbox-0.5.0-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.5.0-1.x86_64.rpm
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.6.0/toolkitbox-0.6.0-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.6.0-1.x86_64.rpm
 ```
 
 ### Go install
@@ -211,7 +214,7 @@ sync preview, `B` for the skills.sh marketplace, and `q` to quit.
 
 ## Updating
 
-Toolkitbox has no built-in self-updater or background update check. Update it with the same source you installed from, then confirm with `toolkitbox --version`.
+Toolkitbox has no built-in self-updater or background update check. Update it with the same source you installed from, then confirm with `toolkitbox --version`. Run `toolkitbox doctor` to see the detected install source and the matching update command.
 
 | Installed with | Update command |
 |---|---|
@@ -230,7 +233,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 
 # Pin a specific release
 curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh \
-  | sh -s -- --version v0.5.0
+  | sh -s -- --version v0.6.0
 
 # Go install (Go 1.26.12+)
 go install github.com/ar4eve/toolkitbox@latest
@@ -239,6 +242,17 @@ toolkitbox --version
 ```
 
 Homebrew and Scoop upgrades become available after the tap and bucket manifests are updated for a release. Users who installed from source can run `git pull --ff-only && make build`.
+
+### Verifying releases
+
+Release binaries and Linux packages include GitHub build provenance attestations. After downloading an asset and `checksums.txt`, verify both:
+
+```bash
+sha256sum -c checksums.txt --ignore-missing
+gh attestation verify toolkitbox-darwin-arm64 --repo ar4eve/toolkitbox
+```
+
+Attestations are created by the tag-triggered Release workflow with short-lived GitHub OIDC credentials. If `gh` reports that attestations are unavailable, fall back to the checksum file and report the release tag in an issue.
 
 ## Supported agents
 
