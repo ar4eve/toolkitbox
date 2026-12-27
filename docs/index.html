@@ -138,7 +138,7 @@
   <main id="main" class="wrap">
     <section class="hero" id="top">
       <div>
-        <div class="eyebrow">Local-first developer tool · v0.2.3</div>
+        <div class="eyebrow">Local-first developer tool · v0.2.4</div>
         <h1>One terminal for every MCP and skill.</h1>
         <p class="lede">
           Toolkitbox manages MCP servers, skills, and agents for 26 coding tools
@@ -189,7 +189,7 @@
             <pre id="cmd-unix">curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh</pre>
             <button class="copy" data-copy="cmd-unix">Copy</button>
           </div>
-          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying <code>checksums.txt</code>. Pass <code>--version v0.2.3 --dir /usr/local/bin</code> to customize.</p>
+          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying <code>checksums.txt</code>. Pass <code>--version v0.2.4 --dir /usr/local/bin</code> to customize.</p>
         </div>
         <div class="tab-panel" data-panel="brew">
           <div class="cmd-row">
@@ -209,12 +209,12 @@ scoop install toolkitbox</pre>
         <div class="tab-panel" data-panel="linuxpkg">
           <div class="cmd-row">
             <pre id="cmd-linuxpkg"># Debian / Ubuntu amd64
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.3/toolkitbox_0.2.3_amd64.deb
-sudo dpkg -i toolkitbox_0.2.3_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.4/toolkitbox_0.2.4_amd64.deb
+sudo dpkg -i toolkitbox_0.2.4_amd64.deb
 
 # Fedora / RHEL x86_64
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.3/toolkitbox-0.2.3-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.2.3-1.x86_64.rpm</pre>
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.4/toolkitbox-0.2.4-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.2.4-1.x86_64.rpm</pre>
             <button class="copy" data-copy="cmd-linuxpkg">Copy</button>
           </div>
           <p class="platform-note">arm64 packages are published as <code>_arm64.deb</code> and <code>.aarch64.rpm</code>.</p>
@@ -275,7 +275,7 @@ make build
         </div>
         <div class="card">
           <h3>Dark, light, or auto</h3>
-          <p>Press <code>,</code> for Settings: switch Storm, Catppuccin, TokyoNight, or Nord, pin dark/light, or follow your terminal. No solid boxes behind text, so both backgrounds stay uniform.</p>
+          <p>Press <code>,</code> (shown in the footer) for Settings: switch Storm, Catppuccin, TokyoNight, or Nord, pin dark/light, or follow your terminal. No solid boxes behind text, so both backgrounds stay uniform.</p>
         </div>
         <div class="card">
           <h3>Optional AI explainer</h3>
@@ -297,7 +297,8 @@ make build
             <li><strong>Server editor</strong> with duplicate warnings, JSON import, pinned presets, and connection tests.</li>
             <li><strong>Profiles</strong> as tool-budget namespaces with target-tool subsets and project canonicals.</li>
             <li><strong>Claude plugin inventory</strong> showing bundled MCP servers, skills, and agents read-only.</li>
-            <li><strong>Settings overlay</strong> with live theme preview, appearance auto/dark/light, AI provider, probe workers, and backup retention.</li>
+            <li><strong>Settings overlay</strong> with live theme preview, appearance auto/dark/light, AI provider, probe workers, and backup retention. Open it with <code>,</code>; the footer and help always show the shortcut.</li>
+            <li><strong>Full scrollable details</strong>: click the details pane or press <code>i</code>; long server lists are never truncated, and <code>↑↓ j/k pgup/pgdn g/G</code> or the wheel moves through everything.</li>
             <li><strong>Shell completions</strong> via <code>toolkitbox --completions bash|zsh|fish</code>.</li>
           </ul>
         </div>
@@ -363,7 +364,7 @@ make build
         </div>
         <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">Changelog</a></h3>
-          <p>Keep a Changelog notes for every release, including v0.2.3.</p>
+          <p>Keep a Changelog notes for every release, including v0.2.4.</p>
         </div>
         <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/SECURITY.md">Security</a></h3>
@@ -416,7 +417,7 @@ make build
           <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
         </div>
       </div>
-      <div class="footer-bottom">toolkitbox v0.2.3 · local-first · no analytics or tracking on this site</div>
+      <div class="footer-bottom">toolkitbox v0.2.4 · local-first · no analytics or tracking on this site</div>
     </div>
   </footer>
 

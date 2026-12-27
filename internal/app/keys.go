@@ -18,7 +18,8 @@ var keyRegistry = []keyDef{
 
 	{Keys: "space", Desc: "toggle (confirm with y)", Section: "Actions"},
 	{Keys: "enter", Desc: "open MCPs / jump to finding (Tools, Audit)", Section: "Actions"},
-	{Keys: "i", Desc: "inspect selected item (full details)", Section: "Actions"},
+	{Keys: "i", Desc: "inspect selected item (scrollable; esc closes)", Section: "Actions"},
+	{Keys: "↑↓ j/k pgup/pgdn g/G", Desc: "scroll inside inspect/help overlays", Section: "Navigation"},
 	{Keys: "x / X", Desc: "mark row / clear marks (MCP bulk)", Section: "Actions", Tabs: []Tab{TabMCPs}},
 	{Keys: "a", Desc: "toggle marked (or all listed) MCP servers", Section: "Actions", Tabs: []Tab{TabMCPs}},
 	{Keys: "1-6", Desc: "jump to Tools/MCPs/Skills/Agents/Errors/Audit", Section: "Navigation"},
@@ -33,7 +34,11 @@ var keyRegistry = []keyDef{
 	{Keys: "C", Desc: "init project canonical", Section: "Actions"},
 	{Keys: "f", Desc: "edit per-server tool allow/deny filter", Section: "Actions", Tabs: []Tab{TabMCPs}},
 	{Keys: "P", Desc: "profiles (activate · new · edit · delete)", Section: "Actions"},
+	{Keys: ",", Desc: "settings (theme, appearance, AI, backups)", Section: "Actions"},
 	{Keys: "l", Desc: "command log (apply · undo · redo)", Section: "Actions"},
+	{Keys: "!", Desc: "explain audit with AI (optional configured provider)", Section: "Actions"},
+	{Keys: "T", Desc: "import remote skill from probed MCP server (MCPs)", Section: "Actions", Tabs: []Tab{TabMCPs}},
+	{Keys: "O", Desc: "Claude Code plugin inventory (read-only)", Section: "Actions"},
 	{Keys: "v", Desc: "replace secret literal with ${VAR} (Audit)", Section: "Actions", Tabs: []Tab{TabAudit}},
 	{Keys: "R / U", Desc: "remove / update skills (skills CLI)", Section: "Actions", Tabs: []Tab{TabSkills}},
 	{Keys: "S / ctrl+s", Desc: "canonical sync dry-run / apply", Section: "Actions"},
@@ -66,18 +71,19 @@ func keyHintsFor(tab Tab, width int) []keyDef {
 	toggle := keyDef{Keys: "space", Desc: "toggle"}
 	inspect := keyDef{Keys: "i", Desc: "inspect"}
 	find := keyDef{Keys: "/", Desc: "find"}
+	settings := keyDef{Keys: ",", Desc: "settings"}
 	help := keyDef{Keys: "?", Desc: "help"}
 	quit := keyDef{Keys: "q", Desc: "quit"}
 	if width < 100 {
 		switch tab {
 		case TabErrors:
-			return []keyDef{move, {Keys: "e", Desc: "edit"}, find, help, quit}
+			return []keyDef{move, {Keys: "e", Desc: "edit"}, find, settings, help, quit}
 		case TabAudit:
-			return []keyDef{move, {Keys: "enter", Desc: "open"}, inspect, find, {Keys: "ctrl+h", Desc: "probe"}, help, quit}
+			return []keyDef{move, {Keys: "enter", Desc: "open"}, inspect, settings, help, quit}
 		case TabTools:
-			return []keyDef{move, toggle, {Keys: "enter", Desc: "open"}, inspect, find, help, quit}
+			return []keyDef{move, toggle, {Keys: "enter", Desc: "open"}, inspect, settings, help, quit}
 		default:
-			return []keyDef{move, toggle, inspect, find, help, quit}
+			return []keyDef{move, toggle, inspect, settings, help, quit}
 		}
 	}
 	if width < 130 {
@@ -87,11 +93,11 @@ func keyHintsFor(tab Tab, width int) []keyDef {
 		case TabAudit:
 			return []keyDef{move, {Keys: "enter", Desc: "open"}, inspect, find, {Keys: "^h", Desc: "probe"}, help, quit}
 		case TabTools:
-			return []keyDef{move, toggle, {Keys: "enter", Desc: "open"}, inspect, find, help, quit}
+			return []keyDef{move, toggle, {Keys: "enter", Desc: "open"}, inspect, settings, help, quit}
 		case TabMCPs:
-			return []keyDef{move, toggle, inspect, find, {Keys: "H", Desc: "health"}, help, quit}
+			return []keyDef{move, toggle, inspect, settings, {Keys: "H", Desc: "health"}, help, quit}
 		default:
-			return []keyDef{move, toggle, inspect, find, help, quit}
+			return []keyDef{move, toggle, inspect, settings, help, quit}
 		}
 	}
 	switch tab {
@@ -102,7 +108,7 @@ func keyHintsFor(tab Tab, width int) []keyDef {
 			inspect,
 			find,
 			{Keys: ":", Desc: "palette"},
-			{Keys: "r", Desc: "reload"},
+			{Keys: ",", Desc: "settings"},
 			help,
 			quit,
 		}
@@ -114,7 +120,7 @@ func keyHintsFor(tab Tab, width int) []keyDef {
 			find,
 			{Keys: "^h", Desc: "probe"},
 			{Keys: ":", Desc: "palette"},
-			{Keys: "r", Desc: "reload"},
+			{Keys: ",", Desc: "settings"},
 			help,
 			quit,
 		}
@@ -128,6 +134,7 @@ func keyHintsFor(tab Tab, width int) []keyDef {
 			{Keys: ":", Desc: "palette"},
 			{Keys: "u/^r", Desc: "undo/redo"},
 			{Keys: "r", Desc: "reload"},
+			{Keys: ",", Desc: "settings"},
 			help,
 			quit,
 		}
@@ -142,6 +149,7 @@ func keyHintsFor(tab Tab, width int) []keyDef {
 			{Keys: "H", Desc: "health"},
 			{Keys: "^h", Desc: "all"},
 			{Keys: "u", Desc: "undo"},
+			{Keys: ",", Desc: "settings"},
 			help,
 			quit,
 		}
@@ -154,6 +162,7 @@ func keyHintsFor(tab Tab, width int) []keyDef {
 			{Keys: ":", Desc: "palette"},
 			{Keys: "u/^r", Desc: "undo/redo"},
 			{Keys: "r", Desc: "reload"},
+			{Keys: ",", Desc: "settings"},
 			help,
 			quit,
 		}

@@ -338,7 +338,7 @@ func detailTool(m Model, idx, w int) []string {
 		var parts []string
 		for i, l := range loads {
 			if i >= 6 {
-				parts = append(parts, fmt.Sprintf("+%d more", len(loads)-6))
+				parts = append(parts, fmt.Sprintf("+%d more below", len(loads)-6))
 				break
 			}
 			parts = append(parts, fmt.Sprintf("%s %d", l.name, l.tools))
@@ -370,12 +370,7 @@ func detailTool(m Model, idx, w int) []string {
 			}{s.Name, s.Enabled})
 		}
 		sort.Slice(names, func(i, j int) bool { return names[i].name < names[j].name })
-		const maxServers = 8
-		shown := names
-		if len(shown) > maxServers {
-			shown = shown[:maxServers]
-		}
-		for _, s := range shown {
+		for _, s := range names {
 			dot := styles.DotOff.Render("○")
 			state, statePlain := styles.PanelMeta.Render("off"), "off"
 			if s.on {
@@ -389,9 +384,6 @@ func detailTool(m Model, idx, w int) []string {
 				name = truncatePlain(name, nameW)
 			}
 			lines = append(lines, dot+" "+styles.DialogContent.Render(name)+"  "+state)
-		}
-		if extra := len(names) - len(shown); extra > 0 {
-			lines = append(lines, styles.PanelMeta.Render(fmt.Sprintf("… +%d more", extra)))
 		}
 	}
 	return lines
@@ -633,22 +625,78 @@ func (m Model) inspectWidth() int {
 	return w
 }
 
+const minInspectHeight = 5
+
+func (m Model) inspectViewportSize() (int, int) {
+	maxLines := m.height - 8
+	if maxLines < minInspectHeight {
+		maxLines = minInspectHeight
+	}
+	contentLines := strings.Count(m.inspectVP.GetContent(), "\n") + 1
+	height := maxLines
+	if contentLines < height {
+		height = contentLines
+	}
+	if height < minInspectHeight {
+		height = minInspectHeight
+	}
+	return m.inspectWidth() - 4, height
+}
+
+// syncInspectViewport keeps the stored viewport's width/height in step with
+// the terminal so keyboard and wheel scrolling clamp against the real page
+// size, not the viewport's zero-value height.
+func (m *Model) syncInspectViewport() {
+	w, h := m.inspectViewportSize()
+	m.inspectVP.SetWidth(w)
+	m.inspectVP.SetHeight(h)
+}
+
+func (m *Model) reflowInspect() {
+	if !m.showDetail {
+		return
+	}
+	y := m.inspectVP.YOffset()
+	m.inspectVP.SetContent(strings.Join(m.detailLines(m.inspectWidth()-4), "\n"))
+	m.syncInspectViewport()
+	m.inspectVP.SetYOffset(y)
+}
+
 // openInspect loads the selected row's full details into the scrollable
 // viewport and rewinds to the top.
 func (m *Model) openInspect() {
+	m.inspectVP.SetWidth(m.inspectWidth() - 4)
 	m.inspectVP.SetContent(strings.Join(m.detailLines(m.inspectWidth()-4), "\n"))
 	m.inspectVP.GotoTop()
+	m.syncInspectViewport()
+}
+
+func (m *Model) scrollInspect(key string) bool {
+	m.syncInspectViewport()
+	switch key {
+	case "up", "k":
+		m.inspectVP.ScrollUp(1)
+	case "down", "j":
+		m.inspectVP.ScrollDown(1)
+	case "pgup", "b", "ctrl+b":
+		m.inspectVP.PageUp()
+	case "pgdown", "f", "ctrl+f", " ":
+		m.inspectVP.PageDown()
+	case "g", "home":
+		m.inspectVP.GotoTop()
+	case "G", "end":
+		m.inspectVP.GotoBottom()
+	default:
+		return false
+	}
+	return true
 }
 
 // detailView renders the inspect overlay: full details of the selected
-// row in a scrollable viewport (mouse wheel), centered, capped to the
-// terminal height.
+// row in a scrollable viewport (keyboard and mouse), centered, capped to
+// the terminal height.
 func (m Model) detailView() string {
 	w := m.inspectWidth()
-	maxLines := m.height - 8
-	if maxLines < 5 {
-		maxLines = 5
-	}
 	vp := m.inspectVP
 	if vp.GetContent() == "" {
 		// Content loads in openInspect on the `i` key; headless
@@ -657,18 +705,23 @@ func (m Model) detailView() string {
 		cp := m
 		cp.openInspect()
 		vp = cp.inspectVP
+	} else {
+		cp := m
+		cp.syncInspectViewport()
+		vp = cp.inspectVP
 	}
-	vp.SetWidth(w - 4)
 	contentLines := strings.Count(vp.GetContent(), "\n") + 1
-	height := maxLines
-	if contentLines < height {
-		height = contentLines
+	y := vp.YOffset()
+	var hint string
+	if contentLines > vp.Height() {
+		end := y + vp.Height()
+		if end > contentLines {
+			end = contentLines
+		}
+		hint = fmt.Sprintf("i/esc closes · ↑↓ j/k pgup/pgdn scroll · %d-%d of %d", y+1, end, contentLines)
+	} else {
+		hint = "i / esc closes · full list shown"
 	}
-	if height < 5 {
-		height = 5
-	}
-	vp.SetHeight(height)
-	hint := "i / esc closes · wheel scrolls"
-	lines := append(strings.Split(vp.View(), "\n"), "", styles.EmptyHint.Render(hint))
+	lines := append(strings.Split(vp.View(), "\n"), "", styles.EmptyHint.Render(truncatePlain(hint, w-4)))
 	return styles.DialogBox.Render(strings.Join(lines, "\n"))
 }

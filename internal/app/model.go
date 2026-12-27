@@ -664,6 +664,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 		m.clampScroll()
+		if m.showDetail {
+			m.reflowInspect()
+		}
+		if m.showHelp {
+			m.syncHelpViewport()
+		}
 		return m, nil
 
 	// v2 splits mouse into per-type messages: wheel scrolls, click
@@ -671,14 +677,69 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// there, but the wheel scrolls the inspect viewport.
 	case tea.MouseWheelMsg:
 		if m.showDetail {
+			m.syncInspectViewport()
 			var cmd tea.Cmd
 			m.inspectVP, cmd = m.inspectVP.Update(msg)
 			return m, cmd
 		}
 		if m.showHelp {
+			m.syncHelpViewport()
 			var cmd tea.Cmd
 			m.helpVP, cmd = m.helpVP.Update(msg)
 			return m, cmd
+		}
+		if m.showAI {
+			switch msg.Button {
+			case tea.MouseWheelUp:
+				if m.aiScroll > 0 {
+					m.aiScroll--
+				}
+			case tea.MouseWheelDown:
+				m.aiScroll++
+			}
+			m.clampAIScroll()
+			return m, nil
+		}
+		if m.showMarket {
+			switch msg.Button {
+			case tea.MouseWheelUp:
+				if len(m.marketItems) > 0 {
+					m.marketSel = (m.marketSel - 1 + len(m.marketItems)) % len(m.marketItems)
+				}
+			case tea.MouseWheelDown:
+				if len(m.marketItems) > 0 {
+					m.marketSel = (m.marketSel + 1) % len(m.marketItems)
+				}
+			}
+			return m, nil
+		}
+		if m.showRemoteSkills {
+			list := m.remoteSkillList()
+			switch msg.Button {
+			case tea.MouseWheelUp:
+				if len(list) > 0 {
+					m.remoteSkillSel = (m.remoteSkillSel - 1 + len(list)) % len(list)
+				}
+			case tea.MouseWheelDown:
+				if len(list) > 0 {
+					m.remoteSkillSel = (m.remoteSkillSel + 1) % len(list)
+				}
+			}
+			return m, nil
+		}
+		if m.showPlugins {
+			plugins := m.sc.Snapshot().Plugins
+			switch msg.Button {
+			case tea.MouseWheelUp:
+				if len(plugins) > 0 {
+					m.pluginSel = (m.pluginSel - 1 + len(plugins)) % len(plugins)
+				}
+			case tea.MouseWheelDown:
+				if len(plugins) > 0 {
+					m.pluginSel = (m.pluginSel + 1) % len(plugins)
+				}
+			}
+			return m, nil
 		}
 		if m.showLog {
 			switch msg.Button {
@@ -692,7 +753,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.clampLogScroll()
 			return m, nil
 		}
-		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.showSync || m.showProfiles || m.showToolFilter || m.marketLoading || m.showPalette {
+		if m.loading || m.overlayOpen() {
 			return m, nil
 		}
 		if msg.Button == tea.MouseWheelUp {
@@ -706,7 +767,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case tea.MouseClickMsg:
-		if m.loading || m.showHelp || m.showConfirm || m.showMarket || m.showSync || m.showProfiles || m.showLog || m.showToolFilter || m.marketLoading || m.showDetail || m.showPalette {
+		if m.loading || m.overlayOpen() {
 			return m, nil
 		}
 		if msg.Button == tea.MouseLeft {
@@ -735,10 +796,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					if detailW > 0 {
 						listW -= detailW + 3
 					}
-					if listW >= 40 && msg.X >= 22+3+listW {
+					if detailW > 0 && msg.X >= 22+3+listW {
+						m.openInspect()
+						m.openOverlay(overlayDetail)
 						return m, nil
 					}
 				} else if msg.X >= m.width*62/100 {
+					m.openInspect()
+					m.openOverlay(overlayDetail)
 					return m, nil
 				}
 			}

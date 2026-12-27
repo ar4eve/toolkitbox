@@ -592,6 +592,11 @@ func (m Model) renderSidePanel(w int) string {
 	}
 	overflow := 0
 	if len(lines) > maxLines {
+		// Reserve the last panel row for the overflow affordance; otherwise
+		// the final rows[:panelRows()] trim silently drops it.
+		if maxLines > 1 {
+			maxLines--
+		}
 		overflow = len(lines) - maxLines
 		lines = lines[:maxLines]
 	}
@@ -599,7 +604,7 @@ func (m Model) renderSidePanel(w int) string {
 		rows = append(rows, fitLine(ln, w))
 	}
 	if overflow > 0 {
-		rows = append(rows, fitLine(styles.PanelMeta.Render(fmt.Sprintf("… +%d more (i)", overflow)), w))
+		rows = append(rows, fitLine(styles.PanelMeta.Render(fmt.Sprintf("… +%d more (i or click)", overflow)), w))
 	}
 	for len(rows) < m.panelRows() {
 		rows = append(rows, fitLine("", w))
@@ -1094,11 +1099,48 @@ func (m Model) helpContentWidth() int {
 	return w
 }
 
+func (m Model) helpViewportSize() (int, int) {
+	maxLines := m.height - 10
+	if maxLines < 5 {
+		maxLines = 5
+	}
+	return m.helpContentWidth(), maxLines
+}
+
+func (m *Model) syncHelpViewport() {
+	w, h := m.helpViewportSize()
+	m.helpVP.SetWidth(w)
+	m.helpVP.SetHeight(h)
+}
+
 // openHelp loads the help text into the scrollable viewport.
 func (m *Model) openHelp() {
+	m.helpVP.SetWidth(m.helpContentWidth())
 	m.helpVP.SetContent(m.helpText())
 	m.helpVP.GotoTop()
+	m.syncHelpViewport()
 	m.showHelp = true
+}
+
+func (m *Model) scrollHelp(key string) bool {
+	m.syncHelpViewport()
+	switch key {
+	case "up", "k":
+		m.helpVP.ScrollUp(1)
+	case "down", "j":
+		m.helpVP.ScrollDown(1)
+	case "pgup", "b", "ctrl+b":
+		m.helpVP.PageUp()
+	case "pgdown", "f", "ctrl+f", " ":
+		m.helpVP.PageDown()
+	case "g", "home":
+		m.helpVP.GotoTop()
+	case "G", "end":
+		m.helpVP.GotoBottom()
+	default:
+		return false
+	}
+	return true
 }
 
 func (m Model) welcomeView() string {
@@ -1127,14 +1169,24 @@ func (m Model) helpView() string {
 		cp := m
 		cp.openHelp()
 		vp = cp.helpVP
+	} else {
+		cp := m
+		cp.syncHelpViewport()
+		vp = cp.helpVP
 	}
-	maxLines := m.height - 10
-	if maxLines < 5 {
-		maxLines = 5
+	contentLines := strings.Count(vp.GetContent(), "\n") + 1
+	var hintText string
+	if contentLines > vp.Height() {
+		y := vp.YOffset()
+		end := y + vp.Height()
+		if end > contentLines {
+			end = contentLines
+		}
+		hintText = fmt.Sprintf("?/esc closes · ↑↓ j/k pgup/pgdn scroll · %d-%d of %d", y+1, end, contentLines)
+	} else {
+		hintText = "? / esc closes · all keys shown"
 	}
-	vp.SetWidth(m.helpContentWidth())
-	vp.SetHeight(maxLines)
-	hint := styles.EmptyHint.Render("? / esc closes · wheel scrolls")
+	hint := styles.EmptyHint.Render(truncatePlain(hintText, m.helpContentWidth()))
 	lines := append(strings.Split(vp.View(), "\n"), "", hint)
 	return styles.DialogBox.Render(
 		styles.DialogTitle.Render("toolkitbox help") + "\n\n" + strings.Join(lines, "\n"),
@@ -1153,9 +1205,9 @@ func (m Model) marketView() string {
 		if len(m.marketItems) == 0 {
 			body = styles.DialogContent.Render("No results for \"" + m.marketQuery + "\"")
 		} else {
-			rows := make([]string, 0, len(m.marketItems))
-			// Each item takes up to 2 lines: cap to the terminal
-			// height so the overlay never overflows the screen.
+			rows := make([]string, 0, len(m.marketItems)+2)
+			// Each item takes up to 2 lines: window around the selection
+			// so overflowing results stay reachable with ↑↓ or the wheel.
 			maxItems := (m.height - 10) / 2
 			if maxItems < 1 {
 				maxItems = 1
@@ -1163,12 +1215,25 @@ func (m Model) marketView() string {
 			if maxItems > 10 {
 				maxItems = 10
 			}
-			for i, it := range m.marketItems {
-				if i >= maxItems {
-					rows = append(rows, styles.PanelMeta.Render(
-						fmt.Sprintf("… +%d more (widen terminal)", len(m.marketItems)-maxItems)))
-					break
-				}
+			start := 0
+			if m.marketSel >= maxItems {
+				start = m.marketSel - maxItems + 1
+			}
+			if start > len(m.marketItems)-maxItems {
+				start = len(m.marketItems) - maxItems
+			}
+			if start < 0 {
+				start = 0
+			}
+			end := start + maxItems
+			if end > len(m.marketItems) {
+				end = len(m.marketItems)
+			}
+			if start > 0 {
+				rows = append(rows, styles.PanelMeta.Render(fmt.Sprintf("  ↑ %d more above", start)))
+			}
+			for i := start; i < end; i++ {
+				it := m.marketItems[i]
 				marker := "  "
 				if i == m.marketSel {
 					marker = "› "
@@ -1194,10 +1259,13 @@ func (m Model) marketView() string {
 				}
 				rows = append(rows, styles.DialogContent.Render(line))
 			}
+			if end < len(m.marketItems) {
+				rows = append(rows, styles.PanelMeta.Render(fmt.Sprintf("  ↓ %d more below", len(m.marketItems)-end)))
+			}
 			body = strings.Join(rows, "\n")
 		}
 	}
-	hint := styles.EmptyHint.Render(fmt.Sprintf("%d result(s) · ↑↓ select · enter install · esc closes", len(m.marketItems)))
+	hint := styles.EmptyHint.Render(fmt.Sprintf("%d result(s) · ↑↓/wheel select · enter install · esc closes", len(m.marketItems)))
 	return styles.DialogBox.Render(title + "\n\n" + body + "\n\n" + hint)
 }
 

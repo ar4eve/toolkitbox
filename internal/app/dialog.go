@@ -259,7 +259,13 @@ func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.showDetail {
-		m.showDetail = false
+		if m.scrollInspect(msg.String()) {
+			return m, nil
+		}
+		switch msg.String() {
+		case "esc", "escape", "i", "q", "enter":
+			m.closeTopOverlay()
+		}
 		return m, nil
 	}
 	if m.showMarket {
@@ -308,7 +314,13 @@ func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.showHelp {
-		m.showHelp = false
+		if m.scrollHelp(msg.String()) {
+			return m, nil
+		}
+		switch msg.String() {
+		case "esc", "escape", "?", "q", "enter":
+			m.closeTopOverlay()
+		}
 		return m, nil
 	}
 	if m.showConfirm {

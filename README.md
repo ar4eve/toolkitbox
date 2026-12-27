@@ -71,7 +71,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.2.3 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.2.4 --dir /usr/local/bin
 ```
 
 ### Prebuilt binaries
@@ -129,15 +129,15 @@ scoop install toolkitbox
 Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.3/toolkitbox_0.2.3_amd64.deb
-sudo dpkg -i toolkitbox_0.2.3_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.4/toolkitbox_0.2.4_amd64.deb
+sudo dpkg -i toolkitbox_0.2.4_amd64.deb
 ```
 
 Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.3/toolkitbox-0.2.3-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.2.3-1.x86_64.rpm
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.4/toolkitbox-0.2.4-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.2.4-1.x86_64.rpm
 ```
 
 ### Go install
@@ -457,7 +457,7 @@ shared process global.
 | `v` | Replace env/header secret literal in canonical.json or the selected client config with `${VAR}` (Audit tab) |
 | `R` / `U` | Remove selected skill / update installed skills via skills CLI (Skills tab; snapshotted, rollback + undo) |
 | `P` | Profiles manager: activate, create from marked/listed MCPs, `e` edits name/description/servers/target tools, delete |
-| `,` | Settings: theme, appearance (auto/dark/light), AI provider, probe workers, backup retention |
+| `,` | Settings: theme, appearance (auto/dark/light), AI provider, probe workers, backup retention (also shown in the footer, help, and welcome card) |
 | `!` | Explain audit with AI (optional; configured provider, redacted findings only) |
 | `T` | Import a remote Skills-over-MCP skill from the selected probed server (MCPs tab) |
 | `O` | Claude Code plugin inventory (read-only; bundled MCP servers, skills, agents) |

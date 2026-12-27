@@ -6,6 +6,33 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-27
+
+### Fixed
+
+- Tool inspect now shows every server instead of stopping at 8 with
+  `… +20 more`; the overlay size is tracked for keyboard and wheel scrolling,
+  and long lists scroll through to the final entry.
+- Side-panel details reserve a row for the `… +N more (i or click)` hint so
+  overflow is visible instead of silently trimmed.
+- Clicking the details pane opens the full inspect overlay (`i` also works).
+- Keyboard scrolling (`↑↓ j/k pgup/pgdn g/G`) works in inspect and help
+  overlays without dismissing them; scroll position is shown in the hint.
+- Mouse wheel is gated by the whole overlay stack (settings/AI/plugins no
+  longer leak scrolling to the list) and scrolls the AI overlay, marketplace,
+  remote skills, and plugin pickers.
+- Command palette and marketplace list window around the selected row instead
+  of hiding entries behind a dead `+N more` line.
+
+### Changed
+
+- Settings discoverability: `, settings` appears in every footer layout, the
+  help registry, the welcome card, and `--help`; `!` AI explainer, `T` remote
+  skill import, and `O` plugin inventory are listed in help too.
+- Upgraded indirect dependencies to current releases
+  (`bitset v1.30.3`, `regexp2/v2 v2.18.0`, `terminfo v1.3.2`); all direct
+  Charm v2 modules were already at the latest releases.
+
 ## [0.2.3] - 2026-12-27
 
 ### Added
@@ -125,7 +152,8 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.4
 [0.2.3]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.3
 [0.2.2]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.2
 [0.2.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.1

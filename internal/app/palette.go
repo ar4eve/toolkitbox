@@ -13,6 +13,7 @@ package app
 // filter, up/down to move, enter to run, esc to close).
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 
@@ -177,13 +178,26 @@ func (m Model) paletteView() string {
 	}
 	lines := []string{styles.DialogTitle.Render("Command palette")}
 	lines = append(lines, m.paletteInput.View())
-	shown := entries
-	overflow := 0
-	if len(shown) > maxRows {
-		shown = entries[:maxRows]
-		overflow = len(entries) - maxRows
+	start := 0
+	if m.paletteSel >= maxRows {
+		start = m.paletteSel - maxRows + 1
 	}
-	for i, e := range shown {
+	if start > len(entries)-maxRows {
+		start = len(entries) - maxRows
+	}
+	if start < 0 {
+		start = 0
+	}
+	end := start + maxRows
+	if end > len(entries) {
+		end = len(entries)
+	}
+	shown := entries[start:end]
+	if start > 0 {
+		lines = append(lines, styles.PanelMeta.Render(fmt.Sprintf("  ↑ %d more above", start)))
+	}
+	for j, e := range shown {
+		i := start + j
 		label := truncatePlain(labelText(e), w-12)
 		keys := truncatePlain(e.keys, 10)
 		// Pad in plain cells, then style: measuring styled strings
@@ -199,8 +213,8 @@ func (m Model) paletteView() string {
 				strings.Repeat(" ", gap)+styles.PanelMeta.Render(keys))
 		}
 	}
-	if overflow > 0 {
-		lines = append(lines, styles.PanelMeta.Render("… +"+itoa(overflow)+" more"))
+	if end < len(entries) {
+		lines = append(lines, styles.PanelMeta.Render(fmt.Sprintf("  ↓ %d more below", len(entries)-end)))
 	}
 	if len(entries) == 0 {
 		lines = append(lines, styles.EmptyHint.Render("no matching command"))

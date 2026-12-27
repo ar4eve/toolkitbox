@@ -42,7 +42,6 @@ Usage:
   toolkitbox --validate-canonical | canonical validate   check canonical.json and profiles
   toolkitbox --find-tool query   search tool names discovered by health probes (baseline)
   toolkitbox doctor --tool name  diagnose config, env, command, and health for one client
-  toolkitbox explain [question] [--json]  optional AI explanation of audit findings (configure AI in , Settings)
   toolkitbox --registry-search q | --registry-install name   official MCP Registry (canonical-first)
   toolkitbox --stack-apply name [--dry-run]   apply profile MCP + skill + agent stack
   toolkitbox history | show id | restore id [--force]   persistent action log and rollback
@@ -94,13 +93,16 @@ Flags:
   --version, -v           version
 
 Settings: ~/.toolkitbox/config.json (optional; env vars override; invalid file warns)
-  {"theme":"storm","mode":"auto","probe_workers":4,"backup_retention":10,"default_profile":""}
+  {"theme":"storm","mode":"auto","probe_workers":4,"backup_retention":10,"default_profile":"",
+   "ai_provider":"off","ai_base_url":"","ai_model":""}
 
 TUI keys:
   1-6/t/m/s/A/E/6 switch tabs   / filter   x/X mark/clear   a toggle marked/all   H health   ctrl+h health all
   n add server   e edit server/error   d remove canonical server   c adopt as canonical   I import server JSON
   N server presets   C init project canonical   f tool filter (picker from probed tools)   P profiles (e edits)
   , settings (theme, appearance auto/dark/light, AI provider, probe workers, backup retention)
+  ! explain audit with AI (optional configured provider)   T import remote skill (MCPs)   O Claude plugins
+  i inspect (full scrollable details: ↑↓ j/k pgup/pgdn g/G or wheel; click details pane opens it)
   l command log   u/ctrl+r undo/redo (sync batches and skill ops are one step)   S/Ctrl+S sync preview/apply (d full diff)
   B marketplace   R remove skill   U update skills (snapshot + undoable)   v replace secret literal (canonical or client)
   : palette
