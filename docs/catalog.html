@@ -33,7 +33,6 @@
           <a href="https://github.com/ar4eve/toolkitbox#readme">README</a>
           <a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">Changelog</a>
           <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
-          <a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md">Docs</a>
           <a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/ai-assistant.md">AI design</a>
         </div>
       </nav>
@@ -91,7 +90,6 @@ toolkitbox catalog search --source links</pre><button class="copy" data-copy="ca
 <div class="code-block"><pre id="cat-profile">toolkitbox --profile-set agensi --servers agensi --profile-tools claude
 toolkitbox --profile-use agensi</pre><button class="copy" data-copy="cat-profile" type="button">Copy</button></div>
 <p>Replace <code>claude</code> with your target tool. Sync (<code>S</code> preview, <code>ctrl+s</code> apply), then start the agent and finish Agensi's browser OAuth prompt there. A health probe shows <code>auth_required</code> until you sign in; that is informational.</p>
-<div class="callout-note warn"><p><strong>Showcase note:</strong> if you list toolkitbox on Agensi or another marketplace, publish a skill listing that guides agents to use toolkitbox commands safely. That is separate from the toolkitbox app and does not require Agensi code inside the product.</p></div>
 
 <h2 id="gateway">Gateway endpoint recipe</h2>
 <p>If you run MCPJungle, MCPHub, Toolport, or another gateway, keep it outside toolkitbox and manage only the client side:</p>
@@ -112,7 +110,7 @@ npx mcporter call https://mcp.context7.com/mcp.resolve-library-id query="React h
 <h2 id="non-goals">Non-goals</h2>
 <p>No hosted or scraped registry index, no background MCP gateway or proxy, no OAuth token brokerage or vault, no paid checkout or remote tool execution, no autonomous model-driven config edits.</p>
 
-<div class="doc-next"><a href="faq.html">Next: FAQ →</a><a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md">All docs</a></div>
+<div class="doc-next"><a href="faq.html">Next: FAQ →</a><a href="guides.html">All docs</a></div>
 
     </main>
   </div>

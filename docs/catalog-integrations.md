@@ -1,9 +1,7 @@
 # Catalog search, Agensi, gateways, and companion tools
 
 Toolkitbox is a local control plane for MCP servers, skills, and agents. It
-does not host a registry, run an MCP gateway, or process payments. This guide
-covers the integrations added from the
-[catalog integrations](catalog-integrations.md).
+does not host a registry, run an MCP gateway, or process payments. This guide covers catalog search, Agensi, gateways, and companion tools.
 
 ## Unified catalog search
 

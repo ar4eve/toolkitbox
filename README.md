@@ -223,9 +223,6 @@ Format notes:
 - [Contributing guide](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
-- [Canonical skills behavior](docs/quickstart.html)
-- [TUI design notes](docs/design notes)
-- [Security notes](docs/security.html)
 - [Agent contract skill](skills/toolkitbox/SKILL.md)
 - [GitHub Pages documentation](https://ar4eve.github.io/toolkitbox/)
 - [Privacy policy](docs/privacy.html)
@@ -235,8 +232,6 @@ Format notes:
 - [Safety and privacy model](https://ar4eve.github.io/toolkitbox/security.html)
 - [Catalog, Agensi, gateway, and companion recipes](https://ar4eve.github.io/toolkitbox/catalog.html)
 - [FAQ](https://ar4eve.github.io/toolkitbox/faq.html)
-- [Directory listing notes](docs/catalog-integrations.md)
-- [Catalog and gateway recipes](docs/catalog-integrations.md)
 - [Catalog search, Agensi, gateways, and companion tools](docs/catalog-integrations.md)
 
 ## Contents
@@ -373,7 +368,6 @@ before linking. Stale symlinks pointing into the canonical source are removed.
 The pass snapshots skill roots first; `--dry-run` previews every link, relink,
 backup-link, unlink, conflict, and invalid row without touching disk. Audit
 does not flag links that resolve to the same canonical skill as duplicates.
-See `docs/quickstart.html`.
 
 ### Profiles and tool filters
 
@@ -658,8 +652,8 @@ environment and never written to `config.json`. Remote endpoints must use
 HTTPS; plaintext HTTP is only allowed for loopback hosts. Only finding
 metadata and messages are sent, never config values or secret values, and
 the model cannot modify files. See
-[docs/ai-assistant.md](docs/ai-assistant.md) for the AI
-privacy and safety design.
+[docs/ai-assistant.md](docs/ai-assistant.md) for the AI privacy and safety
+design.
 
 ## Contributing
 

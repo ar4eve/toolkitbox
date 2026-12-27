@@ -37,7 +37,6 @@ Toolkitbox is an open-source Go TUI and CLI. It scans the real config files of s
 - Privacy policy: https://ar4eve.github.io/toolkitbox/privacy.html
 - README: https://github.com/ar4eve/toolkitbox#readme
 - Changelog: https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md
-- Catalog docs: https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md
 
 ## Safety rules for agents
 

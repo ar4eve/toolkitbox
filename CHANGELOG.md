@@ -16,8 +16,6 @@ All notable changes to Toolkitbox are documented here. The format follows
   for coding agents.
 - Homepage "How it works" section, copyable quick install and demo commands,
   FAQ with structured data, honest scope note, and SoftwareApplication JSON-LD.
-- Directory listing notes (`docs/catalog-integrations.md`) with listing copy, links, and Agensi
-  listing guidance.
 
 ### Changed
 
@@ -75,12 +73,6 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Claude plugin inventory windows around the selected plugin with above and
   below indicators instead of clipping silently.
 
-### Documentation
-
-- Added `docs/catalog-integrations.md`: catalog and gateway details:
-  MCP registries and directories, skill marketplaces, gateways, and config
-  managers, with a terms-aware catalog provider recommendation and explicit
-  non-goals. Added a Pages card and roadmap entries from the findings.
 
 ## [0.2.4] - 2026-12-27
 
