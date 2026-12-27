@@ -188,6 +188,18 @@ func runDoctor() int {
 		fmt.Printf("mcp servers:      %d (%d enabled)\n", len(sc.MCPServers()), sc.EnabledMCPServers())
 		fmt.Printf("skills/agents:    %d/%d\n", len(sc.Skills()), len(sc.Agents()))
 		fmt.Printf("scan errors:      %d\n", len(sc.Errors()))
+		if companions := scanner.DetectCompanions(); len(companions) > 0 {
+			fmt.Printf("companions:       ")
+			for i, c := range companions {
+				if i > 0 {
+					fmt.Printf("; ")
+				}
+				fmt.Printf("%s (%s)", c.Name, c.Purpose)
+			}
+			fmt.Println()
+		} else {
+			fmt.Printf("companions:       none detected (optional: mcporter, mcpm, mcpjungle, docker)\n")
+		}
 		next := ""
 		switch {
 		case installed == 0:

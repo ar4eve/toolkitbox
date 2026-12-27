@@ -66,6 +66,21 @@ func overlayBuilders() map[string]func(t *testing.T, w, h int) Model {
 			m.showLog = true
 			return m
 		},
+		"catalog": func(t *testing.T, w, h int) Model {
+			m := makeBase(t, w, h)
+			_ = m.openCatalog()
+			m.catalogResults = []scanner.CatalogResult{{Source: scanner.CatalogSources()[0], Items: []scanner.CatalogItem{{Source: "mcp-registry", Kind: "mcp", Name: "demo", Version: "1.2.3", Description: "demo server", Installable: true}}}}
+			m.catalogItems = flattenCatalogItems(m.catalogResults)
+			m.catalogSearched = "demo"
+			m.catalogQuery = "demo"
+			return m
+		},
+		"catalog_links": func(t *testing.T, w, h int) Model {
+			m := makeBase(t, w, h)
+			_ = m.openCatalog()
+			m.setCatalogSource("links")
+			return m
+		},
 		"settings": func(t *testing.T, w, h int) Model {
 			m := makeBase(t, w, h)
 			m.openSettings()

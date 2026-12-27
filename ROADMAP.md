@@ -16,13 +16,17 @@ surface area.
   collision audit, and read-only Claude plugin inventory
 - Settings overlay with theme and appearance controls, transparent surfaces
   that match both dark and light terminals, and optional AI audit explainer
+- Unified catalog search over the Official MCP Registry and skills.sh with
+  TTL cache, attribution, pinned MCP installs, and external directory links
+- Agensi remote preset and recipes, gateway endpoint audit detection, and
+  companion CLI awareness in doctor
 - Cross-platform CI matrix, govulncheck, CodeQL, and OpenSSF Scorecard
 
 ## Next
 
-- Terms-aware catalog provider layer and a unified search overlay across the Official MCP Registry and skills.sh, with source badges, caching, attribution, and deep links for directories without open APIs
-- Agensi remote-server recipe and optional single-target preset (OAuth-only, one active agent per account, no payments or tool calls)
-- Gateway endpoint recipes and detection for MCPJungle, MCPHub, Toolport, and mcporter handoff; toolkitbox manages client configs, never the gateway process
+- Docker MCP Catalog and GitHub MCP Registry providers if their APIs and terms stay compatible
+- Optional trust enrichment from MCP Census or Glama with attribution
+- Gateway JSON import/export formats where documented, beyond the current endpoint recipe and audit detection
 - Automated Homebrew tap and Scoop bucket updates from release checksums
 - Shell completions for bash, zsh, and fish
 - Richer demo assets and walkthroughs for GitHub Pages

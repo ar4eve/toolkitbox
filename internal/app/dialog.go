@@ -40,6 +40,7 @@ const (
 	overlayPlugins
 	overlaySettings
 	overlayAI
+	overlayCatalog
 )
 
 // overlayFrame records what had focus before the overlay opened so
@@ -52,7 +53,7 @@ type overlayFrame struct {
 // overlayOpen reports modal state: any overlay owns the screen and the
 // base layer is inert.
 func (m Model) overlayOpen() bool {
-	return m.showPalette || m.showDetail || m.showMarket || m.showInstall || m.showServerEdit || m.showServerImport || m.showPresets || m.showSync || m.showProfiles || m.showLog || m.showToolFilter || m.showHelp || m.showConfirm || m.showWelcome || m.showRemoteSkills || m.showPlugins || m.showSettings || m.showAI
+	return m.showPalette || m.showDetail || m.showMarket || m.showInstall || m.showServerEdit || m.showServerImport || m.showPresets || m.showSync || m.showProfiles || m.showLog || m.showToolFilter || m.showHelp || m.showConfirm || m.showWelcome || m.showRemoteSkills || m.showPlugins || m.showSettings || m.showAI || m.showCatalog
 }
 
 // openOverlay shows one overlay, saving focus first.
@@ -94,6 +95,8 @@ func (m *Model) openOverlay(o overlay) {
 		m.showSettings = true
 	case overlayAI:
 		m.showAI = true
+	case overlayCatalog:
+		m.showCatalog = true
 	}
 }
 
@@ -134,6 +137,8 @@ func (m Model) topOverlay() (overlay, bool) {
 		return overlaySettings, true
 	case m.showAI:
 		return overlayAI, true
+	case m.showCatalog:
+		return overlayCatalog, true
 	}
 	return 0, false
 }
@@ -199,6 +204,9 @@ func (m *Model) closeTopOverlay() {
 		m.showSettings = false
 	case overlayAI:
 		m.showAI = false
+	case overlayCatalog:
+		m.showCatalog = false
+		m.catalogInput.Blur()
 	}
 }
 
@@ -292,6 +300,9 @@ func (m Model) overlayFallback(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, cmd
 		}
 		return m, nil
+	}
+	if m.showCatalog {
+		return m.catalogKey(msg)
 	}
 	if m.showRemoteSkills {
 		return m.remoteSkillsKey(msg)

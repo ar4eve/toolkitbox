@@ -5,6 +5,7 @@ package audit
 
 import (
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -63,6 +64,7 @@ type Summary struct {
 	ToolCollisions   int `json:"tool_collisions"`
 	Plugins          int `json:"claude_plugins,omitempty"`
 	RemoteSkills     int `json:"remote_skills,omitempty"`
+	GatewayEndpoints int `json:"gateway_endpoints,omitempty"`
 }
 
 type serverToolLoad struct {
@@ -220,6 +222,9 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 	r.Findings = append(r.Findings, auditAgents(snap.Agents)...)
 	r.Findings = append(r.Findings, auditPlugins(snap.Plugins, snap.MCPServers)...)
 	r.Findings = append(r.Findings, auditProbeConsent(snap.MCPServers, opts)...)
+	gwFindings, gateways := auditGatewayEndpoints(snap.MCPServers)
+	r.Findings = append(r.Findings, gwFindings...)
+	r.Summary.GatewayEndpoints = gateways
 
 	budget := opts.ToolBudget
 	if budget <= 0 {
@@ -432,4 +437,81 @@ func auditProbeConsent(servers []config.MCPServer, opts Options) []Finding {
 		}
 	}
 	return out
+}
+
+// auditGatewayEndpoints flags a remote endpoint reused across multiple tools
+// when it looks like a local/shared MCP gateway. Toolkitbox manages the client
+// configs only; the gateway process, auth, and policy stay external.
+func auditGatewayEndpoints(servers []config.MCPServer) ([]Finding, int) {
+	toolsByURL := map[string]map[string]bool{}
+	namesByURL := map[string]map[string]bool{}
+	for _, m := range servers {
+		u := strings.TrimRight(strings.TrimSpace(m.URL), "/")
+		if u == "" {
+			continue
+		}
+		if toolsByURL[u] == nil {
+			toolsByURL[u] = map[string]bool{}
+			namesByURL[u] = map[string]bool{}
+		}
+		toolsByURL[u][m.Tool] = true
+		namesByURL[u][m.Name] = true
+	}
+	urls := make([]string, 0, len(toolsByURL))
+	for u := range toolsByURL {
+		urls = append(urls, u)
+	}
+	sort.Strings(urls)
+	var out []Finding
+	count := 0
+	for _, u := range urls {
+		if len(toolsByURL[u]) < 2 || !looksLikeGatewayURL(u, namesByURL[u]) {
+			continue
+		}
+		tools := make([]string, 0, len(toolsByURL[u]))
+		for t := range toolsByURL[u] {
+			tools = append(tools, t)
+		}
+		sort.Strings(tools)
+		names := make([]string, 0, len(namesByURL[u]))
+		for n := range namesByURL[u] {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		count++
+		out = append(out, Finding{
+			Severity: "info",
+			Kind:     "gateway_endpoint",
+			Name:     names[0],
+			Message: fmt.Sprintf("remote endpoint %s is shared by %d tools (%s); likely a gateway entry. Toolkitbox manages the client configs; run and authenticate the gateway separately.",
+				secrets.SanitizeURL(u), len(tools), strings.Join(tools, ", ")),
+		})
+	}
+	return out, count
+}
+
+func looksLikeGatewayURL(raw string, names map[string]bool) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "localhost" || host == "127.0.0.1" || host == "::1" {
+		return true
+	}
+	low := strings.ToLower(u.Host + u.Path)
+	for _, k := range []string{"mcpjungle", "mcphub", "toolport", "metamcp", "gateway"} {
+		if strings.Contains(low, k) {
+			return true
+		}
+	}
+	for n := range names {
+		ln := strings.ToLower(n)
+		for _, k := range []string{"mcpjungle", "mcphub", "toolport", "metamcp", "gateway"} {
+			if strings.Contains(ln, k) {
+				return true
+			}
+		}
+	}
+	return false
 }

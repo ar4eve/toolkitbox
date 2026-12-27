@@ -12,6 +12,9 @@ import (
 	"time"
 )
 
+// SkillsBaseURL is the skills.sh origin (override in tests).
+var SkillsBaseURL = "https://skills.sh"
+
 // MarketplaceItem is a minimal skills.sh search result.
 type MarketplaceItem struct {
 	ID          string `json:"id"`
@@ -94,13 +97,13 @@ func SearchMarketplace(query string, limit int) ([]MarketplaceItem, error) {
 	}
 	// Official v1 API requires a Vercel OIDC token; when absent or rejected,
 	// fall back to the public legacy endpoint so browsing still works.
-	v1 := fmt.Sprintf("https://skills.sh/api/v1/skills/search?q=%s&limit=%d", url.QueryEscape(query), limit)
+	v1 := fmt.Sprintf("%s/api/v1/skills/search?q=%s&limit=%d", strings.TrimRight(SkillsBaseURL, "/"), url.QueryEscape(query), limit)
 	if token := skillsAPIToken(); token != "" {
 		if items, err := fetchMarketplaceWithToken(v1, token); err == nil {
 			return items, nil
 		}
 	}
-	legacy := fmt.Sprintf("https://skills.sh/api/search?q=%s&limit=%d", url.QueryEscape(query), limit)
+	legacy := fmt.Sprintf("%s/api/search?q=%s&limit=%d", strings.TrimRight(SkillsBaseURL, "/"), url.QueryEscape(query), limit)
 	return fetchMarketplace(legacy)
 }
 
@@ -129,7 +132,7 @@ func FetchSkillAudit(source, skill string) (SkillAudit, error) {
 	for i := range src {
 		src[i] = url.PathEscape(src[i])
 	}
-	u := fmt.Sprintf("https://skills.sh/api/v1/skills/audit/%s/%s", strings.Join(src, "/"), url.PathEscape(skill))
+	u := fmt.Sprintf("%s/api/v1/skills/audit/%s/%s", strings.TrimRight(SkillsBaseURL, "/"), strings.Join(src, "/"), url.PathEscape(skill))
 	req, err := http.NewRequest("GET", u, nil)
 	if err != nil {
 		return SkillAudit{}, err

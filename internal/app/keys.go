@@ -42,6 +42,7 @@ var keyRegistry = []keyDef{
 	{Keys: "v", Desc: "replace secret literal with ${VAR} (Audit)", Section: "Actions", Tabs: []Tab{TabAudit}},
 	{Keys: "R / U", Desc: "remove / update skills (skills CLI)", Section: "Actions", Tabs: []Tab{TabSkills}},
 	{Keys: "S / ctrl+s", Desc: "canonical sync dry-run / apply", Section: "Actions"},
+	{Keys: "K", Desc: "catalog search (MCPs, skills, links)", Section: "Actions"},
 	{Keys: "B", Desc: "search skills.sh marketplace", Section: "Actions"},
 	{Keys: "u / ctrl+r", Desc: "undo / redo last change (restores backup)", Section: "Actions"},
 	{Keys: "r", Desc: "rescan configs", Section: "Actions"},

@@ -114,13 +114,23 @@ type Model struct {
 
 	// Marketplace (skills.sh) transient state. marketMode arms the search
 	// box: enter fires an async query, results land in showMarket overlay.
-	marketMode    bool
-	showMarket    bool
-	marketLoading bool
-	marketItems   []scanner.MarketplaceItem
-	marketErr     string
-	marketQuery   string
-	marketSel     int
+	marketMode       bool
+	showMarket       bool
+	marketLoading    bool
+	marketItems      []scanner.MarketplaceItem
+	marketErr        string
+	marketQuery      string
+	marketSel        int
+	catalogInput     textinput.Model
+	catalogInputInit bool
+	showCatalog      bool
+	catalogSource    string
+	catalogQuery     string
+	catalogSearched  string
+	catalogResults   []scanner.CatalogResult
+	catalogItems     []scanner.CatalogItem
+	catalogLoading   bool
+	catalogSel       int
 
 	loading           bool
 	refreshing        bool
@@ -296,7 +306,7 @@ type installDoneMsg struct {
 // tick loop only continues while this is true, so a quiescent TUI stops
 // waking up to re-render.
 func (m Model) workPending() bool {
-	return m.loading || m.refreshing || m.marketLoading || m.healthPending
+	return m.loading || m.refreshing || m.marketLoading || m.catalogLoading || m.healthPending
 }
 
 func spinCmd() tea.Cmd {
@@ -336,6 +346,9 @@ func (m *Model) refreshComponentStyles() {
 	m.searchInput.SetStyles(searchFieldStyles())
 	if m.paletteInputInit {
 		m.paletteInput.SetStyles(searchFieldStyles())
+	}
+	if m.catalogInputInit {
+		m.catalogInput.SetStyles(searchFieldStyles())
 	}
 	if m.profileInputInit {
 		m.profileInput.SetStyles(searchFieldStyles())
@@ -594,6 +607,33 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.showToast("", m.statusMsg, variant, 0)
 
+	case catalogDoneMsg:
+		m.catalogLoading = false
+		if msg.source != m.catalogSource || msg.query != m.catalogSearched {
+			return m, nil
+		}
+		if msg.err != "" {
+			m.catalogResults = []scanner.CatalogResult{{
+				Source: scanner.CatalogSource{ID: m.catalogSource, Title: catalogSourceLabel(m.catalogSource)},
+				Error:  msg.err,
+			}}
+			m.catalogItems = nil
+			m.catalogSel = 0
+			return m, nil
+		}
+		m.catalogResults = msg.results
+		m.catalogItems = flattenCatalogItems(msg.results)
+		m.catalogSel = 0
+		return m, nil
+
+	case urlOpenDoneMsg:
+		if msg.err != nil {
+			m.errorMsg = "open browser: " + msg.err.Error()
+			return m, m.showToast("", m.errorMsg, toastErr, 0)
+		}
+		m.statusMsg = "Opened in browser"
+		return m, nil
+
 	case marketDoneMsg:
 		m.marketLoading = false
 		m.marketQuery = msg.query
@@ -738,6 +778,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				if len(plugins) > 0 {
 					m.pluginSel = (m.pluginSel + 1) % len(plugins)
 				}
+			}
+			return m, nil
+		}
+		if m.showCatalog {
+			switch msg.Button {
+			case tea.MouseWheelUp:
+				m.catalogSel--
+				m.clampCatalogSel()
+			case tea.MouseWheelDown:
+				m.catalogSel++
+				m.clampCatalogSel()
 			}
 			return m, nil
 		}

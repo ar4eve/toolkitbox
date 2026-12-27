@@ -46,6 +46,16 @@ gateway. Toolkitbox manages configuration; your agents keep doing the work.
   and link shared canonical skills into client directories.
 - **Skills over MCP**: see remote skills advertised by MCP servers during a
   health check, read-only and origin-scoped, with explicit import.
+- **Catalog search**: press `K` or run `toolkitbox catalog search` to search
+  the Official MCP Registry and skills.sh behind one provider layer with
+  attribution, TTL caching, pinned installs, and browser links for directories
+  without open APIs (Agensi, Glama, mcp.so, PulseMCP, MCP Market, ClawHub,
+  Docker MCP Catalog, GitHub MCP Registry).
+- **Gateway and companion aware**: detects shared gateway endpoints in audit
+  (`gateway_endpoint` info finding), ships a remote Agensi preset with OAuth
+  and single-agent guidance, and reports installed companion CLIs
+  (`mcporter`, `mcpm`, `mcpjungle`, `docker`) in `doctor` without invoking
+  them.
 - **Optional AI explainer**: press `!` or run `toolkitbox explain` to ask a
   local Ollama model or an OpenAI-compatible endpoint to explain audit findings.
   It sends only a redacted audit report on demand, never env/header values,
@@ -71,7 +81,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.2.5 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.3.0 --dir /usr/local/bin
 ```
 
 ### Prebuilt binaries
@@ -129,15 +139,15 @@ scoop install toolkitbox
 Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.5/toolkitbox_0.2.5_amd64.deb
-sudo dpkg -i toolkitbox_0.2.5_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.3.0/toolkitbox_0.3.0_amd64.deb
+sudo dpkg -i toolkitbox_0.3.0_amd64.deb
 ```
 
 Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.5/toolkitbox-0.2.5-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.2.5-1.x86_64.rpm
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.3.0/toolkitbox-0.3.0-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.3.0-1.x86_64.rpm
 ```
 
 ### Go install
@@ -221,6 +231,7 @@ Format notes:
 - [Privacy policy](docs/privacy.html)
 - [Demo recording script](docs/demo.tape)
 - [Catalog and gateway recipes](docs/catalog-integrations.md)
+- [Catalog search, Agensi, gateways, and companion tools](docs/catalog-integrations.md)
 
 ## Contents
 

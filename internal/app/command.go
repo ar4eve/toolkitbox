@@ -192,6 +192,9 @@ func init() {
 			}
 			return nil
 		}}, "i")
+	defCommand(command{name: "catalog.search", title: "Catalog search", desc: "search MCP Registry and skills.sh, plus external directory links", run: func(m *Model) tea.Cmd {
+		return m.openCatalog()
+	}}, "K")
 	defCommand(command{name: "market", title: "Marketplace", desc: "search skills.sh marketplace",
 		run: func(m *Model) tea.Cmd {
 			m.activeTab = TabSkills

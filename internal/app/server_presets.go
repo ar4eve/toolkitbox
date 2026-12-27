@@ -51,6 +51,12 @@ var serverPresets = []serverPreset{
 		Args:     []string{"-y", "@playwright/mcp@0.0.88"},
 		Required: "first run may download browser binaries",
 	},
+	{
+		Name:     "agensi",
+		Summary:  "Agensi skill marketplace (remote OAuth MCP; one active agent)",
+		Remote:   "https://mcp.agensi.io/mcp/auth",
+		Required: "OAuth-only: sign in from one agent. Agensi keeps one active agent per account; toolkitbox cannot finish browser OAuth. Target one client/profile.",
+	},
 }
 
 func (m *Model) openPresets() {
@@ -98,7 +104,7 @@ func (m Model) presetsKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m Model) presetsView() string {
 	bodyW := overlayBodyWidth(m)
 	lines := []string{
-		styles.DialogTitle.Render("Server presets (pinned npx packages)"),
+		styles.DialogTitle.Render("Server presets (pinned npx packages + remote endpoints)"),
 		styles.PanelMeta.Render(truncatePlain("Presets only prefill the editor. Nothing executes until you sync and a client or health check runs it.", bodyW)),
 		"",
 	}
@@ -109,6 +115,9 @@ func (m Model) presetsView() string {
 		}
 		head := fmt.Sprintf("%s%-12s %s", marker, p.Name, p.Summary)
 		cmd := "    " + strings.Join(append([]string{p.Command}, p.Args...), " ")
+		if p.Remote != "" {
+			cmd = "    " + p.Remote
+		}
 		line := truncatePlain(head, bodyW)
 		cmdLine := truncatePlain(cmd, bodyW)
 		if i == m.presetSel {

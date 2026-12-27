@@ -1,0 +1,223 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/scanner"
+)
+
+func catalogUsage() {
+	fmt.Fprintln(os.Stderr, `usage:
+  toolkitbox catalog search [query] [--source all|mcp-registry|skills.sh|links] [--limit N] [--json] [--refresh]
+  toolkitbox catalog sources [--json]`)
+}
+
+func runCatalog(args []string) int {
+	if len(args) == 0 {
+		catalogUsage()
+		return 2
+	}
+	sub := strings.ToLower(args[0])
+	rest := args[1:]
+	switch sub {
+	case "sources":
+		return runCatalogSources(rest)
+	case "search":
+		return runCatalogSearch(rest)
+	default:
+		catalogUsage()
+		return 2
+	}
+}
+
+func runCatalogSources(args []string) int {
+	jsonOut := false
+	for _, a := range args {
+		if a == "--json" || a == "-j" {
+			jsonOut = true
+			continue
+		}
+		fmt.Fprintf(os.Stderr, "catalog sources: unknown argument %s\n", a)
+		return 2
+	}
+	payload := map[string]any{
+		"sources":  scanner.CatalogSources(),
+		"external": scanner.ExternalCatalogs(),
+	}
+	if jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(payload); err != nil {
+			fmt.Fprintf(os.Stderr, "catalog sources: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+	fmt.Println("Searchable catalog providers (searched by `toolkitbox catalog search`):")
+	for _, s := range scanner.CatalogSources() {
+		fmt.Printf("  %-14s %s\n", s.ID, s.Attribution)
+		fmt.Printf("                 %s\n", s.Note)
+		fmt.Printf("                 terms: %s\n", s.TermsURL)
+	}
+	fmt.Println("\nExternal directories (deep links; no automated scraping):")
+	for _, s := range scanner.ExternalCatalogs() {
+		fmt.Printf("  %-14s %s\n", s.ID, s.HomepageURL)
+		fmt.Printf("                 %s\n", s.Note)
+	}
+	return 0
+}
+
+func runCatalogSearch(args []string) int {
+	source := "all"
+	limit := 10
+	jsonOut := false
+	refresh := false
+	var queryParts []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--json" || a == "-j":
+			jsonOut = true
+		case a == "--refresh":
+			refresh = true
+		case a == "--source" || a == "-s":
+			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "catalog search: --source needs a value")
+				return 2
+			}
+			i++
+			source = args[i]
+		case strings.HasPrefix(a, "--source="):
+			source = strings.TrimPrefix(a, "--source=")
+		case a == "--limit":
+			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "catalog search: --limit needs a value")
+				return 2
+			}
+			i++
+			n, err := strconv.Atoi(args[i])
+			if err != nil || n < 1 || n > 50 {
+				fmt.Fprintln(os.Stderr, "catalog search: --limit must be 1-50")
+				return 2
+			}
+			limit = n
+		case strings.HasPrefix(a, "--limit="):
+			n, err := strconv.Atoi(strings.TrimPrefix(a, "--limit="))
+			if err != nil || n < 1 || n > 50 {
+				fmt.Fprintln(os.Stderr, "catalog search: --limit must be 1-50")
+				return 2
+			}
+			limit = n
+		case a == "--help" || a == "-h":
+			catalogUsage()
+			return 0
+		case strings.HasPrefix(a, "-"):
+			fmt.Fprintf(os.Stderr, "catalog search: unknown flag %s\n", a)
+			return 2
+		default:
+			queryParts = append(queryParts, a)
+		}
+	}
+	query := strings.TrimSpace(strings.Join(queryParts, " "))
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
+	defer cancel()
+	out, err := scanner.SearchCatalogs(ctx, config.UserHome(), query, source, limit, refresh)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "catalog search: %v\n", err)
+		return 2
+	}
+	if jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(out); err != nil {
+			fmt.Fprintf(os.Stderr, "catalog search: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+	if len(out.Sources) > 0 {
+		printExternalCatalogLinks(out.Sources)
+		return 0
+	}
+	fmt.Printf("Catalog search %q (source: %s)\n\n", query, source)
+	if len(out.Results) == 0 {
+		fmt.Println("No sources selected.")
+		return 1
+	}
+	anySuccess := false
+	for _, res := range out.Results {
+		status := ""
+		if res.CacheHit {
+			status = " · cached"
+		}
+		fmt.Printf("── %s%s\n", res.Source.Title, status)
+		fmt.Printf("   %s\n", res.Source.Attribution)
+		if res.Error != "" {
+			fmt.Printf("   ! %s\n", res.Error)
+		}
+		if len(res.Items) == 0 && res.Error == "" {
+			fmt.Println("   no matches")
+		}
+		if len(res.Items) > 0 {
+			anySuccess = true
+		}
+		for _, it := range res.Items {
+			label := it.Name
+			if it.Version != "" {
+				label += " " + it.Version
+			}
+			if it.Title != "" && !strings.EqualFold(it.Title, it.Name) {
+				label += " · " + it.Title
+			}
+			fmt.Printf("  [%s] %s\n", it.Kind, label)
+			if it.Description != "" {
+				fmt.Printf("      %s\n", it.Description)
+			}
+			if it.Kind == "skill" {
+				meta := []string{}
+				if it.Repo != "" {
+					meta = append(meta, it.Repo)
+				}
+				if it.Installs > 0 {
+					meta = append(meta, fmt.Sprintf("%d installs", it.Installs))
+				}
+				if it.AuditStatus != "" {
+					meta = append(meta, "audit: "+it.AuditStatus)
+				}
+				if len(meta) > 0 {
+					fmt.Printf("      %s\n", strings.Join(meta, " · "))
+				}
+			}
+			if it.InstallHint != "" {
+				fmt.Printf("      install: %s\n", it.InstallHint)
+			}
+			if it.Kind == "mcp" && it.Source == "mcp-registry" && it.Installable {
+				fmt.Printf("      add in TUI (K catalog), or: toolkitbox --registry-install %s\n", it.ID)
+			}
+		}
+		fmt.Println()
+	}
+	if !anySuccess {
+		return 1
+	}
+	return 0
+}
+
+func printExternalCatalogLinks(sources []scanner.CatalogSource) {
+	fmt.Println("External directories (open in browser; toolkitbox does not scrape them):")
+	for _, s := range sources {
+		fmt.Printf("  %-16s %s\n", s.Title, s.HomepageURL)
+		if s.Note != "" {
+			fmt.Printf("                   %s\n", s.Note)
+		}
+	}
+}

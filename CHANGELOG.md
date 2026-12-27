@@ -6,6 +6,32 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
+### Added
+
+- Unified catalog search: TUI `K` and
+  `toolkitbox catalog search [query] [--source all|mcp-registry|skills.sh|links] [--json] [--refresh]`
+  plus `toolkitbox catalog sources`. Searches the Official MCP Registry and
+  skills.sh behind a provider interface, with per-source errors, source
+  attribution, a 15-minute on-disk TTL cache (`~/.toolkitbox/catalog-cache.json`),
+  cached fallback when a provider fails, and explicit refresh.
+- Catalog results are actionable: MCP results open the prefilled server editor
+  for canonical review; skill results open the existing install picker and
+  audit flow. External directories (Agensi, Glama, mcp.so, PulseMCP, MCP
+  Market, ClawHub, Docker MCP Catalog, GitHub MCP Registry) are selectable
+  browser links, never scraped.
+- Agensi remote preset (`https://mcp.agensi.io/mcp/auth`) with OAuth-only and
+  one-active-agent-per-account guidance.
+- Gateway endpoint audit detection: a remote URL reused by multiple tools on
+  loopback or with gateway-like hosts/names/paths emits an info finding
+  `gateway_endpoint` and a `gateway_endpoints` summary count. Toolkitbox
+  manages client configs only.
+- `doctor` reports installed companion CLIs (`mcporter`, `mcpm`, `mcpjungle`,
+  `docker`) without invoking them.
+- Added `docs/catalog-integrations.md` with catalog source policy, Agensi
+  recipe, gateway recipes, and companion handoff examples.
+
 ## [0.2.5] - 2026-12-27
 
 ### Fixed
@@ -171,7 +197,8 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.3.0
 [0.2.5]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.5
 [0.2.4]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.4
 [0.2.3]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.3

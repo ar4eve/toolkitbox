@@ -138,7 +138,7 @@
   <main id="main" class="wrap">
     <section class="hero" id="top">
       <div>
-        <div class="eyebrow">Local-first developer tool · v0.2.5</div>
+        <div class="eyebrow">Local-first developer tool · v0.3.0</div>
         <h1>One terminal for every MCP and skill.</h1>
         <p class="lede">
           Toolkitbox manages MCP servers, skills, and agents for 26 coding tools
@@ -189,7 +189,7 @@
             <pre id="cmd-unix">curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh</pre>
             <button class="copy" data-copy="cmd-unix">Copy</button>
           </div>
-          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying <code>checksums.txt</code>. Pass <code>--version v0.2.5 --dir /usr/local/bin</code> to customize.</p>
+          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying <code>checksums.txt</code>. Pass <code>--version v0.3.0 --dir /usr/local/bin</code> to customize.</p>
         </div>
         <div class="tab-panel" data-panel="brew">
           <div class="cmd-row">
@@ -209,12 +209,12 @@ scoop install toolkitbox</pre>
         <div class="tab-panel" data-panel="linuxpkg">
           <div class="cmd-row">
             <pre id="cmd-linuxpkg"># Debian / Ubuntu amd64
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.5/toolkitbox_0.2.5_amd64.deb
-sudo dpkg -i toolkitbox_0.2.5_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.3.0/toolkitbox_0.3.0_amd64.deb
+sudo dpkg -i toolkitbox_0.3.0_amd64.deb
 
 # Fedora / RHEL x86_64
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.2.5/toolkitbox-0.2.5-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.2.5-1.x86_64.rpm</pre>
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.3.0/toolkitbox-0.3.0-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.3.0-1.x86_64.rpm</pre>
             <button class="copy" data-copy="cmd-linuxpkg">Copy</button>
           </div>
           <p class="platform-note">arm64 packages are published as <code>_arm64.deb</code> and <code>.aarch64.rpm</code>.</p>
@@ -280,6 +280,14 @@ make build
         <div class="card">
           <h3>Optional AI explainer</h3>
           <p>Press <code>!</code> or run <code>toolkitbox explain</code> to ask local Ollama or an OpenAI-compatible model to explain audit findings and propose an ordered fix plan. Sends redacted audit data only; keys stay in env.</p>
+        </div>
+        <div class="card">
+          <h3>Unified catalog search</h3>
+          <p>Press <code>K</code> or run <code>toolkitbox catalog search</code> to search the Official MCP Registry and skills.sh with source attribution and a 15-minute cache. External directories stay browser links, never scraped.</p>
+        </div>
+        <div class="card">
+          <h3>Agensi and gateway handoff</h3>
+          <p>Optional remote Agensi preset with OAuth and single-agent notes, gateway endpoint detection in audit, and companion CLI hints in <code>doctor</code>. Toolkitbox manages client configs, never the gateway process or payments.</p>
         </div>
       </div>
     </section>
@@ -364,7 +372,7 @@ make build
         </div>
         <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">Changelog</a></h3>
-          <p>Keep a Changelog notes for every release, including v0.2.5.</p>
+          <p>Keep a Changelog notes for every release, including v0.3.0.</p>
         </div>
         <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/SECURITY.md">Security</a></h3>
@@ -389,6 +397,10 @@ make build
         <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md">Catalog docs</a></h3>
           <p>Catalog, marketplace, and gateway landscape including Agensi, MCP registries, skills.sh, and where toolkitbox should integrate rather than rebuild.</p>
+        </div>
+        <div class="card">
+          <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md">Catalog and gateway recipes</a></h3>
+          <p>Search sources, Agensi single-agent setup, gateway endpoint recipes, and companion CLI handoffs.</p>
         </div>
         <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox/issues">Issues</a></h3>
@@ -421,7 +433,7 @@ make build
           <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
         </div>
       </div>
-      <div class="footer-bottom">toolkitbox v0.2.5 · local-first · no analytics or tracking on this site</div>
+      <div class="footer-bottom">toolkitbox v0.3.0 · local-first · no analytics or tracking on this site</div>
     </div>
   </footer>
 

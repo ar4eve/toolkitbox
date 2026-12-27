@@ -34,6 +34,9 @@ Usage:
   toolkitbox --export-canonical [--project]   seed canonical.json from current snapshot
   toolkitbox --sync-canonical [--dry-run] [--profile name] [--tools a,b] [--diff]  push canonical → tools
   toolkitbox --sync-skills [--dry-run] [--project] [--tools a,b] [--json] [--force]  link canonical skills
+  toolkitbox catalog search [query] [--source all|mcp-registry|skills.sh|links] [--json]
+                                      unified catalog search with cache and source attribution
+  toolkitbox catalog sources            list searchable providers and external directory links
   toolkitbox explain [question] [--json]   optional AI explanation of audit findings
   toolkitbox skills import-remote <server> <skill> [--tool t] [--project] [--force]  import a skills-over-MCP skill
   toolkitbox --profile-list | --profile-use name | --profile-delete name
@@ -101,6 +104,7 @@ TUI keys:
   n add server   e edit server/error   d remove canonical server   c adopt as canonical   I import server JSON
   N server presets   C init project canonical   f tool filter (picker from probed tools)   P profiles (e edits)
   , settings (theme, appearance auto/dark/light, AI provider, probe workers, backup retention)
+  K catalog search (MCP Registry + skills.sh + external directory links)
   ! explain audit with AI (optional configured provider)   T import remote skill (MCPs)   O Claude plugins
   i inspect (full scrollable details: ↑↓ j/k pgup/pgdn g/G or wheel; click details pane opens it)
   l command log   u/ctrl+r undo/redo (sync batches and skill ops are one step)   S/Ctrl+S sync preview/apply (d full diff)
@@ -407,6 +411,8 @@ func main() {
 			os.Exit(runTrust(os.Args[2:]))
 		case "explain":
 			os.Exit(runExplain(os.Args[2:]))
+		case "catalog":
+			os.Exit(runCatalog(os.Args[2:]))
 		}
 	}
 	if hasArg("--history") {
