@@ -4,6 +4,7 @@
 
 [![CI](https://github.com/ar4eve/toolkitbox/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ar4eve/toolkitbox/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ar4eve/toolkitbox?sort=semver&display_name=tag)](https://github.com/ar4eve/toolkitbox/releases)
+[![Release downloads](https://img.shields.io/github/downloads/ar4eve/toolkitbox/total?label=release%20downloads&color=0f766e)](https://github.com/ar4eve/toolkitbox/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Go version](https://img.shields.io/github/go-mod/go-version/ar4eve/toolkitbox)](go.mod)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-0f766e)](https://ar4eve.github.io/toolkitbox/)
