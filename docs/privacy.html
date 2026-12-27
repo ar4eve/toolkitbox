@@ -59,16 +59,17 @@
 <p>Toolkitbox runs entirely on your machine. It does not include telemetry, crash reporting, usage analytics, accounts, or background update checks.</p>
 <ul>
   <li><strong>Local files:</strong> it reads AI coding agent configuration files and skill/agent directories on your computer so it can show, audit, sync, or back them up at your request.</li>
-  <li><strong>Local state:</strong> backups, snapshots, history, health baselines, probe consent, catalog search cache, settings (theme, appearance, optional AI provider, probe workers, backup retention), and restored canonical data are stored under <code>~/.toolkitbox/</code> on your machine.</li>
+  <li><strong>Local state:</strong> backups, skill snapshots and managed-copy state (<code>skill-copies.json</code>), history, health baselines, probe consent, catalog search cache, settings (theme, appearance, optional AI provider, probe workers, backup retention), support bundles you generate, and restored canonical data are stored under <code>~/.toolkitbox/</code> on your machine.</li>
   <li><strong>Secrets:</strong> audit reports key names and never prints secret values. JSON exports mask plaintext credentials by default.</li>
   <li><strong>Network requests</strong> happen only when you explicitly trigger a feature:
     <ul>
-      <li>Searching the Official MCP Registry and skills.sh catalogs, including cached results written to <code>~/.toolkitbox/catalog-cache.json</code>.</li>
+      <li>Searching the Official MCP Registry and skills.sh catalogs, including cached results written to <code>~/.toolkitbox/catalog-cache.json</code>. <code>--offline</code> uses only that local cache and makes no request.</li>
       <li>Installing from the skills.sh marketplace and fetching skill audits (requires a token you configure).</li>
       <li>Searching or installing from the official MCP Registry.</li>
       <li>Running MCP health probes, which connect to the HTTP endpoints or run the local commands in your configuration after confirmation.</li>
       <li>Importing a remote skill over Skills over MCP after explicit confirmation.</li>
       <li>Opening an external directory link in your browser.</li>
+      <li>Generating a support bundle (<code>toolkitbox support-bundle</code>) is local only: it writes a redacted JSON file with env/header keys but not values, masked args and URLs, errors, and audit findings.</li>
       <li>Using the optional AI audit explainer (<code>toolkitbox explain</code> or <code>!</code> in the TUI). It sends a redacted audit report (finding metadata and messages, never env or header secret values) to the provider you configure, such as local Ollama or an OpenAI-compatible endpoint. API keys are read from environment variables and are never stored in <code>config.json</code>.</li>
     </ul>
   </li>
@@ -105,7 +106,7 @@
           <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
         </div>
       </div>
-      <div class="footer-bottom">toolkitbox v0.3.1 · local-first · no analytics, cookies, or local storage on this site</div>
+      <div class="footer-bottom">toolkitbox v0.4.0 · local-first · no analytics, cookies, or local storage on this site</div>
     </div>
   </footer>
   <script src="assets/site.js" defer></script>

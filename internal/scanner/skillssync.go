@@ -1,7 +1,11 @@
 package scanner
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -18,7 +22,7 @@ type SkillLinkChange struct {
 	Skill   string `json:"skill"`
 	Link    string `json:"link"`
 	Target  string `json:"target,omitempty"`
-	Action  string `json:"action"` // link, relink, backup-link, unlink, ok, conflict, invalid
+	Action  string `json:"action"` // link, relink, backup-link, copy, recopy, unlink, ok, conflict, invalid
 	Message string `json:"message,omitempty"`
 }
 
@@ -186,13 +190,185 @@ func sameLinkTarget(linkPath, source string) bool {
 	return filepath.Clean(raw) == filepath.Clean(source)
 }
 
+// symlinkFn is overridden in tests to exercise the managed-copy fallback used
+// on Windows or terminals where symlink creation is not permitted.
+var symlinkFn = os.Symlink
+
+type skillCopyState struct {
+	Copies map[string]string `json:"copies"` // link path -> canonical skill source
+}
+
+func (s *Scanner) skillCopyStatePath() string {
+	return filepath.Join(config.ToolkitDir(s.home), "skill-copies.json")
+}
+
+func (s *Scanner) loadSkillCopies() map[string]string {
+	out := map[string]string{}
+	raw, err := os.ReadFile(s.skillCopyStatePath())
+	if err != nil {
+		return out
+	}
+	var st skillCopyState
+	if json.Unmarshal(raw, &st) == nil && st.Copies != nil {
+		for k, v := range st.Copies {
+			out[filepath.Clean(k)] = filepath.Clean(v)
+		}
+	}
+	return out
+}
+
+func (s *Scanner) saveSkillCopies(copies map[string]string) error {
+	dir := config.ToolkitDir(s.home)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(skillCopyState{Copies: copies}, "", "  ")
+	if err != nil {
+		return err
+	}
+	path := s.skillCopyStatePath()
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, append(raw, '\n'), 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+func sameCleanPath(a, b string) bool {
+	return a != "" && b != "" && filepath.Clean(a) == filepath.Clean(b)
+}
+
+func pathInsideRoot(path, root string) (string, bool) {
+	path = filepath.Clean(path)
+	rel, err := filepath.Rel(filepath.Clean(root), path)
+	if err != nil {
+		return path, false
+	}
+	if rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+		return path, false
+	}
+	return path, true
+}
+
+func treeDigest(root string) (string, error) {
+	h := sha256.New()
+	var paths []string
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == root {
+			return nil
+		}
+		rel, rerr := filepath.Rel(root, path)
+		if rerr != nil {
+			return rerr
+		}
+		paths = append(paths, filepath.ToSlash(rel))
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	sort.Strings(paths)
+	for _, rel := range paths {
+		full := filepath.Join(root, filepath.FromSlash(rel))
+		fi, err := os.Lstat(full)
+		if err != nil {
+			return "", err
+		}
+		_, _ = io.WriteString(h, rel+"\x00")
+		if fi.Mode()&os.ModeSymlink != 0 {
+			target, err := os.Readlink(full)
+			if err != nil {
+				return "", err
+			}
+			_, _ = io.WriteString(h, "L"+target)
+			continue
+		}
+		if fi.IsDir() {
+			_, _ = io.WriteString(h, "D")
+			continue
+		}
+		f, err := os.Open(full)
+		if err != nil {
+			return "", err
+		}
+		_, err = io.Copy(h, f)
+		_ = f.Close()
+		if err != nil {
+			return "", err
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func treesEqual(a, b string) (bool, error) {
+	da, err := treeDigest(a)
+	if err != nil {
+		return false, err
+	}
+	db, err := treeDigest(b)
+	if err != nil {
+		return false, err
+	}
+	return da == db, nil
+}
+
+// replaceManagedCopy copies the canonical skill directory into linkPath. It is
+// the fallback when creating a symlink is not permitted (common on Windows).
+func replaceManagedCopy(source, linkPath string) error {
+	if err := os.MkdirAll(filepath.Dir(linkPath), 0o755); err != nil {
+		return err
+	}
+	tmp := filepath.Join(filepath.Dir(linkPath), fmt.Sprintf(".%s.tk-copy-%d", filepath.Base(linkPath), os.Getpid()))
+	_ = os.RemoveAll(tmp)
+	if err := copyTree(source, tmp); err != nil {
+		_ = os.RemoveAll(tmp)
+		return err
+	}
+	if fi, err := os.Lstat(linkPath); err == nil {
+		if fi.Mode()&os.ModeSymlink != 0 || !fi.IsDir() {
+			if err := os.Remove(linkPath); err != nil {
+				_ = os.RemoveAll(tmp)
+				return err
+			}
+		} else if err := os.RemoveAll(linkPath); err != nil {
+			_ = os.RemoveAll(tmp)
+			return err
+		}
+	}
+	if err := os.Rename(tmp, linkPath); err != nil {
+		_ = os.RemoveAll(tmp)
+		return err
+	}
+	return nil
+}
+
+func linkSkillEntry(source, linkPath string, copies map[string]string) (bool, error) {
+	if err := replaceSymlink(source, linkPath); err == nil {
+		delete(copies, filepath.Clean(linkPath))
+		return false, nil
+	} else {
+		if copyErr := replaceManagedCopy(source, linkPath); copyErr != nil {
+			return false, fmt.Errorf("symlink failed (%v); managed copy failed: %w", err, copyErr)
+		}
+		copies[filepath.Clean(linkPath)] = filepath.Clean(source)
+		return true, nil
+	}
+}
+
 func replaceSymlink(source, linkPath string) error {
 	if err := os.MkdirAll(filepath.Dir(linkPath), 0o755); err != nil {
 		return err
 	}
 	tmp := filepath.Join(filepath.Dir(linkPath), fmt.Sprintf(".%s.tk-%d", filepath.Base(linkPath), os.Getpid()))
 	_ = os.Remove(tmp)
-	if err := os.Symlink(source, tmp); err != nil {
+	if err := symlinkFn(source, tmp); err != nil {
 		return err
 	}
 	if err := os.Rename(tmp, linkPath); err != nil {
@@ -265,6 +441,8 @@ func (s *Scanner) SyncCanonicalSkills(opts SyncSkillsOptions) ([]SkillLinkChange
 	}
 	sort.Strings(names)
 	backupBase := filepath.Join(config.ToolkitDir(s.home), "skill-backups", time.Now().Format("20060102-150405"))
+	copies := s.loadSkillCopies()
+	copiesDirty := false
 
 	var changes []SkillLinkChange
 	for _, name := range invalid {
@@ -298,7 +476,16 @@ func (s *Scanner) SyncCanonicalSkills(opts SyncSkillsOptions) ([]SkillLinkChange
 					ch.Message = "symlink already exists and points elsewhere (use --force to replace)"
 				}
 			default:
-				if opts.Force {
+				cleaned := filepath.Clean(link)
+				if fi.IsDir() && sameCleanPath(copies[cleaned], source) {
+					if equal, err := treesEqual(source, link); err == nil && equal {
+						ch.Action = "ok"
+						ch.Message = "managed copy up to date"
+					} else {
+						ch.Action = "recopy"
+						ch.Message = "updating managed copy from canonical source"
+					}
+				} else if opts.Force {
 					ch.Action = "backup-link"
 					ch.Message = "existing path moved to " + skillBackupPath(backupBase, tgt.Tool, name)
 				} else {
@@ -321,14 +508,27 @@ func (s *Scanner) SyncCanonicalSkills(opts SyncSkillsOptions) ([]SkillLinkChange
 			}
 			full := filepath.Join(tgt.Dir, name)
 			fi, serr := os.Lstat(full)
-			if serr != nil || fi.Mode()&os.ModeSymlink == 0 {
+			if serr != nil {
 				continue
 			}
-			if target, inside := linkPointsInside(full, root); inside {
-				changes = append(changes, SkillLinkChange{
-					Tool: tgt.Tool, Skill: name, Link: full, Target: target,
-					Action: "unlink", Message: "canonical skill no longer exists",
-				})
+			if fi.Mode()&os.ModeSymlink != 0 {
+				if target, inside := linkPointsInside(full, root); inside {
+					changes = append(changes, SkillLinkChange{
+						Tool: tgt.Tool, Skill: name, Link: full, Target: target,
+						Action: "unlink", Message: "canonical skill no longer exists",
+					})
+				}
+				continue
+			}
+			if fi.IsDir() {
+				if target, ok := copies[filepath.Clean(full)]; ok {
+					if _, inside := pathInsideRoot(target, root); inside {
+						changes = append(changes, SkillLinkChange{
+							Tool: tgt.Tool, Skill: name, Link: full, Target: target,
+							Action: "unlink", Message: "canonical skill no longer exists (managed copy)",
+						})
+					}
+				}
 			}
 		}
 	}
@@ -341,7 +541,7 @@ func (s *Scanner) SyncCanonicalSkills(opts SyncSkillsOptions) ([]SkillLinkChange
 	var mutations int
 	for _, c := range changes {
 		switch c.Action {
-		case "link", "relink", "backup-link", "unlink":
+		case "link", "relink", "backup-link", "copy", "recopy", "unlink":
 			mutations++
 		}
 	}
@@ -355,19 +555,31 @@ func (s *Scanner) SyncCanonicalSkills(opts SyncSkillsOptions) ([]SkillLinkChange
 		return changes, fmt.Errorf("snapshot skills: %w", err)
 	}
 	applied := 0
-	for _, c := range changes {
+	for i := range changes {
+		c := &changes[i]
 		switch c.Action {
-		case "link":
-			if err := replaceSymlink(c.Target, c.Link); err != nil {
+		case "link", "relink":
+			usedCopy, err := linkSkillEntry(c.Target, c.Link, copies)
+			if err != nil {
 				_ = s.AbortSkillSnapshot(snap)
 				return changes, fmt.Errorf("link %s: %w", c.Link, err)
 			}
-			applied++
-		case "relink":
-			if err := replaceSymlink(c.Target, c.Link); err != nil {
-				_ = s.AbortSkillSnapshot(snap)
-				return changes, fmt.Errorf("relink %s: %w", c.Link, err)
+			if usedCopy {
+				c.Action = "copy"
+				c.Message = "symlink unavailable; using managed copy"
+				copiesDirty = true
+			} else if copies != nil {
+				// Entry may have been removed when a symlink succeeded.
+				copiesDirty = true
 			}
+			applied++
+		case "recopy":
+			if err := replaceManagedCopy(c.Target, c.Link); err != nil {
+				_ = s.AbortSkillSnapshot(snap)
+				return changes, fmt.Errorf("recopy %s: %w", c.Link, err)
+			}
+			copies[filepath.Clean(c.Link)] = filepath.Clean(c.Target)
+			copiesDirty = true
 			applied++
 		case "backup-link":
 			backup := skillBackupPath(backupBase, c.Tool, c.Skill)
@@ -379,17 +591,37 @@ func (s *Scanner) SyncCanonicalSkills(opts SyncSkillsOptions) ([]SkillLinkChange
 				_ = s.AbortSkillSnapshot(snap)
 				return changes, fmt.Errorf("backup %s: %w", c.Link, err)
 			}
-			if err := replaceSymlink(c.Target, c.Link); err != nil {
+			usedCopy, err := linkSkillEntry(c.Target, c.Link, copies)
+			if err != nil {
 				_ = s.AbortSkillSnapshot(snap)
 				return changes, fmt.Errorf("link %s: %w", c.Link, err)
 			}
+			if usedCopy {
+				c.Action = "copy"
+				c.Message = "backed up existing path; symlink unavailable, using managed copy"
+			}
+			copiesDirty = true
 			applied++
 		case "unlink":
-			if err := os.Remove(c.Link); err != nil && !os.IsNotExist(err) {
+			cleaned := filepath.Clean(c.Link)
+			if _, managed := copies[cleaned]; managed {
+				if err := os.RemoveAll(c.Link); err != nil && !os.IsNotExist(err) {
+					_ = s.AbortSkillSnapshot(snap)
+					return changes, fmt.Errorf("unlink managed copy %s: %w", c.Link, err)
+				}
+				delete(copies, cleaned)
+				copiesDirty = true
+			} else if err := os.Remove(c.Link); err != nil && !os.IsNotExist(err) {
 				_ = s.AbortSkillSnapshot(snap)
 				return changes, fmt.Errorf("unlink %s: %w", c.Link, err)
 			}
 			applied++
+		}
+	}
+	if copiesDirty {
+		if err := s.saveSkillCopies(copies); err != nil {
+			_ = s.AbortSkillSnapshot(snap)
+			return changes, fmt.Errorf("save managed skill copies: %w", err)
 		}
 	}
 	scope := "global"

@@ -6,6 +6,32 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
+### Added
+
+- Windows-safe canonical skill sync: when creating a symlink fails (common on
+  Windows without Developer Mode), sync writes a managed directory copy,
+  records it in `~/.toolkitbox/skill-copies.json`, updates it when the
+  canonical skill changes, prunes stale managed copies, and keeps snapshots and
+  undo working. Dry runs report `recopy`, `copy`, and `unlink` actions.
+- `toolkitbox support-bundle [--out PATH]` writes a redacted JSON diagnostic
+  report (mode 0600) with tool/server counts, server metadata with env and
+  header values omitted (keys only), masked command args and URLs, scan errors,
+  audit findings, and companion CLI names. It performs no network requests or
+  health probes.
+- Catalog search now queries providers concurrently with per-provider timeouts
+  and adds `--offline` mode, which returns cached results only and reports a
+  per-source error when no cache exists.
+- Expanded adapter tests: every supported adapter is checked with a spaced and
+  Unicode home path while preserving an unknown top-level config field through
+  canonical sync and undo.
+
+### Documentation
+
+- Refreshed `ROADMAP.md` and docs pages for catalog offline mode, Windows
+  managed-copy skill sync, and support bundles.
+
 ## [0.3.1] - 2026-12-27
 
 ### Added
@@ -220,7 +246,8 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.4.0
 [0.3.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.3.1
 [0.3.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.3.0
 [0.2.5]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.5

@@ -324,16 +324,59 @@ func saveCatalogCache(home string, c catalogCacheFile) {
 	}
 }
 
+// CatalogSearchOpts is the exported option shape for callers outside the package.
+type CatalogSearchOpts struct {
+	Source  string
+	Limit   int
+	Force   bool
+	Offline bool
+	Timeout time.Duration
+}
+
+type providerOutcome struct {
+	provider CatalogProvider
+	items    []CatalogItem
+	err      error
+}
+
+func searchCatalogProvider(ctx context.Context, p CatalogProvider, query string, limit int, timeout time.Duration) providerOutcome {
+	if timeout <= 0 {
+		timeout = 12 * time.Second
+	}
+	pctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	ch := make(chan providerOutcome, 1)
+	go func() {
+		items, err := p.Search(pctx, query, limit)
+		ch <- providerOutcome{provider: p, items: items, err: err}
+	}()
+	select {
+	case out := <-ch:
+		return out
+	case <-pctx.Done():
+		return providerOutcome{provider: p, err: fmt.Errorf("timed out after %s", timeout)}
+	}
+}
+
 // SearchCatalogs queries the selected providers with a shared on-disk cache.
 // Source may be "", "all", "mcp-registry", or "skills.sh". Per-source errors
 // are returned in CatalogResult.Error so one failing provider never hides the
 // other's results.
 func SearchCatalogs(ctx context.Context, home, query, source string, limit int, force bool) (CatalogSearch, error) {
+	return SearchCatalogsWithOptions(ctx, home, query, CatalogSearchOpts{Source: source, Limit: limit, Force: force})
+}
+
+// SearchCatalogsWithOptions runs provider searches concurrently with
+// per-provider timeouts and optional offline mode. Offline mode never calls a
+// provider; it returns cached entries (fresh or stale) and reports per-source
+// errors when no cache exists.
+func SearchCatalogsWithOptions(ctx context.Context, home, query string, opts CatalogSearchOpts) (CatalogSearch, error) {
+	limit := opts.Limit
 	if limit <= 0 || limit > 50 {
 		limit = 10
 	}
 	query = strings.TrimSpace(query)
-	source = strings.ToLower(strings.TrimSpace(source))
+	source := strings.ToLower(strings.TrimSpace(opts.Source))
 	if source == "" {
 		source = "all"
 	}
@@ -352,40 +395,90 @@ func SearchCatalogs(ctx context.Context, home, query, source string, limit int, 
 		return CatalogSearch{}, fmt.Errorf("unknown catalog source %q (use all, mcp-registry, or skills.sh)", source)
 	}
 	cache := loadCatalogCache(home)
-	out := CatalogSearch{Query: query, Results: make([]CatalogResult, 0, len(chosen))}
-	changed := false
-	for _, p := range chosen {
+	out := CatalogSearch{Query: query, Results: make([]CatalogResult, len(chosen))}
+	var network []CatalogProvider
+	for i, p := range chosen {
 		src := p.Source()
-		res := CatalogResult{Source: src}
 		key := catalogCacheKey(src.ID, query, limit)
-		if !force {
-			if entry, ok := cache.Entries[key]; ok && time.Since(entry.FetchedAt) < CatalogCacheTTL {
+		entry, hasEntry := cache.Entries[key]
+		fresh := hasEntry && time.Since(entry.FetchedAt) < CatalogCacheTTL
+		if opts.Offline {
+			res := CatalogResult{Source: src}
+			if hasEntry {
 				res.Items = append([]CatalogItem(nil), entry.Items...)
 				res.CacheHit = true
-				out.Results = append(out.Results, res)
-				continue
+				if !fresh {
+					res.Error = "offline: showing cached results"
+				}
+			} else {
+				res.Error = "offline: no cached results for this query"
 			}
-		}
-		items, err := p.Search(ctx, query, limit)
-		if err != nil {
-			res.Error = err.Error()
-			if e, ok := cache.Entries[key]; ok && len(e.Items) > 0 {
-				res.Items = append([]CatalogItem(nil), e.Items...)
-				res.CacheHit = true
-				res.Error = err.Error() + " (showing cached results)"
-			}
-			out.Results = append(out.Results, res)
+			out.Results[i] = res
 			continue
 		}
-		if items == nil {
-			items = []CatalogItem{}
+		if !opts.Force && fresh {
+			out.Results[i] = CatalogResult{Source: src, Items: append([]CatalogItem(nil), entry.Items...), CacheHit: true}
+			continue
 		}
-		cache.Entries[key] = catalogCacheEntry{FetchedAt: time.Now(), Items: items}
-		changed = true
-		res.Items = append([]CatalogItem(nil), items...)
-		out.Results = append(out.Results, res)
+		network = append(network, p)
 	}
-	if changed {
+	if len(network) > 0 {
+		type indexed struct {
+			idx int
+			p   CatalogProvider
+		}
+		jobs := make(chan indexed, len(network))
+		results := make(chan struct {
+			idx int
+			out providerOutcome
+		}, len(network))
+		for _, p := range network {
+			idx := -1
+			for i, c := range chosen {
+				if c.Source().ID == p.Source().ID {
+					idx = i
+					break
+				}
+			}
+			jobs <- indexed{idx: idx, p: p}
+		}
+		close(jobs)
+		for j := range jobs {
+			j := j
+			go func() {
+				results <- struct {
+					idx int
+					out providerOutcome
+				}{j.idx, searchCatalogProvider(ctx, j.p, query, limit, opts.Timeout)}
+			}()
+		}
+		for range network {
+			r := <-results
+			p := chosen[r.idx]
+			src := p.Source()
+			res := CatalogResult{Source: src}
+			outcome := r.out
+			if outcome.err != nil {
+				res.Error = outcome.err.Error()
+				key := catalogCacheKey(src.ID, query, limit)
+				if e, ok := cache.Entries[key]; ok && len(e.Items) > 0 {
+					res.Items = append([]CatalogItem(nil), e.Items...)
+					res.CacheHit = true
+					res.Error = outcome.err.Error() + " (showing cached results)"
+				}
+			} else {
+				items := outcome.items
+				if items == nil {
+					items = []CatalogItem{}
+				}
+				key := catalogCacheKey(src.ID, query, limit)
+				cache.Entries[key] = catalogCacheEntry{FetchedAt: time.Now(), Items: items}
+				res.Items = append([]CatalogItem(nil), items...)
+			}
+			out.Results[r.idx] = res
+		}
+	}
+	if len(network) > 0 {
 		saveCatalogCache(home, cache)
 	}
 	return out, nil

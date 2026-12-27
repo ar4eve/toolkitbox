@@ -6,7 +6,7 @@ Toolkitbox is an open-source Go TUI and CLI. It scans the real config files of s
 
 ## Quick facts
 
-- Version: 0.3.1
+- Version: 0.4.0
 - License: MIT, Copyright 2026 Ambar Agrawal
 - Platforms: macOS, Linux, Windows
 - Supported agents: 26
@@ -21,7 +21,9 @@ Toolkitbox is an open-source Go TUI and CLI. It scans the real config files of s
 - Audit for drift, plaintext credentials, OAuth requirements, tool budgets, health regressions, remote skill collisions, plugin conflicts, and shared gateway endpoints
 - Skills and agents management, skills.sh marketplace with audit signals, Claude plugin inventory
 - Optional opt-in MCP health probes using MCP 2026-07-28 `server/discover` and `tools/list` with legacy fallback
-- Unified catalog search (`K` or `toolkitbox catalog search`) over the Official MCP Registry and skills.sh with 15-minute cache and source attribution; external directories (Agensi, Glama, mcp.so, PulseMCP, MCP Market, ClawHub, Docker MCP Catalog, GitHub MCP Registry) are browser links, never scraped
+- Unified catalog search (`K` or `toolkitbox catalog search`) over the Official MCP Registry and skills.sh concurrently with per-provider timeouts, 15-minute cache, `--offline` cached mode, and source attribution; external directories (Agensi, Glama, mcp.so, PulseMCP, MCP Market, ClawHub, Docker MCP Catalog, GitHub MCP Registry) are browser links, never scraped
+- Windows-safe canonical skill sync with automatic managed-copy fallback when symlinks are denied
+- Redacted `toolkitbox support-bundle [--out PATH]` diagnostic JSON report (no secret values, no network or probes)
 - Agensi is a link and optional remote preset only; no payments, token handling, or remote tool execution
 - Gateway endpoint awareness: audit info finding when a remote URL is shared by multiple tools on loopback or gateway-like names/paths
 - `doctor` detects companion CLIs (mcporter, mcpm, mcpjungle, docker) without running them

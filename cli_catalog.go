@@ -15,7 +15,7 @@ import (
 
 func catalogUsage() {
 	fmt.Fprintln(os.Stderr, `usage:
-  toolkitbox catalog search [query] [--source all|mcp-registry|skills.sh|links] [--limit N] [--json] [--refresh]
+  toolkitbox catalog search [query] [--source all|mcp-registry|skills.sh|links] [--limit N] [--json] [--refresh] [--offline]
   toolkitbox catalog sources [--json]`)
 }
 
@@ -80,6 +80,7 @@ func runCatalogSearch(args []string) int {
 	limit := 10
 	jsonOut := false
 	refresh := false
+	offline := false
 	var queryParts []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -88,6 +89,8 @@ func runCatalogSearch(args []string) int {
 			jsonOut = true
 		case a == "--refresh":
 			refresh = true
+		case a == "--offline":
+			offline = true
 		case a == "--source" || a == "-s":
 			if i+1 >= len(args) {
 				fmt.Fprintln(os.Stderr, "catalog search: --source needs a value")
@@ -129,7 +132,9 @@ func runCatalogSearch(args []string) int {
 	query := strings.TrimSpace(strings.Join(queryParts, " "))
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	out, err := scanner.SearchCatalogs(ctx, config.UserHome(), query, source, limit, refresh)
+	out, err := scanner.SearchCatalogsWithOptions(ctx, config.UserHome(), query, scanner.CatalogSearchOpts{
+		Source: source, Limit: limit, Force: refresh, Offline: offline,
+	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "catalog search: %v\n", err)
 		return 2

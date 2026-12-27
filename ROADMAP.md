@@ -7,7 +7,10 @@ surface area.
 ## Now
 
 - Adapter correctness matrix for all 26 agents: read, sync, toggle, undo,
-  unknown-field preservation, and Windows/macOS/Linux checks
+  unknown-field preservation, spaced/Unicode home paths, and Windows/macOS/Linux
+  checks
+- Windows-safe skill sync with managed-copy fallback when symlinks are denied
+- Redacted `support-bundle` diagnostics and catalog offline/concurrent search
 - First-run onboarding, actionable empty states, `toolkitbox --demo`, and
   clearer `doctor` next steps
 - Trust-on-first-use for health probes with exact command/URL confirmation and
@@ -27,11 +30,11 @@ surface area.
 - Docker MCP Catalog and GitHub MCP Registry providers if their APIs and terms stay compatible
 - Optional trust enrichment from MCP Census or Glama with attribution
 - Gateway JSON import/export formats where documented, beyond the current endpoint recipe and audit detection
-- Automated Homebrew tap and Scoop bucket updates from release checksums
-- Shell completions for bash, zsh, and fish
-- Richer demo assets and walkthroughs for GitHub Pages
-- Optional registry providers beyond the official MCP Registry (token-gated)
+- Automated Homebrew tap and Scoop bucket updates from release checksums when
+  the packaging token is configured
 - More skill security signals in the install picker before install
+- Selected recent catalog searches and richer offline browse in the TUI
+- Fuzz and property tests for config parsers and backup/restore paths
 
 ## Later
 

@@ -106,3 +106,38 @@ func TestSearchCatalogsUnifiedAndCached(t *testing.T) {
 		t.Fatal("external directories missing Agensi link")
 	}
 }
+
+func TestSearchCatalogsOfflineUsesCacheOnly(t *testing.T) {
+	t.Setenv("SKILLS_SH_TOKEN", "")
+	t.Setenv("VERCEL_OIDC_TOKEN", "")
+	var hits int64
+	reg := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt64(&hits, 1)
+		_, _ = w.Write([]byte(`{"servers":[{"server":{"name":"io.test/offline","version":"1.0.0","packages":[{"registryType":"npm","identifier":"@test/offline","version":"1.0.0"}]}}]}`))
+	}))
+	defer reg.Close()
+	old := RegistryBaseURL
+	RegistryBaseURL = reg.URL
+	t.Cleanup(func() { RegistryBaseURL = old })
+	home := t.TempDir()
+	if _, err := SearchCatalogs(context.Background(), home, "offline", "mcp-registry", 5, false); err != nil {
+		t.Fatal(err)
+	}
+	if hits != 1 {
+		t.Fatalf("seed hits = %d, want 1", hits)
+	}
+	out, err := SearchCatalogsWithOptions(context.Background(), home, "offline", CatalogSearchOpts{Source: "mcp-registry", Limit: 5, Offline: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hits != 1 || !out.Results[0].CacheHit || len(out.Results[0].Items) != 1 {
+		t.Fatalf("offline should read cache without network: hits=%d res=%+v", hits, out.Results[0])
+	}
+	missing, err := SearchCatalogsWithOptions(context.Background(), home, "never-cached", CatalogSearchOpts{Source: "mcp-registry", Limit: 5, Offline: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if missing.Results[0].Error == "" || len(missing.Results[0].Items) != 0 {
+		t.Fatalf("offline cache miss should report an error: %+v", missing.Results[0])
+	}
+}

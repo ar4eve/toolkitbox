@@ -47,8 +47,9 @@ gateway. Toolkitbox manages configuration; your agents keep doing the work.
 - **Skills over MCP**: see remote skills advertised by MCP servers during a
   health check, read-only and origin-scoped, with explicit import.
 - **Catalog search**: press `K` or run `toolkitbox catalog search` to search
-  the Official MCP Registry and skills.sh behind one provider layer with
-  attribution, TTL caching, pinned installs, and browser links for directories
+  the Official MCP Registry and skills.sh concurrently behind one provider
+  layer with per-provider timeouts, attribution, TTL caching, a read-only
+  `--offline` cached mode, pinned installs, and browser links for directories
   without open APIs (Agensi, Glama, mcp.so, PulseMCP, MCP Market, ClawHub,
   Docker MCP Catalog, GitHub MCP Registry).
 - **Gateway and companion aware**: detects shared gateway endpoints in audit
@@ -61,6 +62,15 @@ gateway. Toolkitbox manages configuration; your agents keep doing the work.
   It sends only a redacted audit report on demand, never env/header values,
   and keeps API keys in environment variables. See
   [docs/ai-assistant.md](docs/ai-assistant.md).
+- **Windows-safe skill sync**: canonical skill sync uses symlinks where
+  allowed and automatically falls back to managed directory copies when
+  symlink creation is denied (common on Windows). Copies are tracked in
+  `~/.toolkitbox/skill-copies.json`, refreshed when the canonical skill changes,
+  and pruned safely.
+- **Redacted support bundle**: `toolkitbox support-bundle [--out PATH]` writes a
+  local 0600 JSON report with tool/server counts, redacted server metadata
+  (env/header keys only), errors, and audit findings. Secret values are masked
+  and no network or health probes run.
 - **Audit and safety**: drift, plaintext secret references, OAuth-required
   servers, tool-budget and context-budget warnings, plugin conflicts, remote
   skill collisions, skill and agent validation, backups, snapshots, and
@@ -81,7 +91,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.3.1 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.4.0 --dir /usr/local/bin
 ```
 
 ### Prebuilt binaries
@@ -139,15 +149,15 @@ scoop install toolkitbox
 Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.3.1/toolkitbox_0.3.1_amd64.deb
-sudo dpkg -i toolkitbox_0.3.1_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.4.0/toolkitbox_0.4.0_amd64.deb
+sudo dpkg -i toolkitbox_0.4.0_amd64.deb
 ```
 
 Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.3.1/toolkitbox-0.3.1-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.3.1-1.x86_64.rpm
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.4.0/toolkitbox-0.4.0-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.4.0-1.x86_64.rpm
 ```
 
 ### Go install
@@ -187,6 +197,8 @@ toolkitbox --json               # full snapshot (masks secrets by default)
 toolkitbox --sync-canonical --dry-run
 toolkitbox --sync-skills --dry-run
 toolkitbox --demo               # explore with temporary sample configs
+toolkitbox support-bundle       # redacted diagnostic JSON for bug reports
+toolkitbox catalog search fs --offline  # use cached catalog results only
 toolkitbox --completions zsh    # bash | zsh | fish
 ```
 
@@ -360,7 +372,11 @@ toolkitbox skills sync                      # alias
 ```
 
 Sync creates symlinks into each selected client's first skill directory and
-dedupes shared targets such as `~/.agents/skills`. A canonical skill directory
+dedupes shared targets such as `~/.agents/skills`. When symlink creation is
+denied (for example on Windows without Developer Mode), it falls back to a
+managed copy of the skill directory, recorded in
+`~/.toolkitbox/skill-copies.json`; later syncs refresh or prune those copies
+like symlinks and undo still restores the previous state. A canonical skill directory
 without `SKILL.md` is reported as `invalid` (exit 1). Existing symlinks pointing
 elsewhere are conflicts; `--force` relinks them. Existing real directories are
 conflicts; `--force` moves them to `~/.toolkitbox/skill-backups/<timestamp>/`

@@ -37,6 +37,7 @@ Usage:
   toolkitbox catalog search [query] [--source all|mcp-registry|skills.sh|links] [--json]
                                       unified catalog search with cache and source attribution
   toolkitbox catalog sources            list searchable providers and external directory links
+  toolkitbox support-bundle [--out PATH] write a redacted JSON diagnostic report (no secret values)
   toolkitbox explain [question] [--json]   optional AI explanation of audit findings
   toolkitbox skills import-remote <server> <skill> [--tool t] [--project] [--force]  import a skills-over-MCP skill
   toolkitbox --profile-list | --profile-use name | --profile-delete name
@@ -413,6 +414,8 @@ func main() {
 			os.Exit(runExplain(os.Args[2:]))
 		case "catalog":
 			os.Exit(runCatalog(os.Args[2:]))
+		case "support-bundle":
+			os.Exit(runSupportBundle(os.Args[2:]))
 		}
 	}
 	if hasArg("--history") {
