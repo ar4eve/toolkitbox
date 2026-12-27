@@ -24,4 +24,4 @@ Describe any manual checks or platform-specific testing.
 - [ ] No secrets, tokens, or private config values are included.
 - [ ] Tests cover new behavior or the fix.
 - [ ] User-facing docs or `CHANGELOG.md` updated when needed.
-- [ ] I agree my contribution is licensed under the MIT License.
+- [ ] I agree my contribution is licensed under the Apache License 2.0.

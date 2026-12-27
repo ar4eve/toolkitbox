@@ -5,7 +5,7 @@
 [![CI](https://github.com/ar4eve/toolkitbox/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ar4eve/toolkitbox/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/ar4eve/toolkitbox?sort=semver&display_name=tag)](https://github.com/ar4eve/toolkitbox/releases)
 [![Release downloads](https://img.shields.io/github/downloads/ar4eve/toolkitbox/total?label=release%20downloads&color=0f766e)](https://github.com/ar4eve/toolkitbox/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Go version](https://img.shields.io/github/go-mod/go-version/ar4eve/toolkitbox)](go.mod)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-0f766e)](https://ar4eve.github.io/toolkitbox/)
 [![Sponsor](https://img.shields.io/badge/sponsor-GitHub-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/ar4eve)
@@ -92,7 +92,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.4.0 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.5.0 --dir /usr/local/bin
 ```
 
 ### Prebuilt binaries
@@ -150,15 +150,15 @@ scoop install toolkitbox
 Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.4.0/toolkitbox_0.4.0_amd64.deb
-sudo dpkg -i toolkitbox_0.4.0_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.5.0/toolkitbox_0.5.0_amd64.deb
+sudo dpkg -i toolkitbox_0.5.0_amd64.deb
 ```
 
 Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.4.0/toolkitbox-0.4.0-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.4.0-1.x86_64.rpm
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.5.0/toolkitbox-0.5.0-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.5.0-1.x86_64.rpm
 ```
 
 ### Go install
@@ -698,6 +698,6 @@ it.
 
 ## License
 
-Toolkitbox is open source under the [MIT License](LICENSE).
+Toolkitbox is open source under the [Apache License 2.0](LICENSE).
 
 Copyright (c) 2026 Ambar Agrawal.

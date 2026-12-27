@@ -1,7 +1,7 @@
 class Toolkitbox < Formula
   desc "Terminal dashboard for MCP servers, skills, and agents across 26 AI coding tools"
   homepage "https://github.com/ar4eve/toolkitbox"
-  license "MIT"
+  license "Apache-2.0"
 
   on_macos do
     if Hardware::CPU.arm?

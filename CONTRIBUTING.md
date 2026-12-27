@@ -88,4 +88,4 @@ fields intact on write. Writes must stay backed up, atomic, and undoable.
   tests, screenshots, or issue reports. Use placeholders such as
   `${GITHUB_TOKEN}`.
 - By contributing, you agree that your contribution is licensed under the
-  repository's MIT License.
+  repository's Apache License 2.0.

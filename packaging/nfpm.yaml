@@ -12,7 +12,7 @@ description: |
   26 AI coding tools.
 vendor: Ambar Agrawal
 homepage: https://github.com/ar4eve/toolkitbox
-license: MIT
+license: Apache-2.0
 contents:
   - src: __BIN__
     dst: /usr/bin/toolkitbox

@@ -6,6 +6,17 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
+### Changed
+
+- Relicensed toolkitbox from MIT to the Apache License, Version 2.0. Added the
+  full Apache `LICENSE` and a `NOTICE` file, and updated README and site
+  license badges, documentation footers, `llms.txt`, CONTRIBUTING, the pull
+  request template, the demo fixture, and package metadata (nfpm, Homebrew,
+  Scoop). Releases published through `v0.4.0` remain under MIT; `v0.5.0` and
+  later releases are Apache-2.0.
+
 ## [0.4.0] - 2026-12-27
 
 ### Added
@@ -184,7 +195,7 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 - Homebrew tap, Scoop bucket, and Linux `.deb`/`.rpm` package builds.
 - Checksum-verifying install script in release assets.
-- Production repository files: MIT license metadata, security policy,
+- Production repository files: license metadata, security policy,
   contributing guide, code of conduct, changelog, issue and PR templates,
   Dependabot configuration, GitHub Pages site.
 - New preview image generated from the current TUI with padded selected rows.
@@ -232,7 +243,7 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Official MCP Registry search and canonical install, pinned server presets,
   server editor, JSON import, and `--find-tool`.
 - Public release assets for macOS, Linux, and Windows on arm64 and amd64 with `checksums.txt` and a checksum-verifying `scripts/install.sh`.
-- MIT License, security policy, contributing guide, code of conduct, issue
+- Apache-2.0 License, security policy, contributing guide, code of conduct, issue
   templates, changelog, and GitHub Pages documentation site.
 
 ### Fixed
@@ -246,7 +257,8 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.5.0
 [0.4.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.4.0
 [0.3.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.3.1
 [0.3.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.3.0

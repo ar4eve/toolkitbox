@@ -41,7 +41,7 @@ func SetupDemoHome() (string, func(), error) {
 		".claude/skills/web-design/SKILL.md": `---
 name: web-design
 description: Design and review polished web interfaces
-license: MIT
+license: Apache-2.0
 ---
 # Web design
 
