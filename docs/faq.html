@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{TITLE} · Toolkitbox</title>
-  <meta name="description" content="{DESC}">
-  <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/{PAGE}">
+  <title>FAQ · Toolkitbox</title>
+  <meta name="description" content="Common questions about toolkitbox scope, safety, Agensi, Windows, profiles, troubleshooting, updating, and privacy.">
+  <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/faq.html">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
   <meta name="theme-color" content="#0b0f14">
@@ -17,7 +17,8 @@
       {"@type": "Question", "name": "What is toolkitbox in one sentence?", "acceptedAnswer": {"@type": "Answer", "text": "A local-first terminal control plane that scans MCP servers, skills, and agents across 26 coding tools, syncs one canonical setup safely, and audits for drift, secrets, and hygiene issues."}},
       {"@type": "Question", "name": "Does toolkitbox run or proxy my MCP servers?", "acceptedAnswer": {"@type": "Answer", "text": "No. It reads and writes client config files and never runs a background daemon, gateway, or proxy. Health probes are opt-in."}},
       {"@type": "Question", "name": "Do I need Agensi integration inside toolkitbox?", "acceptedAnswer": {"@type": "Answer", "text": "No. Agensi is a third-party OAuth MCP skill marketplace with one active agent per account. Toolkitbox links to it and offers an optional remote preset; payments, OAuth, and tool calls stay outside."}},
-      {"@type": "Question", "name": "Does toolkitbox send my data anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "No telemetry or tracking. Network requests happen only when you explicitly trigger catalog search, marketplace, health probes, remote skill import, or the optional AI explainer."}}
+      {"@type": "Question", "name": "Does toolkitbox send my data anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "No telemetry or tracking. Network requests happen only when you explicitly trigger catalog search, marketplace, health probes, remote skill import, or the optional AI explainer."}},
+      {"@type": "Question", "name": "How do I update toolkitbox?", "acceptedAnswer": {"@type": "Answer", "text": "Use the same source you installed from: brew update and brew upgrade ar4eve/toolkitbox/toolkitbox, scoop update toolkitbox, re-run the install script, or go install github.com/ar4eve/toolkitbox@latest. Linux packages must be downloaded and reinstalled. There is no built-in self-updater or background update check."}}
     ]
   }
   </script>
@@ -87,6 +88,10 @@
   <details class="faq-item">
     <summary>Does it work on Windows?</summary>
     <div class="faq-body"><p>Yes: prebuilt Windows amd64 and arm64 binaries and a Scoop manifest are published. The TUI needs a proper terminal such as Windows Terminal. POSIX file-mode checks are skipped on Windows. Skill sync falls back to managed copies when symlinks are not permitted on Windows. The Linux and macOS install scripts target those platforms.</p></div>
+  </details>
+  <details class="faq-item">
+    <summary>How do I update toolkitbox?</summary>
+    <div class="faq-body"><p>Use the same source you installed from: <code>brew update &amp;&amp; brew upgrade ar4eve/toolkitbox/toolkitbox</code>, <code>scoop update toolkitbox</code>, re-run the install script for the latest release, or <code>go install github.com/ar4eve/toolkitbox@latest</code>. Linux packages must be downloaded and reinstalled; there is no apt or dnf repository. Toolkitbox has no built-in self-updater or background update check. See <a href="quickstart.html#updating">Quickstart: Updating</a> for all commands.</p></div>
   </details>
   <details class="faq-item">
     <summary>What are profiles and project scope?</summary>

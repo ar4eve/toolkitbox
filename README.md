@@ -209,6 +209,37 @@ demo, doctor, add, import, and marketplace next steps.
 Inside the TUI press `?` for help, `6` for the Audit tab, `S` for canonical
 sync preview, `B` for the skills.sh marketplace, and `q` to quit.
 
+## Updating
+
+Toolkitbox has no built-in self-updater or background update check. Update it with the same source you installed from, then confirm with `toolkitbox --version`.
+
+| Installed with | Update command |
+|---|---|
+| Homebrew | `brew update && brew upgrade ar4eve/toolkitbox/toolkitbox` |
+| Scoop | `scoop update` then `scoop update toolkitbox` |
+| Install script | Re-run the latest install script |
+| Go install | `go install github.com/ar4eve/toolkitbox@latest` |
+| Direct binary | Download the latest binary and `checksums.txt` from Releases, verify, and replace `toolkitbox` |
+| Linux `.deb` / `.rpm` | Download the new package and reinstall (`sudo dpkg -i ...` or `sudo rpm -U ...`) |
+
+There is no apt or dnf repository, so `apt upgrade` and `dnf upgrade` will not update toolkitbox automatically. The install script replaces the binary in place after checksum verification; there is no automatic rollback to the previous binary.
+
+```bash
+# macOS / Linux install script (checksum-verified replacement)
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh
+
+# Pin a specific release
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh \
+  | sh -s -- --version v0.5.0
+
+# Go install (Go 1.26.12+)
+go install github.com/ar4eve/toolkitbox@latest
+
+toolkitbox --version
+```
+
+Homebrew and Scoop upgrades become available after the tap and bucket manifests are updated for a release. Users who installed from source can run `git pull --ff-only && make build`.
+
 ## Supported agents
 
 | Kind | Agents |

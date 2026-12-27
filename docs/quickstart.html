@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{TITLE} · Toolkitbox</title>
-  <meta name="description" content="{DESC}">
-  <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/{PAGE}">
+  <title>Quickstart · Toolkitbox</title>
+  <meta name="description" content="Install toolkitbox, try the safe demo, learn core keys, sync canonical config, update, and use the CLI.">
+  <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/quickstart.html">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
   <meta name="theme-color" content="#0b0f14">
@@ -105,7 +105,27 @@ toolkitbox --sync-skills --dry-run --json
 toolkitbox history --json
 toolkitbox restore <id></pre><button class="copy" data-copy="qs-sync" type="button">Copy</button></div>
 
-<h2 id="troubleshooting">6. Troubleshooting</h2>
+<h2 id="updating">6. Updating</h2>
+<p>Toolkitbox has no built-in self-updater or background update check. Update with the same source you installed from, then check <code>toolkitbox --version</code>.</p>
+<table>
+  <thead><tr><th>Installed with</th><th>Update command</th></tr></thead>
+  <tbody>
+    <tr><td>Homebrew</td><td><code>brew update &amp;&amp; brew upgrade ar4eve/toolkitbox/toolkitbox</code></td></tr>
+    <tr><td>Scoop</td><td><code>scoop update</code>, then <code>scoop update toolkitbox</code></td></tr>
+    <tr><td>Install script</td><td>Re-run the latest install script</td></tr>
+    <tr><td>Go install</td><td><code>go install github.com/ar4eve/toolkitbox@latest</code></td></tr>
+    <tr><td>Direct binary</td><td>Download the latest binary and <code>checksums.txt</code>, verify, and replace <code>toolkitbox</code></td></tr>
+    <tr><td>Linux <code>.deb</code> / <code>.rpm</code></td><td>Download the new package and reinstall with <code>dpkg -i</code> or <code>rpm -U</code></td></tr>
+    <tr><td>From source</td><td><code>git pull --ff-only &amp;&amp; make build</code></td></tr>
+  </tbody>
+</table>
+<p>There is no apt or dnf repository, so <code>apt upgrade</code> and <code>dnf upgrade</code> will not update toolkitbox automatically. The install script replaces the binary in place after checksum verification; it does not keep the previous binary for rollback. Homebrew and Scoop upgrades appear after the tap and bucket manifests are updated for a release.</p>
+<div class="code-block"><pre id="qs-update">curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.5.0
+go install github.com/ar4eve/toolkitbox@latest
+toolkitbox --version</pre><button class="copy" data-copy="qs-update" type="button">Copy</button></div>
+
+<h2 id="troubleshooting">7. Troubleshooting</h2>
 <table>
   <thead><tr><th>Symptom</th><th>What to do</th></tr></thead>
   <tbody>
