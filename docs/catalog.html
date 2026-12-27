@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{TITLE} · Toolkitbox</title>
+  <meta name="description" content="{DESC}">
+  <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/{PAGE}">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+  <meta name="theme-color" content="#0b0f14">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="index.html" aria-label="Toolkitbox home">
+        <img src="assets/favicon.svg" alt="" width="24" height="24">
+        <span>toolkitbox</span>
+      </a>
+      <button class="menu-btn" id="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+      <nav class="nav-links" id="nav-links" aria-label="Main navigation">
+        <a href="index.html#demo">Demo</a><a href="index.html#install">Install</a><a href="index.html#how">How it works</a><a href="index.html#features">Features</a><a href="index.html#agents">Agents</a><a href="guides.html" aria-current="page">Docs</a><a class="nav-pill" href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <div class="wrap docs-layout">
+    <aside class="docs-side" aria-label="Documentation navigation">
+      <h2>Documentation</h2>
+      <nav class="docs-nav">
+        <a href="guides.html">Docs home</a><a href="quickstart.html">Quickstart</a><a href="security.html">Safety and privacy</a><a href="catalog.html" aria-current="page">Catalog and gateways</a><a href="faq.html">FAQ</a><a href="privacy.html">Privacy policy</a>
+        <div class="docs-ext">
+          <a href="https://github.com/ar4eve/toolkitbox#readme">README</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">Changelog</a>
+          <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md">Docs</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/ai-assistant.md">AI design</a>
+        </div>
+      </nav>
+    </aside>
+
+    <main id="main" class="docs-main">
+
+<p class="eyebrow">Integrations</p>
+<h1>Catalog search, Agensi, gateways, and companions</h1>
+<p class="lead">Toolkitbox is a local control plane. It links to directories, queries only public catalog APIs that allow it, and leaves payments, gateways, and tool runtimes to the tools that do those jobs.</p>
+
+<h2 id="search">Unified catalog search</h2>
+<p>Press <code>K</code> in the TUI, or use the CLI:</p>
+<div class="code-block"><pre id="cat-cli">toolkitbox catalog sources
+toolkitbox catalog search filesystem
+toolkitbox catalog search code-review --source skills.sh
+toolkitbox catalog search demo --source mcp-registry --json
+toolkitbox catalog search --source links</pre><button class="copy" data-copy="cat-cli" type="button">Copy</button></div>
+<ul>
+  <li>Searches the Official MCP Registry and skills.sh through one provider layer, with per-source errors.</li>
+  <li>Caches successful results for 15 minutes in <code>~/.toolkitbox/catalog-cache.json</code>. <code>--refresh</code> or <code>ctrl+r</code> bypasses the cache.</li>
+  <li>Shows source attribution and cache state for every result group.</li>
+  <li>Enter on an MCP result opens the prefilled server editor for canonical review. Enter on a skill result opens the install picker and audit flow.</li>
+  <li>External directories are selectable browser links. Toolkitbox never scrapes them.</li>
+</ul>
+<p>In the overlay: type a query and press Enter to search; <code>tab</code> cycles All, MCP Registry, skills.sh, and Links; arrows and the wheel move; <code>ctrl+r</code> refreshes; <code>esc</code> closes.</p>
+
+<h2 id="sources">Sources and terms</h2>
+<table>
+  <thead><tr><th>Source</th><th>Integration</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td>Official MCP Registry</td><td>Open REST provider</td><td>Preview; CC0 metadata; cached and refreshed infrequently; installs pinned packages or remote URLs.</td></tr>
+    <tr><td>skills.sh</td><td>Search provider plus install/audit flow</td><td>Audit API needs <code>SKILLS_SH_TOKEN</code> or <code>VERCEL_OIDC_TOKEN</code>.</td></tr>
+    <tr><td>Agensi</td><td>Link plus optional remote preset</td><td>OAuth-only MCP skill marketplace; one active agent per account.</td></tr>
+    <tr><td>Glama</td><td>Link only</td><td>API key and visible attribution required; scraping forbidden.</td></tr>
+    <tr><td>mcp.so, PulseMCP, MCP Market, ClawHub</td><td>Links only</td><td>No open API suitable for automated reads.</td></tr>
+    <tr><td>Docker MCP Catalog, GitHub MCP Registry</td><td>Links today</td><td>Possible future providers if their APIs and terms allow.</td></tr>
+  </tbody>
+</table>
+
+<h2 id="agensi">Agensi: why it stays a handoff</h2>
+<p>Agensi is a paid and free skill marketplace delivered through one remote MCP server at <code>https://mcp.agensi.io/mcp/auth</code>. It uses OAuth, keeps one active agent per account, and loads skills into the agent chat instead of local skill folders. There is no public unauthenticated catalog search API, and its 29 MCP tools include purchases, balances, and remote tool execution.</p>
+<p>Toolkitbox therefore does not embed Agensi checkout, OAuth, or tool execution, and does not import Agensi skills into local folders. It provides:</p>
+<ul>
+  <li>An external link in the catalog overlay (Links tab)</li>
+  <li>An optional <code>agensi</code> remote preset in the presets overlay (<code>N</code>) with the URL prefilled</li>
+  <li>Guidance to target one client or profile</li>
+</ul>
+<h3>Single-agent setup</h3>
+<ol>
+  <li>Pick one agent you want to use with Agensi. Adding it to every config will make agents sign each other out as they connect.</li>
+  <li>Open MCPs (<code>m</code>), press <code>N</code>, select <strong>agensi</strong>, review the prefilled remote entry, and save it to canonical.</li>
+  <li>To target only one client, create and activate a profile:</li>
+</ol>
+<div class="code-block"><pre id="cat-profile">toolkitbox --profile-set agensi --servers agensi --profile-tools claude
+toolkitbox --profile-use agensi</pre><button class="copy" data-copy="cat-profile" type="button">Copy</button></div>
+<p>Replace <code>claude</code> with your target tool. Sync (<code>S</code> preview, <code>ctrl+s</code> apply), then start the agent and finish Agensi's browser OAuth prompt there. A health probe shows <code>auth_required</code> until you sign in; that is informational.</p>
+<div class="callout-note warn"><p><strong>Showcase note:</strong> if you list toolkitbox on Agensi or another marketplace, publish a skill listing that guides agents to use toolkitbox commands safely. That is separate from the toolkitbox app and does not require Agensi code inside the product.</p></div>
+
+<h2 id="gateway">Gateway endpoint recipe</h2>
+<p>If you run MCPJungle, MCPHub, Toolport, or another gateway, keep it outside toolkitbox and manage only the client side:</p>
+<ol>
+  <li>Start the gateway separately and note its exact MCP endpoint and required auth header. Example MCPHub endpoint: <code>http://localhost:3000/mcp</code>.</li>
+  <li>Open MCPs (<code>m</code>), press <code>n</code>, name the server (for example <code>gateway</code>), enter the URL and headers, and save it to canonical.</li>
+  <li>Sync it to the clients that should use the gateway (<code>S</code> preview, <code>ctrl+s</code> apply). Direct server entries are left alone; remove or toggle them per client if you want gateway-only routing.</li>
+  <li>Run <code>toolkitbox audit</code>. A remote URL shared by two or more tools on loopback or with gateway-like names, hosts, or paths appears as an info finding <code>gateway_endpoint</code>.</li>
+</ol>
+<p>Toolkitbox never starts, proxies, or authenticates the gateway, and never brokers OAuth tokens or vaults secrets.</p>
+
+<h2 id="companions">Companion tools</h2>
+<p><code>toolkitbox doctor</code> reports installed companion CLIs found on <code>PATH</code>: <code>mcporter</code>, <code>mcpm</code>, <code>mcpjungle</code>, and <code>docker</code>. It only reports paths and purposes, never runs or modifies them.</p>
+<div class="code-block"><pre id="cat-mcporter">npx mcporter list https://mcp.context7.com/mcp --brief
+npx mcporter call https://mcp.context7.com/mcp.resolve-library-id query="React hooks" libraryName=react</pre><button class="copy" data-copy="cat-mcporter" type="button">Copy</button></div>
+<p>Use mcporter when you need a terminal runtime to call tools; use toolkitbox to see, audit, and sync configs across clients.</p>
+
+<h2 id="non-goals">Non-goals</h2>
+<p>No hosted or scraped registry index, no background MCP gateway or proxy, no OAuth token brokerage or vault, no paid checkout or remote tool execution, no autonomous model-driven config edits.</p>
+
+<div class="doc-next"><a href="faq.html">Next: FAQ →</a><a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md">All docs</a></div>
+
+    </main>
+  </div>
+  <footer>
+    <div class="wrap">
+      <div class="footer-top">
+        <div>MIT License · Copyright 2026 Ambar Agrawal</div>
+        <div class="footer-links">
+          <a href="index.html">Home</a>
+          <a href="guides.html">Docs</a>
+          <a href="quickstart.html">Quickstart</a>
+          <a href="security.html">Safety</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+          <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
+          <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
+        </div>
+      </div>
+      <div class="footer-bottom">toolkitbox v0.3.1 · local-first · no analytics, cookies, or local storage on this site</div>
+    </div>
+  </footer>
+  <script src="assets/site.js" defer></script>
+</body>
+</html>

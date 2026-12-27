@@ -131,7 +131,7 @@ func TestSidebarChromeAndContextualHints(t *testing.T) {
 	}
 	m.activeTab = TabSkills
 	out = m.View().Content
-	if !strings.Contains(out, "B browse · S sync") || strings.Contains(out, "x mark · a apply") {
+	if !strings.Contains(out, "B browse · K catalog") || strings.Contains(out, "x mark · a apply") {
 		t.Errorf("skills sidebar hints should be contextual:\n%s", out)
 	}
 }

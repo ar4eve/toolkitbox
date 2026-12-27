@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{TITLE} · Toolkitbox</title>
+  <meta name="description" content="{DESC}">
+  <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/{PAGE}">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+  <meta name="theme-color" content="#0b0f14">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="index.html" aria-label="Toolkitbox home">
+        <img src="assets/favicon.svg" alt="" width="24" height="24">
+        <span>toolkitbox</span>
+      </a>
+      <button class="menu-btn" id="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+      <nav class="nav-links" id="nav-links" aria-label="Main navigation">
+        <a href="index.html#demo">Demo</a><a href="index.html#install">Install</a><a href="index.html#how">How it works</a><a href="index.html#features">Features</a><a href="index.html#agents">Agents</a><a href="guides.html" aria-current="page">Docs</a><a class="nav-pill" href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <div class="wrap docs-layout">
+    <aside class="docs-side" aria-label="Documentation navigation">
+      <h2>Documentation</h2>
+      <nav class="docs-nav">
+        <a href="guides.html" aria-current="page">Docs home</a><a href="quickstart.html">Quickstart</a><a href="security.html">Safety and privacy</a><a href="catalog.html">Catalog and gateways</a><a href="faq.html">FAQ</a><a href="privacy.html">Privacy policy</a>
+        <div class="docs-ext">
+          <a href="https://github.com/ar4eve/toolkitbox#readme">README</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">Changelog</a>
+          <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md">Docs</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/ai-assistant.md">AI design</a>
+        </div>
+      </nav>
+    </aside>
+
+    <main id="main" class="docs-main">
+
+<p class="eyebrow">Documentation</p>
+<h1>Toolkitbox docs</h1>
+<p class="lead">Short, task-focused guides for installing toolkitbox, syncing configs safely, understanding the privacy model, and using the catalog and gateway handoffs.</p>
+<div class="docs-search">
+  <label class="skip" for="docs-search">Search docs</label>
+  <input id="docs-search" type="search" placeholder="Search guides: install, undo, Agensi, gateway, secrets…" autocomplete="off">
+  <span class="search-count" id="docs-count">5 of 5 guides</span>
+</div>
+<p id="docs-empty" class="platform-note" style="display:none">No guide matches that query. Try "install", "sync", "secrets", "Agensi", or "FAQ".</p>
+<div class="doc-cards">
+  <a class="doc-card" href="quickstart.html" data-doc-card="quickstart install brew scoop demo keys CLI audit sync troubleshooting">
+    <span class="doc-tag">Start here</span>
+    <h3>Quickstart</h3>
+    <p>Install, run the demo safely, learn the core keys, sync canonical config, and try the main CLI commands.</p>
+  </a>
+  <a class="doc-card" href="security.html" data-doc-card="security privacy safety backups atomic undo secrets probes health comments remote skills AI network">
+    <span class="doc-tag">Trust</span>
+    <h3>Safety and privacy</h3>
+    <p>Backups, atomic writes, comment refusal, probe consent, secret masking, remote skills, and how network features behave.</p>
+  </a>
+  <a class="doc-card" href="catalog.html" data-doc-card="catalog search registry skills.sh agensi glama mcp.so pulsemcp gateway mcphub mcpjungle toolport mcporter companions">
+    <span class="doc-tag">Integrations</span>
+    <h3>Catalog and gateway recipes</h3>
+    <p>Unified catalog search, why Agensi is a handoff, gateway endpoint recipes, and companion CLI examples.</p>
+  </a>
+  <a class="doc-card" href="faq.html" data-doc-card="faq questions windows project profiles gateway agensi data undo requirements">
+    <span class="doc-tag">Answers</span>
+    <h3>FAQ</h3>
+    <p>Scope, Windows support, profiles and project scope, data and privacy, Agensi, and common issues.</p>
+  </a>
+  <a class="doc-card" href="privacy.html" data-doc-card="privacy policy cookies local storage hosting logs network AI">
+    <span class="doc-tag">Legal</span>
+    <h3>Privacy policy</h3>
+    <p>What the site and app store locally, which features make network requests, and what is never collected.</p>
+  </a>
+</div>
+<h2>Reference on GitHub</h2>
+<p>Long-form reference material stays in the repository and ships with each release.</p>
+<div class="doc-cards">
+  <a class="doc-card" href="https://github.com/ar4eve/toolkitbox#readme"><span class="doc-tag">Reference</span><h3>README</h3><p>Every CLI flag, supported tool path, TUI key, and safety detail.</p></a>
+  <a class="doc-card" href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md"><span class="doc-tag">Releases</span><h3>Changelog</h3><p>Versioned changes and fixes, including v0.3.1.</p></a>
+  <a class="doc-card" href="https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md"><span class="doc-tag">Markdown</span><h3>Catalog integrations</h3><p>Markdown version of the catalog, Agensi, gateway, and companion guide.</p></a>
+  <a class="doc-card" href="https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md"><span class="doc-tag">Docs</span><h3>Catalog docs</h3><p>Catalog, marketplace, and gateway landscape with sources and terms notes.</p></a>
+</div>
+
+    </main>
+  </div>
+  <footer>
+    <div class="wrap">
+      <div class="footer-top">
+        <div>MIT License · Copyright 2026 Ambar Agrawal</div>
+        <div class="footer-links">
+          <a href="index.html">Home</a>
+          <a href="guides.html">Docs</a>
+          <a href="quickstart.html">Quickstart</a>
+          <a href="security.html">Safety</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+          <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
+          <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
+        </div>
+      </div>
+      <div class="footer-bottom">toolkitbox v0.3.1 · local-first · no analytics, cookies, or local storage on this site</div>
+    </div>
+  </footer>
+  <script src="assets/site.js" defer></script>
+</body>
+</html>

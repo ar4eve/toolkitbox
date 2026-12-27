@@ -7,6 +7,7 @@
   <meta name="description" content="Local-first terminal dashboard for MCP servers, skills, and agents across 26 AI coding tools. Try the demo, install with Homebrew or Scoop, and sync configs safely with undo.">
   <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
   <meta name="theme-color" content="#0b0f14">
   <meta property="og:title" content="Toolkitbox">
   <meta property="og:description" content="One terminal dashboard for MCP servers, skills, and agents across 26 AI coding tools. Local-first, audited, undoable.">
@@ -16,120 +17,23 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Toolkitbox">
   <meta name="twitter:description" content="One terminal dashboard for MCP servers, skills, and agents across 26 AI coding tools.">
-  <style>
-    :root {
-      --bg: #080c10;
-      --panel: #0e151c;
-      --panel-2: #121c25;
-      --line: #1e2c38;
-      --text: #dbe4ec;
-      --muted: #8b9baa;
-      --teal: #36c5b4;
-      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    }
-    * { box-sizing: border-box; }
-    html { background: var(--bg); color: var(--text); scroll-behavior: smooth; }
-    body { margin: 0; font-family: var(--sans); line-height: 1.6; }
-    a { color: var(--teal); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    a:focus-visible, button:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
-    .skip { position: absolute; left: -9999px; top: 0; padding: 10px 14px; background: var(--teal); color: #05201e; z-index: 20; }
-    .skip:focus { left: 12px; top: 12px; }
-    .wrap { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
-    header { border-bottom: 1px solid var(--line); background: rgba(8,12,16,.9); position: sticky; top: 0; z-index: 5; backdrop-filter: blur(10px); }
-    .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); letter-spacing: .01em; }
-    .brand img { width: 24px; height: 24px; }
-    .nav-links { display: flex; flex-wrap: wrap; gap: 18px; font-size: 14px; align-items: center; }
-    .nav-links a { color: var(--muted); }
-    .nav-links a:hover { color: var(--text); text-decoration: none; }
-    .nav-pill { border: 1px solid var(--line); padding: 5px 10px; border-radius: 999px; color: var(--text) !important; }
-    main { padding: 64px 0 72px; }
-    .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 40px; align-items: center; }
-    .eyebrow { font-family: var(--mono); color: var(--teal); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; margin-bottom: 12px; }
-    h1 { margin: 0 0 18px; font-size: clamp(38px, 6vw, 62px); line-height: 1.04; letter-spacing: -.03em; font-weight: 760; }
-    .lede { font-size: 18px; color: var(--muted); max-width: 58ch; margin: 0 0 24px; }
-    .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
-    .btn { display: inline-flex; align-items: center; justify-content: center; padding: 11px 18px; border-radius: 9px; font-weight: 650; font-size: 14px; border: 1px solid var(--line); color: var(--text); background: var(--panel); }
-    .btn:hover { text-decoration: none; border-color: #355064; }
-    .btn-primary { background: var(--teal); border-color: var(--teal); color: #05201e; }
-    .btn-primary:hover { background: #4bd6c5; border-color: #4bd6c5; }
-    .meta { font-family: var(--mono); font-size: 12px; color: var(--muted); }
-    .hero-shot { border: 1px solid #2c3e5e; border-radius: 14px; overflow: hidden; background: #0a101d; box-shadow: 0 22px 70px rgba(0,0,0,.38); transition: background .25s ease, border-color .25s ease; }
-    .hero-shot.light { background: #e8edf4; border-color: #c3cedd; }
-    .hero-shot img { display: block; width: 100%; height: auto; }
-    .demo-controls { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
-    .demo-controls button { appearance: none; border: 0; background: transparent; color: var(--muted); font: 600 12px var(--sans); padding: 4px 10px; border-radius: 6px; cursor: pointer; }
-    .demo-controls button.active { background: var(--teal); color: #05201e; }
-    .caption { font-size: 12px; color: var(--muted); margin-top: 8px; text-align: right; }
-    .callout { margin-top: 24px; border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 14px 16px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
-    .callout code { font-family: var(--mono); color: var(--teal); font-size: 13px; }
-    .section { margin-top: 76px; }
-    .section-head { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
-    .section-head h2 { margin: 0; font-size: 28px; letter-spacing: -.02em; }
-    .section-head p { margin: 0; color: var(--muted); font-size: 14px; max-width: 56ch; text-align: right; }
-    .terminal-card { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; overflow: hidden; }
-    .tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--line); background: var(--panel-2); }
-    .tab { appearance: none; background: transparent; color: var(--muted); border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; font: 600 13px var(--sans); cursor: pointer; }
-    .tab.active { color: var(--text); border-bottom-color: var(--teal); }
-    .tab-panel { display: none; padding: 18px 20px; }
-    .tab-panel.active { display: block; }
-    .cmd-row { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; }
-    pre { margin: 0; overflow-x: auto; font: 13px/1.65 var(--mono); color: #cfe1ee; white-space: pre; }
-    .copy { flex: none; border: 1px solid var(--line); background: var(--bg); color: var(--muted); border-radius: 7px; padding: 6px 10px; font: 600 12px var(--sans); cursor: pointer; }
-    .copy:hover { color: var(--text); border-color: #355064; }
-    .platform-note { margin: 12px 0 0; color: var(--muted); font-size: 13px; }
-    code { font-family: var(--mono); color: var(--teal); font-size: 12.5px; }
-    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 24px; }
-    .card { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 20px; }
-    .card h3 { margin: 0 0 8px; font-size: 16px; }
-    .card p { margin: 0; color: var(--muted); font-size: 14px; }
-    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    .list { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
-    .list li { margin: 7px 0; }
-    .list strong { color: var(--text); font-weight: 600; }
-    .agents { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    .agent-group { border: 1px solid var(--line); background: var(--panel); border-radius: 12px; padding: 20px; }
-    .agent-group h3 { margin: 0 0 10px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip { font-family: var(--mono); font-size: 12px; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 9px; }
-    .support { border: 1px solid var(--line); background: linear-gradient(135deg, #0e151c, #102228); border-radius: 14px; padding: 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; }
-    .support p { margin: 0; color: var(--muted); max-width: 62ch; }
-    .support h2 { margin: 0 0 6px; font-size: 22px; }
-    footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 13px; }
-    .footer-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px; align-items: center; }
-    .footer-links { display: flex; flex-wrap: wrap; gap: 16px; }
-    .footer-bottom { margin-top: 14px; font-family: var(--mono); font-size: 12px; color: #6f7f90; }
-    @media (max-width: 900px) {
-      .hero { grid-template-columns: 1fr; gap: 28px; }
-      .grid { grid-template-columns: 1fr 1fr; }
-      .agents, .split { grid-template-columns: 1fr; }
-      .section-head { display: block; }
-      .section-head p { text-align: left; margin-top: 6px; }
-    }
-    @media (max-width: 600px) {
-      main { padding-top: 42px; }
-      .grid { grid-template-columns: 1fr; }
-      .nav-links .hide-sm { display: none; }
-      .cmd-row { flex-direction: column; }
-    }
-  </style>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header>
     <div class="wrap nav">
-      <a class="brand" href="#top" aria-label="Toolkitbox home">
+      <a class="brand" href="index.html" aria-label="Toolkitbox home">
         <img src="assets/favicon.svg" alt="" width="24" height="24">
         <span>toolkitbox</span>
       </a>
-      <nav class="nav-links" aria-label="Main navigation">
+      <button class="menu-btn" id="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+      <nav class="nav-links" id="nav-links" aria-label="Main navigation">
         <a href="#demo">Demo</a>
         <a href="#install">Install</a>
+        <a href="#how">How it works</a>
         <a href="#features">Features</a>
         <a href="#agents">Agents</a>
-        <a href="#docs">Docs</a>
+        <a href="guides.html">Docs</a>
         <a class="nav-pill" href="https://github.com/ar4eve/toolkitbox">GitHub</a>
       </nav>
     </div>
@@ -138,35 +42,64 @@
   <main id="main" class="wrap">
     <section class="hero" id="top">
       <div>
-        <div class="eyebrow">Local-first developer tool · v0.3.0</div>
+        <div class="eyebrow">Local-first developer tool · v0.3.1</div>
         <h1>One terminal for every MCP and skill.</h1>
         <p class="lede">
           Toolkitbox manages MCP servers, skills, and agents for 26 coding tools
-          in one keyboard-driven TUI. Scan real configs, find drift, sync one
-          canonical definition safely, and undo any change in one step.
+          in one keyboard-driven TUI. See what differs across real configs, sync
+          one canonical setup safely, and undo any change in one step.
         </p>
+        <div class="hero-install">
+          <code id="cmd-hero">brew install ar4eve/toolkitbox/toolkitbox</code>
+          <button class="copy" data-copy="cmd-hero" type="button" aria-label="Copy Homebrew install command">Copy</button>
+        </div>
         <div class="cta">
           <a class="btn btn-primary" href="#install">Install toolkitbox</a>
-          <a class="btn" href="https://github.com/ar4eve/toolkitbox">View on GitHub</a>
+          <a class="btn" href="quickstart.html">Quickstart</a>
         </div>
         <div class="meta">MIT licensed · macOS, Linux, Windows · Homebrew, Scoop, .deb/.rpm, Go 1.26.12+</div>
         <div class="callout">
-          <span><strong>Try it without touching your configs:</strong> <code>toolkitbox --demo</code></span>
-          <a href="https://github.com/ar4eve/toolkitbox#readme">Read the quick start</a>
+          <span><strong>Try it without touching your configs:</strong> <code id="cmd-demo">toolkitbox --demo</code></span>
+          <button class="copy" data-copy="cmd-demo" type="button" aria-label="Copy demo command">Copy</button>
         </div>
       </div>
       <figure id="demo" style="margin:0">
         <div class="hero-shot" id="hero-shot">
           <img id="demo-img" src="assets/demo.gif" alt="Animated terminal demo showing Toolkitbox tools list, MCP details, canonical sync preview, Settings, Audit tab, and help overlay">
         </div>
-        <figcaption class="caption" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
-          <span>Real terminal recording · demo data in a temporary home</span>
+        <figcaption class="caption">
+          <span>Real terminal recording · demo data in a temporary home <span class="swipe-hint">· swipe preview →</span></span>
           <span class="demo-controls" role="group" aria-label="Demo theme">
-            <button id="btn-dark-demo" class="active" type="button">Dark</button>
-            <button id="btn-light-demo" type="button">Light</button>
+            <button id="btn-dark-demo" class="active" type="button" aria-pressed="true">Dark</button>
+            <button id="btn-light-demo" type="button" aria-pressed="false">Light</button>
           </span>
         </figcaption>
       </figure>
+    </section>
+
+    <section class="section" id="how">
+      <div class="section-head">
+        <h2>How it works</h2>
+        <p>Three steps, all local, every write backed up and reversible.</p>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <h3>Scan real configs</h3>
+          <p>Toolkitbox reads the actual JSON, JSONC, YAML, TOML, and JSON5 files each agent uses, then shows installed tools, MCP servers, skills, agents, parse errors, and drift in one place.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <h3>Review before writing</h3>
+          <p>Edit one canonical definition, preview a sync diff per tool, and run audit to catch plaintext secrets, drifted servers, remote skill collisions, tool-budget issues, and health regressions.</p>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <h3>Apply, then undo if needed</h3>
+          <p>Writes are atomic with backups under <code>~/.toolkitbox/backups/</code>. Press <code>u</code> to reverse a change, or restore any earlier entry from persistent history.</p>
+        </div>
+      </div>
+      <p class="scope-note"><strong>Scope:</strong> toolkitbox is a config control plane, not an agent, MCP gateway, proxy, or credential vault. It never runs servers in the background. Health probes execute configured commands or connect to endpoints only after you opt in.</p>
     </section>
 
     <section class="section" id="install">
@@ -187,14 +120,14 @@
         <div class="tab-panel active" data-panel="unix">
           <div class="cmd-row">
             <pre id="cmd-unix">curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh</pre>
-            <button class="copy" data-copy="cmd-unix">Copy</button>
+            <button class="copy" data-copy="cmd-unix" type="button">Copy</button>
           </div>
-          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying <code>checksums.txt</code>. Pass <code>--version v0.3.0 --dir /usr/local/bin</code> to customize.</p>
+          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying <code>checksums.txt</code>. Pass <code>--version v0.3.1 --dir /usr/local/bin</code> to customize.</p>
         </div>
         <div class="tab-panel" data-panel="brew">
           <div class="cmd-row">
             <pre id="cmd-brew">brew install ar4eve/toolkitbox/toolkitbox</pre>
-            <button class="copy" data-copy="cmd-brew">Copy</button>
+            <button class="copy" data-copy="cmd-brew" type="button">Copy</button>
           </div>
           <p class="platform-note">Uses the <a href="https://github.com/ar4eve/homebrew-toolkitbox">ar4eve/homebrew-toolkitbox</a> tap on macOS and Linux.</p>
         </div>
@@ -202,27 +135,27 @@
           <div class="cmd-row">
             <pre id="cmd-scoop">scoop bucket add toolkitbox https://github.com/ar4eve/scoop-toolkitbox
 scoop install toolkitbox</pre>
-            <button class="copy" data-copy="cmd-scoop">Copy</button>
+            <button class="copy" data-copy="cmd-scoop" type="button">Copy</button>
           </div>
           <p class="platform-note">Manifest supports Windows amd64 and arm64 with checkver and autoupdate.</p>
         </div>
         <div class="tab-panel" data-panel="linuxpkg">
           <div class="cmd-row">
             <pre id="cmd-linuxpkg"># Debian / Ubuntu amd64
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.3.0/toolkitbox_0.3.0_amd64.deb
-sudo dpkg -i toolkitbox_0.3.0_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.3.1/toolkitbox_0.3.1_amd64.deb
+sudo dpkg -i toolkitbox_0.3.1_amd64.deb
 
 # Fedora / RHEL x86_64
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.3.0/toolkitbox-0.3.0-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.3.0-1.x86_64.rpm</pre>
-            <button class="copy" data-copy="cmd-linuxpkg">Copy</button>
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.3.1/toolkitbox-0.3.1-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.3.1-1.x86_64.rpm</pre>
+            <button class="copy" data-copy="cmd-linuxpkg" type="button">Copy</button>
           </div>
           <p class="platform-note">arm64 packages are published as <code>_arm64.deb</code> and <code>.aarch64.rpm</code>.</p>
         </div>
         <div class="tab-panel" data-panel="go">
           <div class="cmd-row">
             <pre id="cmd-go">go install github.com/ar4eve/toolkitbox@latest</pre>
-            <button class="copy" data-copy="cmd-go">Copy</button>
+            <button class="copy" data-copy="cmd-go" type="button">Copy</button>
           </div>
           <p class="platform-note">Requires Go 1.26.12 or newer. Works on macOS, Linux, and Windows.</p>
         </div>
@@ -232,9 +165,9 @@ sudo rpm -i toolkitbox-0.3.0-1.x86_64.rpm</pre>
 Invoke-WebRequest https://github.com/ar4eve/toolkitbox/releases/latest/download/checksums.txt -OutFile checksums.txt
 Get-FileHash toolkitbox.exe -Algorithm SHA256
 .\toolkitbox.exe --version</pre>
-            <button class="copy" data-copy="cmd-win">Copy</button>
+            <button class="copy" data-copy="cmd-win" type="button">Copy</button>
           </div>
-          <p class="platform-note">Use <code>toolkitbox-windows-arm64.exe</code> on arm64 Windows devices.</p>
+          <p class="platform-note">Use <code>toolkitbox-windows-arm64.exe</code> on arm64 Windows devices. The TUI needs a real terminal (Windows Terminal or similar).</p>
         </div>
         <div class="tab-panel" data-panel="source">
           <div class="cmd-row">
@@ -243,9 +176,9 @@ cd toolkitbox
 go mod download
 make build
 ./toolkitbox --demo</pre>
-            <button class="copy" data-copy="cmd-src">Copy</button>
+            <button class="copy" data-copy="cmd-src" type="button">Copy</button>
           </div>
-          <p class="platform-note">All release assets, checksums, Linux packages, and the install script live on the <a href="https://github.com/ar4eve/toolkitbox/releases">releases page</a>.</p>
+          <p class="platform-note">All release assets, checksums, Linux packages, and the install script live on the <a href="https://github.com/ar4eve/toolkitbox/releases">releases page</a>. Next: <a href="quickstart.html">quickstart guide</a>.</p>
         </div>
       </div>
       <div class="grid">
@@ -267,27 +200,35 @@ make build
         </div>
         <div class="card">
           <h3>Audit and hygiene</h3>
-          <p>Drift, plaintext credentials, OAuth notices, tool budgets, regressions, remote collisions, and plugin conflicts.</p>
-        </div>
-        <div class="card">
-          <h3>Local-first safety</h3>
-          <p>No telemetry, no accounts, atomic writes, comment-aware refusals, snapshots, restore, and persistent history.</p>
-        </div>
-        <div class="card">
-          <h3>Dark, light, or auto</h3>
-          <p>Press <code>,</code> (shown in the footer) for Settings: switch Storm, Catppuccin, TokyoNight, or Nord, pin dark/light, or follow your terminal. No solid boxes behind text, so both backgrounds stay uniform.</p>
-        </div>
-        <div class="card">
-          <h3>Optional AI explainer</h3>
-          <p>Press <code>!</code> or run <code>toolkitbox explain</code> to ask local Ollama or an OpenAI-compatible model to explain audit findings and propose an ordered fix plan. Sends redacted audit data only; keys stay in env.</p>
+          <p>Drift, plaintext credentials, OAuth notices, tool budgets, regressions, remote collisions, plugin conflicts, and shared gateway endpoints.</p>
         </div>
         <div class="card">
           <h3>Unified catalog search</h3>
           <p>Press <code>K</code> or run <code>toolkitbox catalog search</code> to search the Official MCP Registry and skills.sh with source attribution and a 15-minute cache. External directories stay browser links, never scraped.</p>
         </div>
         <div class="card">
-          <h3>Agensi and gateway handoff</h3>
-          <p>Optional remote Agensi preset with OAuth and single-agent notes, gateway endpoint detection in audit, and companion CLI hints in <code>doctor</code>. Toolkitbox manages client configs, never the gateway process or payments.</p>
+          <h3>Dark, light, or auto</h3>
+          <p>Press <code>,</code> for Settings: switch Storm, Catppuccin, TokyoNight, or Nord, pin dark/light, or follow your terminal. No solid boxes behind text, so both backgrounds stay uniform.</p>
+        </div>
+        <div class="card">
+          <h3>Optional AI explainer</h3>
+          <p>Press <code>!</code> or run <code>toolkitbox explain</code> to ask local Ollama or an OpenAI-compatible model to explain audit findings and propose an ordered fix plan. Sends redacted audit data only; keys stay in env.</p>
+        </div>
+        <div class="card">
+          <h3>Local-first safety</h3>
+          <p>No telemetry, no accounts, atomic writes, comment-aware refusals, snapshots, restore, and persistent history. <a href="security.html">Read the safety model</a>.</p>
+        </div>
+        <div class="card">
+          <h3>Handoff, not lock-in</h3>
+          <p>Optional Agensi remote preset with OAuth and single-agent notes, plus companion CLI hints in <code>doctor</code>. Toolkitbox manages client configs, never the gateway process or payments.</p>
+        </div>
+        <div class="card">
+          <h3>Skills marketplaces</h3>
+          <p>Browse skills.sh with async audit signals, install through the skills CLI picker, or import remote skills only after explicit review.</p>
+        </div>
+        <div class="card">
+          <h3>Profiles and project scope</h3>
+          <p>Profile-specific server sets and target tools, plus project canonicals under <code>.toolkitbox/canonical.json</code> for repo-level setups.</p>
         </div>
       </div>
     </section>
@@ -303,6 +244,7 @@ make build
           <ul class="list">
             <li><strong>Tools, MCPs, Skills, Agents, Errors, Audit</strong> tabs with live detail panes and filtering.</li>
             <li><strong>Server editor</strong> with duplicate warnings, JSON import, pinned presets, and connection tests.</li>
+            <li><strong>Unified catalog</strong> with <code>K</code>: Official MCP Registry, skills.sh, and external directory links.</li>
             <li><strong>Profiles</strong> as tool-budget namespaces with target-tool subsets and project canonicals.</li>
             <li><strong>Claude plugin inventory</strong> showing bundled MCP servers, skills, and agents read-only.</li>
             <li><strong>Settings overlay</strong> with live theme preview, appearance auto/dark/light, AI provider, probe workers, and backup retention. Open it with <code>,</code>; the footer and help always show the shortcut.</li>
@@ -314,11 +256,12 @@ make build
           <h3>Operate safely</h3>
           <ul class="list">
             <li><strong>CLI audit</strong> with <code>--health</code>, <code>--strict</code>, and JSON for CI.</li>
-            <li><strong>Doctor, check, validate</strong> commands with a next-step recommendation.</li>
+            <li><strong>Doctor, check, validate</strong> commands with a next-step recommendation and companion CLI hints.</li>
             <li><strong>Backups, snapshots, undo/redo, history restore</strong>, and a command log for every mutation.</li>
             <li><strong>skills.sh marketplace</strong> with async security audit display and agent-directory picker.</li>
             <li><strong>Onboarding</strong> with actionable empty states and a safe <code>--demo</code> mode.</li>
             <li><strong>Optional AI audit explainer</strong> with local Ollama or hosted OpenAI-compatible providers.</li>
+            <li><strong>Gateway endpoint awareness</strong>: audit flags shared loopback or gateway-like endpoints as informational findings.</li>
           </ul>
         </div>
       </div>
@@ -352,15 +295,72 @@ make build
       </div>
     </section>
 
+    <section class="section" id="faq">
+      <div class="section-head">
+        <h2>Common questions</h2>
+        <p>Short answers about scope, safety, and what toolkitbox does not do. <a href="faq.html">Full FAQ</a>.</p>
+      </div>
+      <div class="faq">
+        <details class="faq-item">
+          <summary>Does toolkitbox run or proxy my MCP servers?</summary>
+          <div class="faq-body"><p>No. It reads and writes client config files and never runs a background daemon, gateway, or proxy. Health probes (<code>H</code>, <code>audit --health</code>, <code>doctor --health</code>) are opt-in and show the exact command or URL before running new or changed targets.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>Does it replace my agent or an MCP gateway?</summary>
+          <div class="faq-body"><p>No. Your agent still talks to its MCP servers. If you run MCPJungle, MCPHub, Toolport, or another gateway, toolkitbox can sync the single gateway endpoint into clients and flag shared endpoints in audit. The gateway stays external.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>How safe are config changes?</summary>
+          <div class="faq-body"><p>Every write is backed up under <code>~/.toolkitbox/backups/</code> (last 10 per file), written atomically, and recorded in history. Press <code>u</code> to undo, or use <code>toolkitbox restore</code>. Commented configs are refused rather than rewritten without comments.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>Does toolkitbox send my data anywhere?</summary>
+          <div class="faq-body"><p>No telemetry, accounts, or tracking. Network requests happen only when you explicitly trigger a feature: catalog or registry searches, skills.sh marketplace/audits, health probes, remote skill import, or the optional AI explainer. Secrets are masked in audit and JSON output by default. See the <a href="privacy.html">privacy policy</a>.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>Why is Agensi only a link and a preset?</summary>
+          <div class="faq-body"><p>Agensi is a third-party paid and free skill marketplace delivered through OAuth MCP, with one active agent per account and no open catalog API suitable for embedding. Toolkitbox links to it and offers an optional remote preset with guidance; it does not handle payments, balances, OAuth, or Agensi tool execution.</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>How do I try it without touching real configs?</summary>
+          <div class="faq-body"><p>Run <code>toolkitbox --demo</code>. It creates sample data in a temporary home and opens the TUI, so you can explore tools, servers, sync previews, Settings, and Audit without reading or writing your real configs.</p></div>
+        </details>
+      </div>
+    </section>
+
     <section class="section" id="docs">
       <div class="section-head">
         <h2>Documentation and community</h2>
-        <p>Everything is open source under MIT and maintained in public on GitHub.</p>
+        <p>Guides live on this site; source, changelog, and community files live on GitHub. Everything is MIT licensed.</p>
       </div>
       <div class="grid">
         <div class="card">
+          <h3><a href="quickstart.html">Quickstart</a></h3>
+          <p>Install, run the demo, learn the keys, sync safely, and use the core CLI commands.</p>
+        </div>
+        <div class="card">
+          <h3><a href="security.html">Safety and privacy model</a></h3>
+          <p>Backups, atomic writes, comment refusal, probe consent, secret masking, remote skills, and network boundaries.</p>
+        </div>
+        <div class="card">
+          <h3><a href="catalog.html">Catalog and gateway recipes</a></h3>
+          <p>Unified catalog search, Agensi single-agent setup, gateway endpoint recipes, and companion CLI handoffs.</p>
+        </div>
+        <div class="card">
+          <h3><a href="faq.html">FAQ</a></h3>
+          <p>Scope, Windows support, profiles, project scope, troubleshooting, and non-goals.</p>
+        </div>
+        <div class="card">
+          <h3><a href="guides.html">All docs</a></h3>
+          <p>Searchable documentation index plus links to reference docs and guides.</p>
+        </div>
+        <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox#readme">README</a></h3>
-          <p>Install guides, CLI flags, TUI keys, supported tools, and the safety model.</p>
+          <p>Complete install guides, CLI flags, TUI keys, supported tools, and the safety model.</p>
+        </div>
+        <div class="card">
+          <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">Changelog</a></h3>
+          <p>Keep a Changelog notes for every release, including v0.3.1.</p>
         </div>
         <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/ROADMAP.md">Roadmap</a></h3>
@@ -371,16 +371,8 @@ make build
           <p>Setup, tests, architecture map, and how to add an agent adapter.</p>
         </div>
         <div class="card">
-          <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">Changelog</a></h3>
-          <p>Keep a Changelog notes for every release, including v0.3.0.</p>
-        </div>
-        <div class="card">
-          <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/SECURITY.md">Security</a></h3>
+          <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/SECURITY.md">Security policy</a></h3>
           <p>Private vulnerability reporting, supported versions, and security boundaries.</p>
-        </div>
-        <div class="card">
-          <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/CODE_OF_CONDUCT.md">Code of Conduct</a></h3>
-          <p>Contributor Covenant 2.1 for a welcoming community.</p>
         </div>
         <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/LICENSE">License</a></h3>
@@ -389,22 +381,6 @@ make build
         <div class="card">
           <h3><a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a></h3>
           <p>Binaries, package files, checksums, and the install script.</p>
-        </div>
-        <div class="card">
-          <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/ai-assistant.md">AI assistant design</a></h3>
-          <p>Why the explainer is optional, how it stays local-first, and how it handles privacy.</p>
-        </div>
-        <div class="card">
-          <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md">Catalog docs</a></h3>
-          <p>Catalog, marketplace, and gateway landscape including Agensi, MCP registries, skills.sh, and where toolkitbox should integrate rather than rebuild.</p>
-        </div>
-        <div class="card">
-          <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md">Catalog and gateway recipes</a></h3>
-          <p>Search sources, Agensi single-agent setup, gateway endpoint recipes, and companion CLI handoffs.</p>
-        </div>
-        <div class="card">
-          <h3><a href="https://github.com/ar4eve/toolkitbox/issues">Issues</a></h3>
-          <p>Bug reports and feature requests. Use private advisories for security reports.</p>
         </div>
       </div>
     </section>
@@ -425,53 +401,62 @@ make build
       <div class="footer-top">
         <div>MIT License · Copyright 2026 Ambar Agrawal</div>
         <div class="footer-links">
+          <a href="quickstart.html">Quickstart</a>
+          <a href="security.html">Safety</a>
+          <a href="faq.html">FAQ</a>
+          <a href="privacy.html">Privacy</a>
           <a href="https://github.com/ar4eve/toolkitbox">GitHub</a>
           <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
-          <a href="https://github.com/ar4eve/toolkitbox/blob/main/CONTRIBUTING.md">Contributing</a>
-          <a href="https://github.com/ar4eve/toolkitbox/blob/main/SECURITY.md">Security</a>
-          <a href="privacy.html">Privacy</a>
           <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
         </div>
       </div>
-      <div class="footer-bottom">toolkitbox v0.3.0 · local-first · no analytics or tracking on this site</div>
+      <div class="footer-bottom">toolkitbox v0.3.1 · local-first · no analytics, cookies, or local storage on this site</div>
     </div>
   </footer>
 
-  <script>
-    const tabs = [...document.querySelectorAll('.tab')];
-    const panels = [...document.querySelectorAll('.tab-panel')];
-    tabs.forEach(tab => tab.addEventListener('click', () => {
-      tabs.forEach(t => { t.classList.toggle('active', t === tab); t.setAttribute('aria-selected', t === tab ? 'true' : 'false'); });
-      panels.forEach(p => p.classList.toggle('active', p.dataset.panel === tab.dataset.tab));
-    }));
-    const demoImg = document.getElementById('demo-img');
-    const heroShot = document.getElementById('hero-shot');
-    const darkBtn = document.getElementById('btn-dark-demo');
-    const lightBtn = document.getElementById('btn-light-demo');
-    function setDemoTheme(light) {
-      if (!demoImg) return;
-      demoImg.src = light ? 'assets/demo-light.gif' : 'assets/demo.gif';
-      heroShot.classList.toggle('light', light);
-      darkBtn.classList.toggle('active', !light);
-      lightBtn.classList.toggle('active', light);
-      darkBtn.setAttribute('aria-pressed', !light ? 'true' : 'false');
-      lightBtn.setAttribute('aria-pressed', light ? 'true' : 'false');
-    }
-    if (darkBtn && lightBtn) {
-      darkBtn.addEventListener('click', () => setDemoTheme(false));
-      lightBtn.addEventListener('click', () => setDemoTheme(true));
-      setDemoTheme(false);
-    }
-    document.querySelectorAll('.copy').forEach(btn => btn.addEventListener('click', async () => {
-      const el = document.getElementById(btn.dataset.copy);
-      if (!el) return;
-      const text = el.textContent;
-      try { await navigator.clipboard.writeText(text); } catch (e) {
-        const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
-      }
-      const old = btn.textContent; btn.textContent = 'Copied';
-      setTimeout(() => { btn.textContent = old; }, 1400);
-    }));
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Toolkitbox",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "macOS, Linux, Windows",
+    "softwareVersion": "0.3.1",
+    "license": "https://opensource.org/license/mit",
+    "url": "https://ar4eve.github.io/toolkitbox/",
+    "downloadUrl": "https://github.com/ar4eve/toolkitbox/releases",
+    "description": "Local-first terminal dashboard for MCP servers, skills, and agents across 26 AI coding tools.",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
   </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Does toolkitbox run or proxy my MCP servers?",
+        "acceptedAnswer": { "@type": "Answer", "text": "No. It reads and writes client config files and never runs a background daemon, gateway, or proxy. Health probes are opt-in." }
+      },
+      {
+        "@type": "Question",
+        "name": "Does it replace my agent or an MCP gateway?",
+        "acceptedAnswer": { "@type": "Answer", "text": "No. Your agent still talks to its MCP servers. Toolkitbox can sync a gateway endpoint into clients and flag shared endpoints in audit, but the gateway stays external." }
+      },
+      {
+        "@type": "Question",
+        "name": "Does toolkitbox send my data anywhere?",
+        "acceptedAnswer": { "@type": "Answer", "text": "No telemetry, accounts, or tracking. Network requests happen only when you explicitly trigger catalog search, marketplace, health probes, remote skill import, or the optional AI explainer." }
+      },
+      {
+        "@type": "Question",
+        "name": "Why is Agensi only a link and a preset?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Agensi is an OAuth MCP skill marketplace with one active agent per account and no open catalog API suitable for embedding. Toolkitbox links to it and offers an optional remote preset." }
+      }
+    ]
+  }
+  </script>
+  <script src="assets/site.js" defer></script>
 </body>
 </html>

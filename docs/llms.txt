@@ -1,0 +1,48 @@
+# Toolkitbox
+
+> Local-first terminal dashboard for MCP servers, skills, and agents across 26 AI coding tools.
+
+Toolkitbox is an open-source Go TUI and CLI. It scans the real config files of supported coding agents, shows drift and hygiene issues, syncs one canonical definition safely with backups and undo, and keeps servers and skills in one place. It is a config control plane, not an MCP gateway, proxy, daemon, or credential vault.
+
+## Quick facts
+
+- Version: 0.3.1
+- License: MIT, Copyright 2026 Ambar Agrawal
+- Platforms: macOS, Linux, Windows
+- Supported agents: 26
+- Install: `brew install ar4eve/toolkitbox/toolkitbox` or `curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh`
+- Try safely: `toolkitbox --demo` (sample data in a temporary home)
+- Repository: https://github.com/ar4eve/toolkitbox
+
+## Key capabilities
+
+- 26 native agent adapters (JSON, JSONC, YAML, TOML, JSON5)
+- Canonical sync with preview, per-tool target selection, profiles, project scope, backups, undo, and history restore
+- Audit for drift, plaintext credentials, OAuth requirements, tool budgets, health regressions, remote skill collisions, plugin conflicts, and shared gateway endpoints
+- Skills and agents management, skills.sh marketplace with audit signals, Claude plugin inventory
+- Optional opt-in MCP health probes using MCP 2026-07-28 `server/discover` and `tools/list` with legacy fallback
+- Unified catalog search (`K` or `toolkitbox catalog search`) over the Official MCP Registry and skills.sh with 15-minute cache and source attribution; external directories (Agensi, Glama, mcp.so, PulseMCP, MCP Market, ClawHub, Docker MCP Catalog, GitHub MCP Registry) are browser links, never scraped
+- Agensi is a link and optional remote preset only; no payments, token handling, or remote tool execution
+- Gateway endpoint awareness: audit info finding when a remote URL is shared by multiple tools on loopback or gateway-like names/paths
+- `doctor` detects companion CLIs (mcporter, mcpm, mcpjungle, docker) without running them
+- No telemetry, accounts, or tracking
+
+## Docs
+
+- Docs hub: https://ar4eve.github.io/toolkitbox/guides.html
+- Quickstart: https://ar4eve.github.io/toolkitbox/quickstart.html
+- Safety and privacy model: https://ar4eve.github.io/toolkitbox/security.html
+- Catalog, Agensi, gateway recipes: https://ar4eve.github.io/toolkitbox/catalog.html
+- FAQ: https://ar4eve.github.io/toolkitbox/faq.html
+- Privacy policy: https://ar4eve.github.io/toolkitbox/privacy.html
+- README: https://github.com/ar4eve/toolkitbox#readme
+- Changelog: https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md
+- Catalog docs: https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md
+
+## Safety rules for agents
+
+1. Read `toolkitbox --json` or `toolkitbox audit --json` before proposing config edits.
+2. Prefer `--dry-run --json` and report exact planned changes.
+3. Never rewrite client configs by hand when canonical sync can do it with backup and history.
+4. Health probes and remote skill import require explicit user confirmation.
+5. Never print secret values; JSON exports mask plaintext credentials by default.

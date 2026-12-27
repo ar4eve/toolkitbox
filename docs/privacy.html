@@ -3,106 +3,112 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Privacy Policy · Toolkitbox</title>
-  <meta name="description" content="Privacy policy for the Toolkitbox website and local-first desktop CLI/TUI application.">
-  <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/privacy.html">
+  <title>{TITLE} · Toolkitbox</title>
+  <meta name="description" content="{DESC}">
+  <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/{PAGE}">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
   <meta name="theme-color" content="#0b0f14">
-  <style>
-    :root { --bg:#080c10; --panel:#0e151c; --line:#1e2c38; --text:#dbe4ec; --muted:#93a3b3; --teal:#36c5b4; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
-    * { box-sizing: border-box; }
-    html { background: var(--bg); color: var(--text); }
-    body { margin:0; font-family:var(--sans); line-height:1.7; }
-    a { color:var(--teal); text-decoration:none; }
-    a:hover { text-decoration:underline; }
-    .wrap { width:min(860px, calc(100% - 40px)); margin:0 auto; }
-    header { border-bottom:1px solid var(--line); }
-    .nav { min-height:64px; display:flex; align-items:center; justify-content:space-between; gap:16px; }
-    .brand { display:flex; align-items:center; gap:10px; font-weight:700; color:var(--text); }
-    .brand img { width:24px; height:24px; }
-    main { padding:52px 0 64px; }
-    h1 { font-size:clamp(32px,5vw,44px); letter-spacing:-.03em; line-height:1.1; margin:0 0 10px; }
-    .effective { font-family:var(--mono); font-size:12px; color:var(--muted); margin-bottom:28px; }
-    h2 { font-size:20px; margin:34px 0 10px; letter-spacing:-.01em; }
-    p, li { color:var(--muted); font-size:15px; }
-    ul { padding-left:20px; }
-    li { margin:6px 0; }
-    strong { color:var(--text); font-weight:600; }
-    .card { border:1px solid var(--line); background:var(--panel); border-radius:12px; padding:20px 22px; margin:22px 0; }
-    .card p { margin:0; }
-    code { font-family:var(--mono); font-size:13px; color:var(--teal); }
-    footer { border-top:1px solid var(--line); padding:24px 0 36px; color:var(--muted); font-size:13px; }
-    .footer-links { display:flex; flex-wrap:wrap; gap:16px; }
-  </style>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to content</a>
   <header>
     <div class="wrap nav">
-      <a class="brand" href="index.html"><img src="assets/favicon.svg" alt="" width="24" height="24"><span>toolkitbox</span></a>
-      <nav class="footer-links" aria-label="Site links">
-        <a href="index.html">Home</a>
-        <a href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+      <a class="brand" href="index.html" aria-label="Toolkitbox home">
+        <img src="assets/favicon.svg" alt="" width="24" height="24">
+        <span>toolkitbox</span>
+      </a>
+      <button class="menu-btn" id="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+      <nav class="nav-links" id="nav-links" aria-label="Main navigation">
+        <a href="index.html#demo">Demo</a><a href="index.html#install">Install</a><a href="index.html#how">How it works</a><a href="index.html#features">Features</a><a href="index.html#agents">Agents</a><a href="guides.html" aria-current="page">Docs</a><a class="nav-pill" href="https://github.com/ar4eve/toolkitbox">GitHub</a>
       </nav>
     </div>
   </header>
-  <main class="wrap">
-    <h1>Privacy Policy</h1>
-    <div class="effective">Effective date: December 27, 2026</div>
+  <div class="wrap docs-layout">
+    <aside class="docs-side" aria-label="Documentation navigation">
+      <h2>Documentation</h2>
+      <nav class="docs-nav">
+        <a href="guides.html">Docs home</a><a href="quickstart.html">Quickstart</a><a href="security.html">Safety and privacy</a><a href="catalog.html">Catalog and gateways</a><a href="faq.html">FAQ</a><a href="privacy.html" aria-current="page">Privacy policy</a>
+        <div class="docs-ext">
+          <a href="https://github.com/ar4eve/toolkitbox#readme">README</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">Changelog</a>
+          <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md">Docs</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/ai-assistant.md">AI design</a>
+        </div>
+      </nav>
+    </aside>
 
-    <div class="card">
-      <p><strong>Summary:</strong> Toolkitbox is a local-first tool and this documentation site has no analytics, cookies, accounts, trackers, or contact forms. We do not collect, sell, or share personal data.</p>
-    </div>
+    <main id="main" class="docs-main">
 
-    <h2>This website</h2>
-    <p>This site is a static project page hosted on GitHub Pages. It does not run analytics scripts, advertising pixels, fingerprinting, or tracking cookies.</p>
+<p class="eyebrow">Legal</p>
+<h1>Privacy Policy</h1>
+<div class="effective">Effective date: December 27, 2026</div>
+<div class="callout-note"><p><strong>Summary:</strong> Toolkitbox is a local-first tool and this documentation site has no analytics, cookies, accounts, trackers, or contact forms. We do not collect, sell, or share personal data.</p></div>
+
+<h2>This website</h2>
+<p>This site is a static project page hosted on GitHub Pages. It does not run analytics scripts, advertising pixels, fingerprinting, or tracking cookies.</p>
+<ul>
+  <li>No cookies or local storage are set by this site. The navigation menu, install tabs, demo theme switch, and docs filter keep state only in the current page view.</li>
+  <li>No forms collect names, email addresses, or other personal information.</li>
+  <li>Fonts, styles, scripts, and images are served from this repository or GitHub Pages; the page makes no third-party analytics requests.</li>
+  <li>Outbound links go to GitHub, the Homebrew and Scoop repositories, skills.sh, external MCP directories, and GitHub Sponsors. Their privacy practices are governed by those services.</li>
+  <li>GitHub, as the hosting provider, may process standard technical request data such as IP addresses and user-agent strings in its server logs under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-subdomains">GitHub Privacy Statement</a>. The project maintainer does not receive or store those logs.</li>
+</ul>
+
+<h2>The Toolkitbox application</h2>
+<p>Toolkitbox runs entirely on your machine. It does not include telemetry, crash reporting, usage analytics, accounts, or background update checks.</p>
+<ul>
+  <li><strong>Local files:</strong> it reads AI coding agent configuration files and skill/agent directories on your computer so it can show, audit, sync, or back them up at your request.</li>
+  <li><strong>Local state:</strong> backups, snapshots, history, health baselines, probe consent, catalog search cache, settings (theme, appearance, optional AI provider, probe workers, backup retention), and restored canonical data are stored under <code>~/.toolkitbox/</code> on your machine.</li>
+  <li><strong>Secrets:</strong> audit reports key names and never prints secret values. JSON exports mask plaintext credentials by default.</li>
+  <li><strong>Network requests</strong> happen only when you explicitly trigger a feature:
     <ul>
-      <li>No cookies or local storage are set by this site.</li>
-      <li>No forms collect names, email addresses, or other personal information.</li>
-      <li>Fonts, styles, scripts, and images are served from this repository or GitHub Pages; the page makes no third-party analytics requests.</li>
-      <li>Outbound links go to GitHub, the Homebrew and Scoop tap repositories, skills.sh, and GitHub Sponsors. Their privacy practices are governed by those services.</li>
-      <li>GitHub, as the hosting provider, may process standard technical request data such as IP addresses and user-agent strings in its server logs under the <a href="https://docs.github.com/en/site-policy/privacy-policies/github-subdomains">GitHub Privacy Statement</a>. The project maintainer does not receive or store those logs.</li>
+      <li>Searching the Official MCP Registry and skills.sh catalogs, including cached results written to <code>~/.toolkitbox/catalog-cache.json</code>.</li>
+      <li>Installing from the skills.sh marketplace and fetching skill audits (requires a token you configure).</li>
+      <li>Searching or installing from the official MCP Registry.</li>
+      <li>Running MCP health probes, which connect to the HTTP endpoints or run the local commands in your configuration after confirmation.</li>
+      <li>Importing a remote skill over Skills over MCP after explicit confirmation.</li>
+      <li>Opening an external directory link in your browser.</li>
+      <li>Using the optional AI audit explainer (<code>toolkitbox explain</code> or <code>!</code> in the TUI). It sends a redacted audit report (finding metadata and messages, never env or header secret values) to the provider you configure, such as local Ollama or an OpenAI-compatible endpoint. API keys are read from environment variables and are never stored in <code>config.json</code>.</li>
     </ul>
+  </li>
+  <li><strong>Companion detection:</strong> <code>doctor</code> reports installed companion CLI paths found on <code>PATH</code>. It does not run them or send that information anywhere.</li>
+  <li><strong>No data brokerage:</strong> we do not operate any server that receives your configuration, skill files, or usage data.</li>
+</ul>
 
-    <h2>The Toolkitbox application</h2>
-    <p>Toolkitbox runs entirely on your machine. It does not include telemetry, crash reporting, usage analytics, accounts, or background update checks.</p>
-    <ul>
-      <li><strong>Local files:</strong> it reads AI coding agent configuration files and skill/agent directories on your computer so it can show, audit, sync, or back them up at your request.</li>
-      <li><strong>Local state:</strong> backups, snapshots, history, health baselines, probe consent, and settings (theme, appearance, optional AI provider, probe workers, backup retention) are stored under <code>~/.toolkitbox/</code> on your machine.</li>
-      <li><strong>Secrets:</strong> audit reports key names and never prints secret values. JSON exports mask plaintext credentials by default.</li>
-      <li><strong>Network requests</strong> happen only when you explicitly trigger a feature:
-        <ul>
-          <li>Searching or installing from the skills.sh marketplace and fetching skill audits (requires a token you configure).</li>
-          <li>Searching or installing from the official MCP Registry.</li>
-          <li>Running MCP health probes, which connect to the HTTP endpoints or run the local commands in your configuration after confirmation.</li>
-          <li>Importing a remote skill over Skills over MCP after explicit confirmation.</li>
-          <li>Using the optional AI audit explainer (<code>toolkitbox explain</code> or <code>!</code> in the TUI). It sends a redacted audit report (finding metadata and messages, never env or header secret values) to the provider you configure, such as local Ollama or an OpenAI-compatible endpoint. API keys are read from environment variables and are never stored in <code>config.json</code>.</li>
-        </ul>
-      </li>
-      <li><strong>No data brokerage:</strong> we do not operate any server that receives your configuration, skill files, or usage data.</li>
-    </ul>
+<h2>Third-party services</h2>
+<p>When you choose to use optional features, requests go directly from your machine to those services under their own privacy policies, including GitHub (GitHub Pages, releases, Sponsors), skills.sh, the official MCP Registry, external directories you open, and any AI provider you configure.</p>
 
-    <h2>Third-party services</h2>
-    <p>When you choose to use optional features, requests go directly from your machine to those services under their own privacy policies, including GitHub (GitHub Pages, releases, Sponsors), skills.sh, and the official MCP Registry.</p>
+<h2>Children's privacy</h2>
+<p>This project is a developer tool and site and is not directed at children. We do not knowingly collect personal information from anyone.</p>
 
-    <h2>Children's privacy</h2>
-    <p>This project is a developer tool and site and is not directed at children. We do not knowingly collect personal information from anyone.</p>
+<h2>Changes to this policy</h2>
+<p>If this policy changes, the updated version will be published at this URL with a new effective date. Material changes will also be noted in the repository changelog or release notes.</p>
 
-    <h2>Changes to this policy</h2>
-    <p>If this policy changes, the updated version will be published at this URL with a new effective date. Material changes will also be noted in the repository changelog or release notes.</p>
+<h2>Contact</h2>
+<p>Questions about privacy can be raised through the public <a href="https://github.com/ar4eve/toolkitbox/issues">GitHub issue tracker</a>. For security issues, please use <a href="https://github.com/ar4eve/toolkitbox/security/advisories/new">private vulnerability reporting</a> instead of a public issue.</p>
 
-    <h2>Contact</h2>
-    <p>Questions about privacy can be raised through the public <a href="https://github.com/ar4eve/toolkitbox/issues">GitHub issue tracker</a>. For security issues, please use <a href="https://github.com/ar4eve/toolkitbox/security/advisories/new">private vulnerability reporting</a> instead of a public issue.</p>
-  </main>
+    </main>
+  </div>
   <footer>
     <div class="wrap">
-      <div>MIT License · Copyright 2026 Ambar Agrawal</div>
-      <div class="footer-links" style="margin-top:8px">
-        <a href="index.html">Home</a>
-        <a href="https://github.com/ar4eve/toolkitbox/blob/main/LICENSE">License</a>
-        <a href="https://github.com/ar4eve/toolkitbox/blob/main/SECURITY.md">Security</a>
-        <a href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+      <div class="footer-top">
+        <div>MIT License · Copyright 2026 Ambar Agrawal</div>
+        <div class="footer-links">
+          <a href="index.html">Home</a>
+          <a href="guides.html">Docs</a>
+          <a href="quickstart.html">Quickstart</a>
+          <a href="security.html">Safety</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+          <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
+          <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
+        </div>
       </div>
+      <div class="footer-bottom">toolkitbox v0.3.1 · local-first · no analytics, cookies, or local storage on this site</div>
     </div>
   </footer>
+  <script src="assets/site.js" defer></script>
 </body>
 </html>

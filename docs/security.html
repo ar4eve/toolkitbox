@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{TITLE} · Toolkitbox</title>
+  <meta name="description" content="{DESC}">
+  <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/{PAGE}">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+  <meta name="theme-color" content="#0b0f14">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="index.html" aria-label="Toolkitbox home">
+        <img src="assets/favicon.svg" alt="" width="24" height="24">
+        <span>toolkitbox</span>
+      </a>
+      <button class="menu-btn" id="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+      <nav class="nav-links" id="nav-links" aria-label="Main navigation">
+        <a href="index.html#demo">Demo</a><a href="index.html#install">Install</a><a href="index.html#how">How it works</a><a href="index.html#features">Features</a><a href="index.html#agents">Agents</a><a href="guides.html" aria-current="page">Docs</a><a class="nav-pill" href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <div class="wrap docs-layout">
+    <aside class="docs-side" aria-label="Documentation navigation">
+      <h2>Documentation</h2>
+      <nav class="docs-nav">
+        <a href="guides.html">Docs home</a><a href="quickstart.html">Quickstart</a><a href="security.html" aria-current="page">Safety and privacy</a><a href="catalog.html">Catalog and gateways</a><a href="faq.html">FAQ</a><a href="privacy.html">Privacy policy</a>
+        <div class="docs-ext">
+          <a href="https://github.com/ar4eve/toolkitbox#readme">README</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">Changelog</a>
+          <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md">Docs</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/ai-assistant.md">AI design</a>
+        </div>
+      </nav>
+    </aside>
+
+    <main id="main" class="docs-main">
+
+<p class="eyebrow">Trust</p>
+<h1>Safety and privacy model</h1>
+<p class="lead">Toolkitbox touches real configuration files across many agents. The design makes every change previewable, backed up, and reversible, and keeps network access opt-in.</p>
+
+<h2>Config writes</h2>
+<ul>
+  <li>Every write is backed up to <code>~/.toolkitbox/backups/</code>; the last 10 backups per file are kept.</li>
+  <li>Writes are atomic (temp file then rename) and preserve file mode.</li>
+  <li>Toggles respect each tool's own convention and remove the opposing key.</li>
+  <li>Commented configs are never rewritten by a serializer that would destroy comments. TOML round-trips through go-toml v2; YAML edits the node tree so comments survive. When a safe rewrite is impossible, toolkitbox refuses unless <code>TOOLKITBOX_ALLOW_COMMENT_STRIP=1</code> is set.</li>
+  <li>Undo (<code>u</code>) and persistent history restore reverse config writes and skill renames. Restore checks whether files changed since the action and asks for <code>--force</code> if needed.</li>
+</ul>
+
+<h2>Health probes and execution</h2>
+<p>Toolkitbox is a config manager, not a process manager. It never runs MCP servers in the background. Health probes are opt-in features:</p>
+<ul>
+  <li>The TUI asks for confirmation before probing (<code>H</code> for a server, <code>ctrl+h</code> for all).</li>
+  <li><code>audit</code> without <code>--health</code> never runs configured commands or makes network requests.</li>
+  <li>Probe consent records which definitions you approved. If a command, URL, headers, or args change, the target is treated as new and needs confirmation again.</li>
+  <li>Health probes use JSON-RPC handshakes (initialize and <code>tools/list</code>; <code>server/discover</code> on 2026-07-28) instead of a simple process-exists check.</li>
+  <li>A 401/403 with a Bearer challenge becomes <code>auth_required</code>, an informational status for endpoints that need a browser OAuth flow toolkitbox cannot perform.</li>
+</ul>
+
+<h2>Secrets</h2>
+<ul>
+  <li>Plaintext credentials in <code>env</code> and <code>headers</code> are detected and reported by key name. Values are never printed in audit text.</li>
+  <li>Environment references like <code>${GITHUB_TOKEN}</code> are the expected pattern and are not flagged.</li>
+  <li><code>--json</code> masks detected plaintext credentials by default. <code>--show-secrets</code> includes raw values; only use it when you control the output destination.</li>
+  <li>Remote header values are masked in inspect. Drift compares header key presence, not rotated token values.</li>
+</ul>
+
+<h2>Remote skills and catalog content</h2>
+<ul>
+  <li>Remote skills advertised over Skills over MCP are untrusted input. They are listed read-only and imported only after explicit approval, with provenance retained.</li>
+  <li>Imported remote skills never silently overwrite an existing local skill with the same name unless you explicitly force the import.</li>
+  <li><code>allowed-tools</code> metadata from remote skills is ignored unless explicitly approved. Remote skills are not auto-enabled.</li>
+  <li>Catalog results come from public APIs (Official MCP Registry and skills.sh) with source attribution. External directories are browser links, never scraped.</li>
+</ul>
+
+<h2>Network behavior</h2>
+<p>The app makes network requests only when you trigger a feature:</p>
+<ul>
+  <li>Catalog search (<code>K</code>, <code>toolkitbox catalog search</code>), cached for 15 minutes under <code>~/.toolkitbox/catalog-cache.json</code>.</li>
+  <li>Official MCP Registry search/install and skills.sh marketplace/audit requests (audits use a token you configure).</li>
+  <li>Explicit health probes and remote skill import after confirmation.</li>
+  <li>The optional AI explainer, which sends a redacted audit report to the provider you configure. Keys are read from environment variables, never stored in <code>config.json</code>; plaintext HTTP is allowed only for loopback.</li>
+  <li>Opening an external directory link hands the URL to your browser.</li>
+</ul>
+<p>There is no telemetry, account system, crash reporting, or background update check. See the <a href="privacy.html">privacy policy</a> for the full site and app data map.</p>
+
+<h2>Gateways and companion CLIs</h2>
+<ul>
+  <li>Toolkitbox does not run, proxy, or authenticate MCP gateways. If you run MCPJungle, MCPHub, or Toolport, toolkitbox manages the client configs that point to it.</li>
+  <li>Audit emits an informational <code>gateway_endpoint</code> finding when the same remote URL is shared by multiple tools on loopback or with gateway-like names, hosts, or paths. It does not flag ordinary shared SaaS URLs.</li>
+  <li><code>doctor</code> detects installed companion CLIs such as <code>mcporter</code>, <code>mcpm</code>, <code>mcpjungle</code>, and <code>docker</code>; it never invokes or modifies them.</li>
+</ul>
+
+<h2>Explicit non-goals</h2>
+<ul>
+  <li>Running or proxying MCP servers in the background</li>
+  <li>Hosting or scraping a public registry index</li>
+  <li>OAuth token brokerage or credential vaults</li>
+  <li>Paid skill checkout, balances, payouts, or remote tool execution</li>
+  <li>Autonomous model-driven config edits or tool calls</li>
+</ul>
+
+<h2>Reporting a vulnerability</h2>
+<p>Use <a href="https://github.com/ar4eve/toolkitbox/security/advisories/new">private vulnerability reporting</a> instead of a public issue. See <a href="https://github.com/ar4eve/toolkitbox/blob/main/SECURITY.md">SECURITY.md</a> for supported versions.</p>
+
+<div class="doc-next"><a href="catalog.html">Next: catalog and gateway recipes →</a><a href="privacy.html">Privacy policy</a></div>
+
+    </main>
+  </div>
+  <footer>
+    <div class="wrap">
+      <div class="footer-top">
+        <div>MIT License · Copyright 2026 Ambar Agrawal</div>
+        <div class="footer-links">
+          <a href="index.html">Home</a>
+          <a href="guides.html">Docs</a>
+          <a href="quickstart.html">Quickstart</a>
+          <a href="security.html">Safety</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+          <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
+          <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
+        </div>
+      </div>
+      <div class="footer-bottom">toolkitbox v0.3.1 · local-first · no analytics, cookies, or local storage on this site</div>
+    </div>
+  </footer>
+  <script src="assets/site.js" defer></script>
+</body>
+</html>

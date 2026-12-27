@@ -195,6 +195,12 @@ func init() {
 	defCommand(command{name: "catalog.search", title: "Catalog search", desc: "search MCP Registry and skills.sh, plus external directory links", run: func(m *Model) tea.Cmd {
 		return m.openCatalog()
 	}}, "K")
+	defCommand(command{name: "catalog.links", title: "External directories", desc: "browse Agensi, Glama, mcp.so, PulseMCP, MCP Market, ClawHub, Docker, GitHub links", run: func(m *Model) tea.Cmd {
+		cmd := m.openCatalog()
+		m.setCatalogSource("links")
+		m.catalogInput.Blur()
+		return cmd
+	}})
 	defCommand(command{name: "market", title: "Marketplace", desc: "search skills.sh marketplace",
 		run: func(m *Model) tea.Cmd {
 			m.activeTab = TabSkills

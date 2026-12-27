@@ -6,6 +6,37 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-27
+
+### Added
+
+- Website documentation pages on the same domain and shared stylesheet:
+  searchable docs hub (`guides.html`), quickstart, safety and privacy model,
+  catalog and gateway recipes, FAQ, rewritten privacy policy, and `llms.txt`
+  for coding agents.
+- Homepage "How it works" section, copyable quick install and demo commands,
+  FAQ with structured data, honest scope note, and SoftwareApplication JSON-LD.
+- Directory listing notes (`docs/catalog-integrations.md`) with listing copy, links, and Agensi
+  listing guidance.
+
+### Changed
+
+- Mobile website navigation is a single-row header with a Menu toggle instead
+  of wrapping links; hero copy, spacing, CTAs, and terminal preview scrolling
+  are tuned for small screens; no horizontal overflow at 390px.
+- Footer, docs pages, and privacy policy share one stylesheet and consistent
+  navigation. The site still sets no cookies or local storage; its menu, tabs,
+  demo theme, copy buttons, and docs filter keep state only in the page view.
+- Discovery in the TUI: sidebar hints surface `K` catalog on Tools and Skills,
+  empty states point to catalog search, and the palette gains an External
+  directories command for Agensi, Glama, mcp.so, PulseMCP, MCP Market,
+  ClawHub, Docker MCP Catalog, and GitHub MCP Registry links.
+- Updated `skills/toolkitbox/SKILL.md` with catalog search, gateway endpoint
+  awareness, and companion CLI notes.
+- No product code was added for Agensi beyond the existing link and optional
+  remote preset. Payments, OAuth, balances, and Agensi tool execution remain
+  out of scope.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added
@@ -197,7 +228,8 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.3.1
 [0.3.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.3.0
 [0.2.5]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.5
 [0.2.4]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.4

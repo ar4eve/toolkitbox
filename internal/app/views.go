@@ -548,11 +548,11 @@ func (m Model) renderSidebar(w int) string {
 func (m Model) sidebarHints() (string, string) {
 	switch m.activeTab {
 	case TabTools:
-		return "enter opens MCPs", "S sync · : cmds"
+		return "enter opens MCPs", "K catalog · S sync"
 	case TabMCPs:
 		return "x mark · a apply", "S sync · H health"
 	case TabSkills:
-		return "B browse · S sync", "R remove · U update"
+		return "B browse · K catalog", "S sync · U update"
 	case TabAgents:
 		return "space toggles", "r reload · : cmds"
 	case TabErrors:
@@ -804,9 +804,9 @@ func (m Model) emptyStateText(tab Tab) (string, string) {
 	case TabTools:
 		return "No coding tools detected", "try `toolkitbox --demo` or `toolkitbox doctor` · install an agent or run `n` after opening one"
 	case TabMCPs:
-		return "No MCP servers configured", "press n to add one, I to import JSON, or N for presets · B browse skill marketplace"
+		return "No MCP servers configured", "press n to add one, I imports JSON, N sets presets · K searches catalogs"
 	case TabSkills:
-		return "No skills installed", "press B to browse skills.sh · add SKILL.md folders and press r"
+		return "No skills installed", "press K to search catalogs, B for skills.sh · add SKILL.md folders and press r"
 	case TabAgents:
 		return "No custom agents defined", "agent markdown files appear here (claude, opencode, gemini, copilot, kilo)"
 	case TabErrors:

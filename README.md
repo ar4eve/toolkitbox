@@ -81,7 +81,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.3.0 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.3.1 --dir /usr/local/bin
 ```
 
 ### Prebuilt binaries
@@ -139,15 +139,15 @@ scoop install toolkitbox
 Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.3.0/toolkitbox_0.3.0_amd64.deb
-sudo dpkg -i toolkitbox_0.3.0_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.3.1/toolkitbox_0.3.1_amd64.deb
+sudo dpkg -i toolkitbox_0.3.1_amd64.deb
 ```
 
 Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.3.0/toolkitbox-0.3.0-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.3.0-1.x86_64.rpm
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.3.1/toolkitbox-0.3.1-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.3.1-1.x86_64.rpm
 ```
 
 ### Go install
@@ -230,6 +230,12 @@ Format notes:
 - [GitHub Pages documentation](https://ar4eve.github.io/toolkitbox/)
 - [Privacy policy](docs/privacy.html)
 - [Demo recording script](docs/demo.tape)
+- [Docs hub](https://ar4eve.github.io/toolkitbox/guides.html) on the project site
+- [Quickstart](https://ar4eve.github.io/toolkitbox/quickstart.html)
+- [Safety and privacy model](https://ar4eve.github.io/toolkitbox/security.html)
+- [Catalog, Agensi, gateway, and companion recipes](https://ar4eve.github.io/toolkitbox/catalog.html)
+- [FAQ](https://ar4eve.github.io/toolkitbox/faq.html)
+- [Directory listing notes](docs/catalog-integrations.md)
 - [Catalog and gateway recipes](docs/catalog-integrations.md)
 - [Catalog search, Agensi, gateways, and companion tools](docs/catalog-integrations.md)
 

@@ -55,6 +55,21 @@ func TestCatalogOverlaySearchAndActivateMCP(t *testing.T) {
 	}
 }
 
+func TestCatalogLinksCommandOpensExternalTab(t *testing.T) {
+	m := graftFull(newScannedModel(t, nil))
+	m.width, m.height = 120, 40
+	found := false
+	for _, c := range commandsForTab(TabTools) {
+		if c.name == "catalog.links" {
+			found = true
+			_ = c.run(&m)
+		}
+	}
+	if !found || !m.showCatalog || m.catalogSource != "links" {
+		t.Fatalf("catalog.links should open catalog on links tab (found=%v show=%v src=%q)", found, m.showCatalog, m.catalogSource)
+	}
+}
+
 func TestCatalogOverlaySkillActivationAndLinks(t *testing.T) {
 	m := graftFull(newScannedModel(t, nil))
 	m.width, m.height = 120, 40

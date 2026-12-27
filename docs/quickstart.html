@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{TITLE} · Toolkitbox</title>
+  <meta name="description" content="{DESC}">
+  <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/{PAGE}">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+  <meta name="theme-color" content="#0b0f14">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="index.html" aria-label="Toolkitbox home">
+        <img src="assets/favicon.svg" alt="" width="24" height="24">
+        <span>toolkitbox</span>
+      </a>
+      <button class="menu-btn" id="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
+      <nav class="nav-links" id="nav-links" aria-label="Main navigation">
+        <a href="index.html#demo">Demo</a><a href="index.html#install">Install</a><a href="index.html#how">How it works</a><a href="index.html#features">Features</a><a href="index.html#agents">Agents</a><a href="guides.html" aria-current="page">Docs</a><a class="nav-pill" href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <div class="wrap docs-layout">
+    <aside class="docs-side" aria-label="Documentation navigation">
+      <h2>Documentation</h2>
+      <nav class="docs-nav">
+        <a href="guides.html">Docs home</a><a href="quickstart.html" aria-current="page">Quickstart</a><a href="security.html">Safety and privacy</a><a href="catalog.html">Catalog and gateways</a><a href="faq.html">FAQ</a><a href="privacy.html">Privacy policy</a>
+        <div class="docs-ext">
+          <a href="https://github.com/ar4eve/toolkitbox#readme">README</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">Changelog</a>
+          <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/catalog-integrations.md">Docs</a>
+          <a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/ai-assistant.md">AI design</a>
+        </div>
+      </nav>
+    </aside>
+
+    <main id="main" class="docs-main">
+
+<p class="eyebrow">Guide</p>
+<h1>Quickstart</h1>
+<p class="lead">From install to a safe first sync in a few minutes. Start with the demo if you want to explore without reading or writing your real configs.</p>
+
+<h2 id="install">1. Install</h2>
+<p>Pick any method from the <a href="index.html#install">install section</a>. The shortest paths:</p>
+<div class="code-block"><pre id="qs-brew">brew install ar4eve/toolkitbox/toolkitbox</pre><button class="copy" data-copy="qs-brew" type="button">Copy</button></div>
+<div class="code-block"><pre id="qs-install">curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh</pre><button class="copy" data-copy="qs-install" type="button">Copy</button></div>
+<p>Windows users can install with Scoop or download the prebuilt binary. The TUI needs a real terminal such as Windows Terminal, iTerm2, Ghostty, or a modern Linux terminal.</p>
+
+<h2 id="demo">2. Try the demo</h2>
+<div class="code-block"><pre id="qs-demo">toolkitbox --demo</pre><button class="copy" data-copy="qs-demo" type="button">Copy</button></div>
+<p><code>--demo</code> creates sample configs in a temporary home and opens the TUI. Nothing in your real agent configs is touched. Press <code>q</code> to quit, then run <code>toolkitbox</code> against your real configs when ready.</p>
+
+<h2 id="keys">3. Learn the core keys</h2>
+<table>
+  <thead><tr><th>Key</th><th>Action</th></tr></thead>
+  <tbody>
+    <tr><td><code>j</code> / <code>k</code>, arrows</td><td>Move in the list</td></tr>
+    <tr><td><code>t m s A E 6</code></td><td>Switch tabs: Tools, MCPs, Skills, Agents, Errors, Audit</td></tr>
+    <tr><td><code>/</code></td><td>Filter the active list live; <code>esc</code> clears</td></tr>
+    <tr><td><code>i</code></td><td>Inspect the selected row in a scrollable overlay</td></tr>
+    <tr><td><code>space</code></td><td>Toggle the selected item (asks for confirmation)</td></tr>
+    <tr><td><code>S</code> / <code>ctrl+s</code></td><td>Preview / apply canonical sync</td></tr>
+    <tr><td><code>u</code></td><td>Undo the last change</td></tr>
+    <tr><td><code>K</code></td><td>Catalog search: MCP Registry, skills.sh, and external links</td></tr>
+    <tr><td><code>B</code></td><td>skills.sh marketplace</td></tr>
+    <tr><td><code>,</code></td><td>Settings: theme, appearance, AI, probes, backups</td></tr>
+    <tr><td><code>?</code></td><td>Full help, scrollable with the wheel</td></tr>
+    <tr><td><code>:</code></td><td>Command palette (search every action by name)</td></tr>
+  </tbody>
+</table>
+<p>The footer shows the most useful keys for the current tab. The sidebar keeps contextual hints on wide terminals.</p>
+
+<h2 id="sync">4. Make a safe first change</h2>
+<ol>
+  <li>Open MCPs (<code>m</code>) and press <code>i</code> to review a server's command, env references, and per-tool definitions.</li>
+  <li>Add or edit a server. Use <code>N</code> presets for pinned packages, or edit one canonical definition directly.</li>
+  <li>Press <code>S</code> to preview the sync diff per tool. Review every target before applying.</li>
+  <li>Press <code>ctrl+s</code> to apply. Writes are backed up and atomic.</li>
+  <li>If something is wrong, press <code>u</code> to undo. History and restore are available from the CLI too.</li>
+</ol>
+<div class="callout-note"><p><strong>Why canonical-first?</strong> You define one server once in <code>~/.toolkitbox/canonical.json</code> (or a project <code>.toolkitbox/canonical.json</code>) and push it to the tools you choose. Each tool still gets its native format and disable convention.</p></div>
+
+<h2 id="cli">5. CLI cookbook</h2>
+<p>Read-only checks are safe to run anytime:</p>
+<div class="code-block"><pre id="qs-read">toolkitbox --json                 # snapshot, secrets masked
+toolkitbox audit --json           # drift, secrets, config findings
+toolkitbox audit --health         # opt-in: runs server probes
+toolkitbox doctor                 # environment + companion CLIs
+toolkitbox check --project        # project canonical drift</pre><button class="copy" data-copy="qs-read" type="button">Copy</button></div>
+<p>Catalog search:</p>
+<div class="code-block"><pre id="qs-catalog">toolkitbox catalog sources
+toolkitbox catalog search filesystem
+toolkitbox catalog search code-review --source skills.sh
+toolkitbox catalog search --source links</pre><button class="copy" data-copy="qs-catalog" type="button">Copy</button></div>
+<p>Safe mutation flow (always preview first):</p>
+<div class="code-block"><pre id="qs-sync">toolkitbox --sync-canonical --dry-run --diff --json
+toolkitbox --sync-canonical --tools claude,cursor
+toolkitbox --sync-skills --dry-run --json
+toolkitbox history --json
+toolkitbox restore <id></pre><button class="copy" data-copy="qs-sync" type="button">Copy</button></div>
+
+<h2 id="troubleshooting">6. Troubleshooting</h2>
+<table>
+  <thead><tr><th>Symptom</th><th>What to do</th></tr></thead>
+  <tbody>
+    <tr><td>The TUI exits or renders badly</td><td>Run in a real TTY. For scripts, use <code>script -q /dev/null ./toolkitbox</code> on macOS/Linux or run <code>toolkitbox --json</code>.</td></tr>
+    <tr><td>Health probe says <code>auth_required</code></td><td>The remote server wants browser OAuth. Sign in from the agent that owns the connection; toolkitbox cannot complete OAuth for you.</td></tr>
+    <tr><td>A write was refused</td><td>The config contains comments that a normal rewrite would destroy. Use a comment-preserving format or set <code>TOOLKITBOX_ALLOW_COMMENT_STRIP=1</code> only when you accept losing comments.</td></tr>
+    <tr><td>Wrong tool attribution for a skill</td><td>On shared paths the native owner wins, and duplicates dedupe by path. Check the Skills tab and inspect the path.</td></tr>
+    <tr><td>Output has no color</td><td>Color is disabled when <code>NO_COLOR</code> is set or stdout is not a TTY; JSON mode is always plain.</td></tr>
+  </tbody>
+</table>
+
+<div class="doc-next"><a href="security.html">Next: safety and privacy model →</a><a href="faq.html">Read the FAQ</a></div>
+
+    </main>
+  </div>
+  <footer>
+    <div class="wrap">
+      <div class="footer-top">
+        <div>MIT License · Copyright 2026 Ambar Agrawal</div>
+        <div class="footer-links">
+          <a href="index.html">Home</a>
+          <a href="guides.html">Docs</a>
+          <a href="quickstart.html">Quickstart</a>
+          <a href="security.html">Safety</a>
+          <a href="privacy.html">Privacy</a>
+          <a href="https://github.com/ar4eve/toolkitbox">GitHub</a>
+          <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
+          <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
+        </div>
+      </div>
+      <div class="footer-bottom">toolkitbox v0.3.1 · local-first · no analytics, cookies, or local storage on this site</div>
+    </div>
+  </footer>
+  <script src="assets/site.js" defer></script>
+</body>
+</html>
