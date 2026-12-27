@@ -20,6 +20,9 @@ surface area.
 
 ## Next
 
+- Terms-aware catalog provider layer and a unified search overlay across the Official MCP Registry and skills.sh, with source badges, caching, attribution, and deep links for directories without open APIs
+- Agensi remote-server recipe and optional single-target preset (OAuth-only, one active agent per account, no payments or tool calls)
+- Gateway endpoint recipes and detection for MCPJungle, MCPHub, Toolport, and mcporter handoff; toolkitbox manages client configs, never the gateway process
 - Automated Homebrew tap and Scoop bucket updates from release checksums
 - Shell completions for bash, zsh, and fish
 - Richer demo assets and walkthroughs for GitHub Pages
@@ -36,6 +39,8 @@ surface area.
 ## Non-goals
 
 - Running or proxying MCP servers in the background
+- Hosting or scraping our own public registry index
+- Paid skill checkout, balances, or MCP tool execution
 - Cloud sync, telemetry, or accounts
 - Auto-installing or auto-running skills from remote sources without explicit
   user action

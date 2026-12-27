@@ -197,3 +197,29 @@ func TestInspectWheelScrollUsesSyncedViewport(t *testing.T) {
 		t.Fatal("mouse wheel did not scroll inspect viewport")
 	}
 }
+
+func TestLongSkillPreviewShowsEndInInspect(t *testing.T) {
+	m := graftFull(newScannedModel(t, func(home string) {
+		var b strings.Builder
+		b.WriteString("---\nname: long-skill\ndescription: long demo\n---\n# Long skill\n\n")
+		for i := 0; i < 120; i++ {
+			fmt.Fprintf(&b, "section %02d content for the preview\n\n", i)
+		}
+		b.WriteString("SKILL-END-MARKER\n")
+		writeFile(t, home+"/.claude/skills/long-skill/SKILL.md", b.String())
+	}))
+	m.width, m.height = 120, 40
+	m.activeTab = TabSkills
+	refs := m.filteredSkillRefs()
+	for i, r := range refs {
+		if m.sc.Skills()[r.idx].Name == "long-skill" {
+			m.sel[TabSkills] = i
+			break
+		}
+	}
+	um, _ := m.Update(keyMsg("i"))
+	m = um.(Model)
+	if !strings.Contains(m.inspectVP.GetContent(), "SKILL-END-MARKER") {
+		t.Fatal("inspect overlay truncated the markdown preview")
+	}
+}

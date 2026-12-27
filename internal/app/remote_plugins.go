@@ -178,7 +178,7 @@ func (m Model) pluginsView() string {
 		styles.PanelMeta.Render(truncatePlain(fmt.Sprintf("%d installed · read-only inventory · change via /plugin", len(plugins)), bodyW)),
 		"",
 	}
-	maxRows := m.height - 14
+	maxRows := m.height - 16
 	if maxRows < 3 {
 		maxRows = 3
 	}
@@ -186,9 +186,18 @@ func (m Model) pluginsView() string {
 	if m.pluginSel >= maxRows {
 		start = m.pluginSel - maxRows + 1
 	}
+	if start > len(plugins)-maxRows {
+		start = len(plugins) - maxRows
+	}
+	if start < 0 {
+		start = 0
+	}
 	end := start + maxRows
 	if end > len(plugins) {
 		end = len(plugins)
+	}
+	if start > 0 {
+		lines = append(lines, styles.PanelMeta.Render(fmt.Sprintf("  ↑ %d more above", start)))
 	}
 	for i := start; i < end; i++ {
 		p := plugins[i]
@@ -204,6 +213,9 @@ func (m Model) pluginsView() string {
 		} else {
 			lines = append(lines, styles.DialogContent.Render(truncatePlain("  "+label, bodyW)))
 		}
+	}
+	if end < len(plugins) {
+		lines = append(lines, styles.PanelMeta.Render(fmt.Sprintf("  ↓ %d more below", len(plugins)-end)))
 	}
 	if m.pluginSel >= 0 && m.pluginSel < len(plugins) {
 		p := plugins[m.pluginSel]

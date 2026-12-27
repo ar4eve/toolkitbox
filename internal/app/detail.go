@@ -497,9 +497,6 @@ func detailMCP(m Model, idx, w int) []string {
 			lines = append(lines, kv("Env "+k, secrets.Mask(v), w)...)
 			continue
 		}
-		if len([]rune(v)) > 60 {
-			v = string([]rune(v)[:57]) + "…"
-		}
 		lines = append(lines, kv("Env "+k, v, w)...)
 	}
 	if s.Drift {
@@ -605,7 +602,9 @@ func detailError(m Model, idx, w int) []string {
 // file with glamour (frontmatter stripped, failures silent). The side
 // pane slices overflow; the inspect overlay scrolls the full preview.
 func skillPreview(path string, w int) []string {
-	prev := scanner.RenderMarkdownPreview(path, w, 30, styles.IsDark())
+	// Render the whole markdown body; the side pane slices it, while the
+	// inspect overlay scrolls through every line.
+	prev := scanner.RenderMarkdownPreview(path, w, 0, styles.IsDark())
 	if prev == "" {
 		return nil
 	}

@@ -18,28 +18,27 @@ var previewCache = struct {
 }{entries: map[previewKey]string{}}
 
 type previewKey struct {
-	path  string
-	mtime time.Time
-	width int
-	dark  bool
+	path     string
+	mtime    time.Time
+	width    int
+	maxLines int
+	dark     bool
 }
 
 // RenderMarkdownPreview renders the body of the markdown file at path
-// (YAML frontmatter stripped, capped to maxLines) with glamour at the
-// given wrap width. Failures return "" — callers keep their About line
-// and skip the preview section.
+// (YAML frontmatter stripped, capped to maxLines when > 0) with glamour
+// at the given wrap width. A non-positive maxLines renders the full body
+// so the inspect overlay never hides the rest of a long SKILL.md.
+// Failures return "" and callers keep their About line.
 func RenderMarkdownPreview(path string, width, maxLines int, dark bool) string {
 	if width < 20 {
 		width = 20
-	}
-	if maxLines < 1 {
-		maxLines = 1
 	}
 	fi, err := os.Stat(path)
 	if err != nil {
 		return ""
 	}
-	key := previewKey{path: path, mtime: fi.ModTime(), width: width, dark: dark}
+	key := previewKey{path: path, mtime: fi.ModTime(), width: width, maxLines: maxLines, dark: dark}
 	previewCache.Lock()
 	if out, ok := previewCache.entries[key]; ok {
 		previewCache.Unlock()
@@ -66,7 +65,7 @@ func renderMarkdownPreview(path string, width, maxLines int, dark bool) string {
 	for len(lines) > 0 && strings.TrimSpace(lines[0]) == "" {
 		lines = lines[1:]
 	}
-	if len(lines) > maxLines {
+	if maxLines > 0 && len(lines) > maxLines {
 		lines = lines[:maxLines]
 	}
 	body = strings.Join(lines, "\n")

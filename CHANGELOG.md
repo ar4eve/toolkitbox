@@ -6,6 +6,25 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-27
+
+### Fixed
+
+- Skill and agent inspect overlays now render the full `SKILL.md` body instead
+  of silently cutting the markdown preview to 30 lines; preview caching keys
+  include the line limit.
+- Non-secret env values are no longer truncated at 60 characters in details;
+  long values wrap and the inspect overlay scrolls.
+- Claude plugin inventory windows around the selected plugin with above and
+  below indicators instead of clipping silently.
+
+### Documentation
+
+- Added `docs/catalog-integrations.md`: catalog and gateway details:
+  MCP registries and directories, skill marketplaces, gateways, and config
+  managers, with a terms-aware catalog provider recommendation and explicit
+  non-goals. Added a Pages card and roadmap entries from the findings.
+
 ## [0.2.4] - 2026-12-27
 
 ### Fixed
@@ -152,7 +171,8 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.5
 [0.2.4]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.4
 [0.2.3]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.3
 [0.2.2]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.2.2
