@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -48,6 +48,87 @@ jobs:
         run: go test -race ./...
       - name: Vet
         run: go vet ./...
+
+
+  # macOS hosted runners can be unavailable for long periods and GitHub cancels
+  # queued jobs after ~15 minutes. Prefer the Intel pool and gate results so a
+  # capacity cancellation is visible but does not fail the workflow. Real macOS
+  # build or test failures still fail the gate.
+  build-macos:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - name: Install dependencies
+        run: go mod download
+      - name: Build
+        run: go build -o toolkitbox .
+      - name: Cross-compile arm64 binary
+        run: GOOS=darwin GOARCH=arm64 go build -o toolkitbox-arm64 .
+      - name: Verify binary
+        shell: bash
+        run: ls -la toolkitbox*
+
+  test-macos:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - name: Run tests
+        run: go test -v ./...
+      - name: Run tests with race detector
+        run: go test -race ./...
+      - name: Vet
+        run: go vet ./...
+
+  macos-result:
+    name: macos-result
+    if: always()
+    needs: [build-macos, test-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check macOS results and runner availability
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.run_id }}
+          BUILD_RESULT: ${{ needs.build-macos.result }}
+          TEST_RESULT: ${{ needs.test-macos.result }}
+        run: |
+          echo "build-macos=$BUILD_RESULT test-macos=$TEST_RESULT"
+          for r in "$BUILD_RESULT" "$TEST_RESULT"; do
+            case "$r" in
+              failure|skipped) echo "macOS job ended with $r"; exit 1 ;;
+            esac
+          done
+          if [ "$BUILD_RESULT" = "cancelled" ] || [ "$TEST_RESULT" = "cancelled" ]; then
+            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" --paginate)
+            cancelled_after_start=$(printf '%s' "$jobs" | jq '[.jobs[] | select((.name == "build-macos" or .name == "test-macos") and .conclusion == "cancelled" and .runner_id != 0)] | length')
+            cancelled_before_start=$(printf '%s' "$jobs" | jq '[.jobs[] | select((.name == "build-macos" or .name == "test-macos") and .conclusion == "cancelled" and .runner_id == 0)] | length')
+            if [ "$cancelled_after_start" != "0" ]; then
+              echo "A macOS job was cancelled after a runner started; treating as failure"
+              exit 1
+            fi
+            if [ "$cancelled_before_start" != "0" ]; then
+              echo "::warning title=macOS runner unavailable::GitHub did not assign a macOS runner before the queue timeout. macOS build and tests were not verified for this run."
+              exit 0
+            fi
+            echo "macOS job cancelled without runner details"
+            exit 1
+          fi
+          if [ "$BUILD_RESULT" = "success" ] && [ "$TEST_RESULT" = "success" ]; then
+            exit 0
+          fi
+          echo "Unexpected macOS result combination"
+          exit 1
 
   test-windows:
     runs-on: windows-latest
