@@ -279,3 +279,19 @@ body.is-home .theme-toggle { display: none; }
 .agent-setup { display: block; }
 .agent-setup .cmd-row { margin-top: 14px; align-items: flex-start; }
 .agent-prompt pre { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 72px; }
+
+.release-kicker { font-family: var(--mono); font-size: 12px; color: var(--teal); margin: 0 0 6px; }
+.release-list { margin: 8px 0 0; padding-left: 18px; color: var(--muted); font-size: 14px; max-width: 58ch; }
+.release-list li { margin: 4px 0; }
+.support.release-card .cta { display: flex; flex-wrap: wrap; gap: 10px; }
+.docs-main .release { border-top: 1px solid var(--line); padding-top: 26px; margin-top: 28px; }
+.docs-main .release:first-of-type { border-top: 0; margin-top: 8px; padding-top: 0; }
+.release-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.docs-main .release-head h2 { margin: 0; font-size: 26px; }
+.release-date { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.release-badge { font-family: var(--mono); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--teal); border: 1px solid var(--teal-line); border-radius: 999px; padding: 2px 8px; }
+.docs-main h3.release-cat { margin: 20px 0 4px; font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--teal); }
+.docs-main .release ul { margin: 6px 0 14px; }
+.docs-main .release li { color: var(--muted); font-size: 15px; line-height: 1.65; margin: 6px 0; }
+.release-links { font-family: var(--mono); font-size: 12px; margin-top: 10px; }
+.release-links a { color: var(--teal); }

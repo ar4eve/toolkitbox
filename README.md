@@ -138,7 +138,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.8.1 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.8.2 --dir /usr/local/bin
 ```
 
 ### Prebuilt binaries
@@ -196,15 +196,15 @@ scoop install toolkitbox
 Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.8.1/toolkitbox_0.8.1_amd64.deb
-sudo dpkg -i toolkitbox_0.8.1_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.8.2/toolkitbox_0.8.2_amd64.deb
+sudo dpkg -i toolkitbox_0.8.2_amd64.deb
 ```
 
 Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.8.1/toolkitbox-0.8.1-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.8.1-1.x86_64.rpm
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.8.2/toolkitbox-0.8.2-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.8.2-1.x86_64.rpm
 ```
 
 ### Go install
@@ -282,7 +282,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 
 # Pin a specific release
 curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh \
-  | sh -s -- --version v0.8.1
+  | sh -s -- --version v0.8.2
 
 # Go install (Go 1.26.12+)
 go install github.com/ar4eve/toolkitbox@latest
@@ -326,7 +326,7 @@ Format notes:
 ## Documentation
 
 - [Roadmap](ROADMAP.md)
-- [Changelog](CHANGELOG.md)
+- [Changelog](CHANGELOG.md) · [site changelog](https://ar4eve.github.io/toolkitbox/changelog.html)
 - [Contributing guide](CONTRIBUTING.md)
 - [Security policy](SECURITY.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)

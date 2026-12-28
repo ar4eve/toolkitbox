@@ -8,7 +8,7 @@
   <meta name="description" content="How toolkitbox handles config writes, backups, undo, secrets, probes, remote skills, catalog network access, and AI explainer privacy.">
   <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/security.html">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/site.css?v=20261227-theme">
+  <link rel="stylesheet" href="assets/site.css?v=20261228-changelog">
   <meta name="theme-color" content="#0b0f14">
 </head>
 <body>
@@ -32,7 +32,7 @@
         <a href="guides.html">Docs home</a><a href="quickstart.html">Quickstart</a><a href="security.html" aria-current="page">Safety and privacy</a><a href="catalog.html">Catalog and gateways</a><a href="faq.html">FAQ</a><a href="privacy.html">Privacy policy</a>
         <div class="docs-ext">
           <a href="https://github.com/ar4eve/toolkitbox#readme">README</a>
-          <a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">Changelog</a>
+          <a href="changelog.html">Changelog</a>
           <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
           <a href="https://github.com/ar4eve/toolkitbox/blob/main/docs/ai-assistant.md">AI design</a>
         </div>
@@ -97,7 +97,7 @@
 <h2>Capability summaries</h2>
 <p>Inspect and <code>audit --json</code> include a plain-language capability card for each MCP definition: local process (not sandboxed), remote host, environment and header key names, referenced path arguments, tool allow/deny scope, and review notes such as plaintext credentials, plain HTTP, unpinned packages, or broad tool exposure. Values, tokens, and header contents never appear in the summary.</p>
 
-<h2>Release integrity</h2>
+<h2 id="release-integrity">Release integrity</h2>
 <p>Tag-triggered releases run tests, build binaries and Linux packages, verify the nfpm download against a pinned SHA-256 checksum, and create GitHub build provenance attestations for the binaries, packages, checksums, and install script. Verify downloaded files with both checksums and provenance:</p>
 <div class="code-block"><pre id="sec-verify">sha256sum -c checksums.txt --ignore-missing
 gh attestation verify toolkitbox-darwin-arm64 --repo ar4eve/toolkitbox</pre><button class="copy" data-copy="sec-verify" type="button">Copy</button></div>
@@ -136,12 +136,13 @@ gh attestation verify toolkitbox-darwin-arm64 --repo ar4eve/toolkitbox</pre><but
           <a href="quickstart.html">Quickstart</a>
           <a href="security.html">Safety</a>
           <a href="privacy.html">Privacy</a>
+          <a href="changelog.html">Changelog</a>
           <a href="https://github.com/ar4eve/toolkitbox">GitHub</a>
           <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
           <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
         </div>
       </div>
-      <div class="footer-bottom">toolkitbox v0.8.1 · local-first · no analytics, cookies, or local storage on this site</div>
+      <div class="footer-bottom">toolkitbox v0.8.2 · local-first · no analytics, cookies, or local storage on this site</div>
     </div>
   </footer>
   <script src="assets/site.js?v=20261227-theme" defer></script>

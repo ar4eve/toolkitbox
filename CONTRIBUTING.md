@@ -106,9 +106,24 @@ is skipped and the manifests must be refreshed with
 `python3 scripts/update_packaging.py <version> checksums.txt` and pushed.
 
 Release notes are extracted from the matching `CHANGELOG.md` section by
-`scripts/changelog_section.py`. A post-release smoke job verifies clean
-installs through `install.sh`, Homebrew, and Scoop, and checks both manifests
-against the release checksums with `scripts/smoke_packaging.py`.
+`scripts/release_notes.py` and include a Full Changelog compare link plus docs,
+updating, and verification links. Use `Added`, `Changed`, `Fixed`, `Security`,
+`Documentation`, and `Internal` sections; keep CI, release tooling, and test
+fixture changes under `Internal`.
+
+Before tagging a release:
+
+1. Update `CHANGELOG.md` with the new version section and date.
+2. Generate the site changelog and homepage latest-release card:
+   `python3 scripts/generate_changelog_page.py`.
+3. Run `python3 scripts/generate_changelog_page.py --check` and
+   `python3 scripts/test_release_notes.py`.
+4. Tag with a `vX.Y.Z` tag. The workflow sets the release title to
+   `Toolkitbox vX.Y.Z`.
+
+A post-release smoke job verifies clean installs through `install.sh`,
+Homebrew, and Scoop, and checks both manifests against the release checksums
+with `scripts/smoke_packaging.py`.
 
 After a release, verify the published attestation and confirm the release
-notes, packaging manifests, and smoke checks.
+notes, generated changelog page, packaging manifests, and smoke checks.

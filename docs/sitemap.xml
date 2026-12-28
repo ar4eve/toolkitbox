@@ -13,6 +13,12 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://ar4eve.github.io/toolkitbox/changelog.html</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
     <loc>https://ar4eve.github.io/toolkitbox/quickstart.html</loc>
     <lastmod>2026-12-27</lastmod>
     <changefreq>monthly</changefreq>

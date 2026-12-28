@@ -29,6 +29,11 @@ jobs:
       - name: Install dependencies
         run: go mod download
 
+      - name: Release tooling tests
+        run: |
+          python3 scripts/test_release_notes.py
+          python3 scripts/generate_changelog_page.py --check
+
       - name: Test
         run: go test ./...
 
@@ -115,7 +120,7 @@ jobs:
           update_repo scoop-toolkitbox "$PACKAGING_SCOOP_DEPLOY_KEY" packaging/scoop/toolkitbox.json bucket/toolkitbox.json
 
       - name: Prepare release notes
-        run: python3 scripts/changelog_section.py "${GITHUB_REF_NAME#v}" > release-notes.md
+        run: python3 scripts/release_notes.py "${GITHUB_REF_NAME#v}" > release-notes.md
 
       - name: Create Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
@@ -131,6 +136,7 @@ jobs:
             toolkitbox-*.rpm
             checksums.txt
             scripts/install.sh
+          name: Toolkitbox ${{ github.ref_name }}
           body_path: release-notes.md
           draft: false
           generate_release_notes: false

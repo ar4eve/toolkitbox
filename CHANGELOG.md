@@ -2,13 +2,30 @@
 
 All notable changes to Toolkitbox are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and releases use
-[Semantic Versioning](https://semver.org/).
+[Semantic Versioning](https://semver.org/). Sections used here are Added,
+Changed, Fixed, Security, Documentation, and Internal; `Internal` covers CI,
+release tooling, and test fixtures that do not change user-facing behavior.
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-28
+
+### Added
+
+- Generated `changelog.html` page on the documentation site, plus a
+  latest-release card on the homepage, generated from this changelog.
+
+### Changed
+
+- Release notes now use a consistent `Toolkitbox vX.Y.Z` title, include a
+  `Full Changelog` compare link, and link to updating and release-verification
+  docs. CI and release-tooling changes are grouped under `Internal`.
+- Backfilled GitHub Release notes for earlier versions from `CHANGELOG.md` and
+  removed the unused `.github/release.yml` auto-category configuration.
+
 ## [0.8.1] - 2026-12-28
 
-### Fixed
+### Internal
 
 - Fixed the Windows CI version smoke check to invoke the built `toolkitbox`
   executable using its actual output path.
@@ -36,12 +53,6 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Recent catalog searches (`toolkitbox catalog recent` and the TUI Recent tab)
   and richer offline browsing: `ctrl+o` toggles offline mode in the TUI, and an
   empty-query offline search browses cached items from recent searches.
-- Release automation: release notes come from the matching CHANGELOG section,
-  Homebrew and Scoop updates use per-repo deploy keys, and a post-release smoke
-  job tests install.sh, Homebrew, Scoop, and manifest checksum validation.
-- Sanitized adapter fixtures for JSONC comments and Windows paths, Goose YAML
-  comments/mixed shapes, OpenCode V2 array/env configs, Zed mixed local/remote
-  servers, and commented Codex TOML.
 - First-run polish: `doctor` reports bundled skill status and more actionable
   next steps; welcome and empty states surface agent setup and catalog
   providers.
@@ -51,6 +62,15 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Legacy Zed `context_servers` command-map env values are preserved instead of
   being overwritten by the top-level env merge.
 
+### Internal
+
+- Release automation: release notes come from the matching CHANGELOG section,
+  Homebrew and Scoop updates use per-repo deploy keys, and a post-release smoke
+  job tests install.sh, Homebrew, Scoop, and manifest checksum validation.
+- Sanitized adapter fixtures for JSONC comments and Windows paths, Goose YAML
+  comments/mixed shapes, OpenCode V2 array/env configs, Zed mixed local/remote
+  servers, and commented Codex TOML.
+
 ## [0.7.0] - 2026-12-28
 
 ### Added
@@ -59,15 +79,9 @@ All notable changes to Toolkitbox are documented here. The format follows
   detail, `toolkitbox audit --json`, and human audit output. Summaries report
   local process, remote hosts, environment/header key names, path arguments,
   tool allow/deny scope, and review notes without exposing secret values.
-- Host service seams (`internal/system`) for filesystem, clock, HTTP, process
-  execution, environment, and home resolution, with in-memory fakes and
-  deterministic probe tests.
 - Incremental config parsing: unchanged files reuse their decoded snapshot by
   SHA-256 content digest; edits and malformed files update the cache, with
   hit/miss stats exposed for tests.
-- Model-based safety tests driven by randomized sync, toggle, undo, and redo
-  sequences, checking unknown-field preservation, backups, valid JSON, and
-  exact byte restoration.
 - Agent-first onboarding prompt for `skills/toolkitbox/SKILL.md` in README,
   Quickstart, the website, and `llms.txt`.
 
@@ -77,19 +91,19 @@ All notable changes to Toolkitbox are documented here. The format follows
   pruning. Previously, more than ten edits to one config could let retention
   delete a backup still needed by an in-session undo.
 
+### Internal
+
+- Host service seams (`internal/system`) for filesystem, clock, HTTP, process
+  execution, environment, and home resolution, with in-memory fakes and
+  deterministic probe tests.
+- Model-based safety tests driven by randomized sync, toggle, undo, and redo
+  sequences, checking unknown-field preservation, backups, valid JSON, and
+  exact byte restoration.
+
 ## [0.6.0] - 2026-12-27
 
 ### Added
 
-- Windows CI now runs the cross-platform config/settings/secrets/styles/audit
-  packages plus scanner adapter, catalog, and managed-copy fallback tests.
-- New adapter round-trip test toggles each adapter that has a disable
-  convention off and on, preserving an unknown top-level config field and using
-  a spaced Unicode home path.
-- Parser and secret helper fuzz tests (`FuzzDecodeConfig`, `FuzzJSONHelpers`,
-  `FuzzSecretsHelpers`) with a short fuzz smoke step in CI.
-- CI dependency-license check via `go-licenses` with an explicit permissive
-  allowlist.
 - Release binaries, Linux packages, checksums, and install script now receive
   GitHub build provenance attestations; the nfpm download is verified against a
   pinned SHA-256 checksum before execution.
@@ -101,6 +115,18 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Added release verification instructions to README and the docs security page,
   updating guidance in README/Quickstart/FAQ, and maintainer release setup notes
   in CONTRIBUTING. Refreshed ROADMAP.
+
+### Internal
+
+- Windows CI now runs the cross-platform config/settings/secrets/styles/audit
+  packages plus scanner adapter, catalog, and managed-copy fallback tests.
+- New adapter round-trip test toggles each adapter that has a disable
+  convention off and on, preserving an unknown top-level config field and using
+  a spaced Unicode home path.
+- Parser and secret helper fuzz tests (`FuzzDecodeConfig`, `FuzzJSONHelpers`,
+  `FuzzSecretsHelpers`) with a short fuzz smoke step in CI.
+- CI dependency-license check via `go-licenses` with an explicit permissive
+  allowlist.
 
 ## [0.5.0] - 2026-12-27
 
@@ -130,14 +156,17 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Catalog search now queries providers concurrently with per-provider timeouts
   and adds `--offline` mode, which returns cached results only and reports a
   per-source error when no cache exists.
-- Expanded adapter tests: every supported adapter is checked with a spaced and
-  Unicode home path while preserving an unknown top-level config field through
-  canonical sync and undo.
 
 ### Documentation
 
 - Refreshed `ROADMAP.md` and docs pages for catalog offline mode, Windows
   managed-copy skill sync, and support bundles.
+
+### Internal
+
+- Expanded adapter tests: every supported adapter is checked with a spaced and
+  Unicode home path while preserving an unknown top-level config field through
+  canonical sync and undo.
 
 ## [0.3.1] - 2026-12-27
 
@@ -353,7 +382,8 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.8.2...HEAD
+[0.8.2]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.2
 [0.8.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.1
 [0.8.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.0
 [0.7.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.7.0

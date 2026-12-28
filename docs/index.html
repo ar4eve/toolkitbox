@@ -8,7 +8,7 @@
   <meta name="description" content="Toolkitbox is a free, open-source app that shows what your AI coding tools have set up, spots problems early, and helps you fix them safely. Works with 26 tools. No account, no tracking.">
   <link rel="canonical" href="https://ar4eve.github.io/toolkitbox/">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="assets/site.css?v=20261227-theme">
+  <link rel="stylesheet" href="assets/site.css?v=20261228-changelog">
   <meta name="theme-color" content="#0b0f14">
   <meta property="og:title" content="Toolkitbox: one safe place for your AI coding tools">
   <meta property="og:description" content="See what each AI coding tool has set up, spot problems early, and fix them safely with backups and one-key undo. Free and open source.">
@@ -43,7 +43,7 @@
   <main id="main" class="wrap">
     <section class="hero" id="top">
       <div>
-        <div class="eyebrow">Free and open source · Works offline · v0.8.1</div>
+        <div class="eyebrow">Free and open source · Works offline · v0.8.2</div>
         <h1>One safe place for all your AI coding tools.</h1>
         <p class="lede">
           Toolkitbox shows what each AI coding assistant has set up, points out
@@ -74,6 +74,26 @@
           </span>
         </figcaption>
       </figure>
+    </section>
+
+    <section class="section" id="latest-release">
+<!-- LATEST-RELEASE:START -->
+      <div class="support release-card">
+        <div>
+          <p class="release-kicker">Latest release · v0.8.2 · 2026-12-28</p>
+          <h2>What changed in v0.8.2</h2>
+          <ul class="release-list">
+            <li>Generated <code>changelog.html</code> page on the documentation site, plus a latest-release card on the homepage, generated from this changelog.</li>
+            <li>Release notes now use a consistent <code>Toolkitbox vX.Y.Z</code> title, include a <code>Full Changelog</code> compare link, and link to updating and release-verification docs. CI and release-tooling changes are grouped under <code>Internal</code>.</li>
+            <li>Backfilled GitHub Release notes for earlier versions from <code>CHANGELOG.md</code> and removed the unused <code>.github/release.yml</code> auto-category configuration.</li>
+          </ul>
+        </div>
+        <div class="cta">
+          <a class="btn btn-primary" href="changelog.html#v0.8.2">Read release notes</a>
+          <a class="btn" href="https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.2">Download v0.8.2</a>
+        </div>
+      </div>
+<!-- LATEST-RELEASE:END -->
     </section>
 
     <section class="section" id="what">
@@ -175,7 +195,7 @@
             <pre id="cmd-unix">curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh</pre>
             <button class="copy" data-copy="cmd-unix" type="button">Copy</button>
           </div>
-          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying the download. Pass <code>--version v0.8.1 --dir /usr/local/bin</code> to customize.</p>
+          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying the download. Pass <code>--version v0.8.2 --dir /usr/local/bin</code> to customize.</p>
         </div>
         <div class="tab-panel" data-panel="brew">
           <div class="cmd-row">
@@ -195,12 +215,12 @@ scoop install toolkitbox</pre>
         <div class="tab-panel" data-panel="linuxpkg">
           <div class="cmd-row">
             <pre id="cmd-linuxpkg"># Debian / Ubuntu amd64
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.8.1/toolkitbox_0.8.1_amd64.deb
-sudo dpkg -i toolkitbox_0.8.1_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.8.2/toolkitbox_0.8.2_amd64.deb
+sudo dpkg -i toolkitbox_0.8.2_amd64.deb
 
 # Fedora / RHEL x86_64
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.8.1/toolkitbox-0.8.1-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.8.1-1.x86_64.rpm</pre>
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.8.2/toolkitbox-0.8.2-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.8.2-1.x86_64.rpm</pre>
             <button class="copy" data-copy="cmd-linuxpkg" type="button">Copy</button>
           </div>
           <p class="platform-note">arm64 packages are published as <code>_arm64.deb</code> and <code>.aarch64.rpm</code>.</p>
@@ -408,7 +428,7 @@ make build
           <p>Complete install notes, command reference, supported tools, and architecture for contributors.</p>
         </div>
         <div class="card">
-          <h3><a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">Changelog</a></h3>
+          <h3><a href="changelog.html">Changelog</a></h3>
           <p>What changed in each release, including the latest version.</p>
         </div>
         <div class="card">
@@ -463,13 +483,14 @@ make build
           <a href="security.html">Safety</a>
           <a href="faq.html">FAQ</a>
           <a href="privacy.html">Privacy</a>
+          <a href="changelog.html">Changelog</a>
           <a href="https://github.com/ar4eve/toolkitbox">GitHub</a>
           <a href="https://github.com/ar4eve/toolkitbox/releases">Releases</a>
           <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
         </div>
       </div>
       <div class="footer-bottom">
-        toolkitbox v0.8.1 · local-first · no analytics, cookies, or local storage on this site ·
+        toolkitbox v0.8.2 · local-first · no analytics, cookies, or local storage on this site ·
         <a href="https://github.com/ar4eve/toolkitbox/releases" aria-label="Toolkitbox release downloads"><img src="https://img.shields.io/github/downloads/ar4eve/toolkitbox/total?label=release%20downloads&color=0F766E" alt="Release downloads" height="18"></a>
       </div>
     </div>
@@ -482,7 +503,7 @@ make build
     "name": "Toolkitbox",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "macOS, Linux, Windows",
-    "softwareVersion": "0.8.1",
+    "softwareVersion": "0.8.2",
     "license": "https://www.apache.org/licenses/LICENSE-2.0",
     "url": "https://ar4eve.github.io/toolkitbox/",
     "downloadUrl": "https://github.com/ar4eve/toolkitbox/releases",
