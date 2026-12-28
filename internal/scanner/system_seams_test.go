@@ -50,7 +50,7 @@ func TestProbeServerDetailedWithFakeServices(t *testing.T) {
 func TestScanCacheHitsAndInvalidates(t *testing.T) {
 	home := t.TempDir()
 	fs := system.NewMemoryFS()
-	path := home + "/.cursor/mcp.json"
+	path := config.FindToolByName("cursor").GetMCPServersPath(home)
 	fs.SetFile(path, `{"mcpServers":{"one":{"command":"npx","args":["-y","one@1.0.0"]}},"keep":"me"}`)
 	sc := NewWithSystem(home, system.System{FS: fs})
 	if err := sc.ScanAll(); err != nil {
