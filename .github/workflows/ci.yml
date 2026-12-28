@@ -29,6 +29,13 @@ jobs:
       - name: Verify binary
         shell: bash
         run: ls -la toolkitbox*
+      - name: Verify version command on Windows
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = (& .\toolkitbox.exe --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $out -ne "toolkitbox dev") { throw "unexpected version output: $out" }
 
   test:
     strategy:

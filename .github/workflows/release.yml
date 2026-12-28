@@ -202,5 +202,17 @@ jobs:
           }
           scoop bucket add toolkitbox https://github.com/ar4eve/scoop-toolkitbox
           scoop install toolkitbox
-          $out = (toolkitbox --version).Trim()
-          if ($out -ne "toolkitbox $v") { throw "version mismatch: $out" }
+          $shim = Join-Path $env:USERPROFILE "scoop\shims\toolkitbox.exe"
+          if (-not (Test-Path $shim)) { throw "scoop shim missing: $shim" }
+          $stdout = Join-Path $env:TEMP "toolkitbox-version.txt"
+          $stderr = Join-Path $env:TEMP "toolkitbox-version.err"
+          $proc = Start-Process -FilePath $shim -ArgumentList "--version" -NoNewWindow -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if (-not $proc.WaitForExit(120000)) {
+            $proc.Kill()
+            throw "toolkitbox --version timed out"
+          }
+          $out = (Get-Content -Raw $stdout).Trim()
+          if ($proc.ExitCode -ne 0 -or $out -ne "toolkitbox $v") {
+            $err = if (Test-Path $stderr) { Get-Content -Raw $stderr } else { "" }
+            throw "version mismatch: exit=$($proc.ExitCode) out=$out err=$err"
+          }
