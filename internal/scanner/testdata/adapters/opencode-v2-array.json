@@ -1,0 +1,23 @@
+{
+  "mcp": {
+    "servers": {
+      "filesystem": {
+        "type": "local",
+        "command": ["npx", "-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\Alice\\Projects"],
+        "environment": {
+          "WORKSPACE_ROOT": "C:\\Users\\Alice\\Projects"
+        },
+        "enabled": true
+      },
+      "docs": {
+        "type": "remote",
+        "url": "https://mcp.example.test/mcp",
+        "headers": {
+          "Authorization": "Bearer ${DEMO_DOCS_TOKEN}"
+        },
+        "enabled": false
+      }
+    }
+  },
+  "keep": "me"
+}

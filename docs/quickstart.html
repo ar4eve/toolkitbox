@@ -66,7 +66,7 @@
     <tr><td><code>space</code></td><td>Toggle the selected item (asks for confirmation)</td></tr>
     <tr><td><code>S</code> / <code>ctrl+s</code></td><td>Preview / apply canonical sync</td></tr>
     <tr><td><code>u</code></td><td>Undo the last change</td></tr>
-    <tr><td><code>K</code></td><td>Catalog search: MCP Registry, skills.sh, and external links</td></tr>
+    <tr><td><code>K</code></td><td>Catalog search: MCP Registry, Docker, GitHub, skills.sh, recent searches, and external links</td></tr>
     <tr><td><code>B</code></td><td>skills.sh marketplace</td></tr>
     <tr><td><code>,</code></td><td>Settings: theme, appearance, AI, probes, backups</td></tr>
     <tr><td><code>?</code></td><td>Full help, scrollable with the wheel</td></tr>
@@ -96,9 +96,12 @@ toolkitbox support-bundle         # redacted JSON diagnostic report</pre><button
 <p>Catalog search:</p>
 <div class="code-block"><pre id="qs-catalog">toolkitbox catalog sources
 toolkitbox catalog search filesystem
+toolkitbox catalog search filesystem --source docker-mcp --json
+toolkitbox catalog search filesystem --source github-mcp --json
 toolkitbox catalog search code-review --source skills.sh
 toolkitbox catalog search --source links
-toolkitbox catalog search filesystem --offline   # cached results only</pre><button class="copy" data-copy="qs-catalog" type="button">Copy</button></div>
+toolkitbox catalog search filesystem --offline   # cached results only
+toolkitbox catalog recent --json                  # recent cached queries</pre><button class="copy" data-copy="qs-catalog" type="button">Copy</button></div>
 <p>Safe mutation flow (always preview first):</p>
 <div class="code-block"><pre id="qs-sync">toolkitbox --sync-canonical --dry-run --diff --json
 toolkitbox --sync-canonical --tools claude,cursor
@@ -122,12 +125,12 @@ toolkitbox restore <id></pre><button class="copy" data-copy="qs-sync" type="butt
 </table>
 <p>There is no apt or dnf repository, so <code>apt upgrade</code> and <code>dnf upgrade</code> will not update toolkitbox automatically. The install script replaces the binary in place after checksum verification; it does not keep the previous binary for rollback. Homebrew and Scoop upgrades appear after the tap and bucket manifests are updated for a release.</p>
 <div class="code-block"><pre id="qs-update">curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.7.0
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.8.0
 go install github.com/ar4eve/toolkitbox@latest
 toolkitbox --version</pre><button class="copy" data-copy="qs-update" type="button">Copy</button></div>
 
 <h2 id="agent">7. Use with your coding agent</h2>
-<p>Toolkitbox ships a first-party skill with read-only checks, safe mutation patterns, and rules that keep secret values out of logs. Paste this prompt into Claude Code, Codex, Cursor, or another coding agent:</p>
+<p>Toolkitbox ships a first-party skill with read-only checks, safe mutation patterns, and rules that keep secret values out of logs. Install it with <code>toolkitbox agent setup --agent claude</code> (use <code>--dry-run</code> to preview conflicts), or paste this prompt into Claude Code, Codex, Cursor, or another coding agent:</p>
 <div class="code-block"><pre id="qs-agent-prompt">Set up Toolkitbox from https://github.com/ar4eve/toolkitbox and read its skill at https://raw.githubusercontent.com/ar4eve/toolkitbox/main/skills/toolkitbox/SKILL.md before making any changes.</pre><button class="copy" data-copy="qs-agent-prompt" type="button">Copy</button></div>
 <p>Agents are told to start with <code>toolkitbox --json</code> or <code>toolkitbox audit --json</code>, prefer <code>--dry-run</code>, ask before health probes, and avoid hand-editing client configs when canonical sync can do it safely.</p>
 
@@ -164,7 +167,7 @@ toolkitbox --version</pre><button class="copy" data-copy="qs-update" type="butto
           <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
         </div>
       </div>
-      <div class="footer-bottom">toolkitbox v0.7.0 · local-first · no analytics, cookies, or local storage on this site</div>
+      <div class="footer-bottom">toolkitbox v0.8.0 · local-first · no analytics, cookies, or local storage on this site</div>
     </div>
   </footer>
   <script src="assets/site.js?v=20261227-theme" defer></script>

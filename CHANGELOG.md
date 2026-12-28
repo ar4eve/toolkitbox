@@ -6,6 +6,41 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-28
+
+### Added
+
+- `toolkitbox agent prompt` and `toolkitbox agent setup [--agent name]`
+  commands for agent onboarding. Setup installs the embedded first-party skill
+  through the skill scanner with conflict preview, canonical snapshots,
+  backups, client sync, and undo/restore history.
+- Remote skill trust review before writing: SHA-256 digest, declared tool
+  permissions, and local scans for prompt injection, dangerous commands,
+  scripts/hooks, and network access. The TUI requires an explicit `y` after
+  review; CLI imports require `--trust` (use `--dry-run` to inspect). Origin
+  sidecars record trust level and signals.
+- Docker MCP Catalog and GitHub MCP Registry catalog providers alongside the
+  Official MCP Registry and skills.sh. Docker uses the public OCI catalog
+  artifact (remote entries installable; local images require Docker MCP
+  Toolkit); GitHub reads public github.com/mcp metadata and links to repos.
+- Recent catalog searches (`toolkitbox catalog recent` and the TUI Recent tab)
+  and richer offline browsing: `ctrl+o` toggles offline mode in the TUI, and an
+  empty-query offline search browses cached items from recent searches.
+- Release automation: release notes come from the matching CHANGELOG section,
+  Homebrew and Scoop updates use per-repo deploy keys, and a post-release smoke
+  job tests install.sh, Homebrew, Scoop, and manifest checksum validation.
+- Sanitized adapter fixtures for JSONC comments and Windows paths, Goose YAML
+  comments/mixed shapes, OpenCode V2 array/env configs, Zed mixed local/remote
+  servers, and commented Codex TOML.
+- First-run polish: `doctor` reports bundled skill status and more actionable
+  next steps; welcome and empty states surface agent setup and catalog
+  providers.
+
+### Fixed
+
+- Legacy Zed `context_servers` command-map env values are preserved instead of
+  being overwritten by the top-level env merge.
+
 ## [0.7.0] - 2026-12-28
 
 ### Added
@@ -308,7 +343,8 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.0
 [0.7.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.7.0
 [0.6.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.6.0
 [0.5.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.5.0

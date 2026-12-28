@@ -16,6 +16,15 @@ type remoteSkillDoneMsg struct {
 	err    error
 }
 
+type remoteSkillFetchedMsg struct {
+	server  string
+	skill   string
+	content string
+	uri     string
+	trust   scanner.SkillTrustReport
+	err     error
+}
+
 // openRemoteSkills opens the Skills-over-MCP import picker for the selected
 // server's cached probe result. Import is always explicit and origin-scoped.
 func (m *Model) openRemoteSkills() {
@@ -40,6 +49,12 @@ func (m *Model) openRemoteSkills() {
 	}
 	m.remoteSkillServer = srv
 	m.remoteSkillSel = 0
+	m.remoteSkillName = ""
+	m.remoteSkillContent = ""
+	m.remoteSkillURI = ""
+	m.remoteSkillTrust = nil
+	m.remoteSkillLoading = false
+	m.remoteSkillFetchErr = ""
 	m.openOverlay(overlayRemoteSkills)
 }
 
@@ -48,6 +63,44 @@ func (m Model) remoteSkillList() []scanner.RemoteSkill {
 }
 
 func (m Model) remoteSkillsKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	key := msg.String()
+	// Trust-review state: nothing is written until the user explicitly
+	// presses y on the reviewed content.
+	if m.remoteSkillTrust != nil {
+		switch key {
+		case "y", "Y":
+			srv := m.remoteSkillServer
+			skill := m.remoteSkillName
+			content := m.remoteSkillContent
+			uri := m.remoteSkillURI
+			m.remoteSkillTrust = nil
+			m.remoteSkillContent = ""
+			m.remoteSkillURI = ""
+			m.remoteSkillName = ""
+			m.closeTopOverlay()
+			m.statusMsg = "Importing remote skill " + skill + " from " + srv.Name + "…"
+			return m, func() tea.Msg {
+				path, err := scanner.SaveRemoteSkill(m.sc.Home(), "", srv, skill, content, uri, false, false)
+				return remoteSkillDoneMsg{server: srv.Name, skill: skill, path: path, err: err}
+			}
+		case "esc", "n", "q":
+			m.remoteSkillTrust = nil
+			m.remoteSkillContent = ""
+			m.remoteSkillURI = ""
+			m.remoteSkillName = ""
+			m.remoteSkillFetchErr = ""
+			return m, nil
+		}
+		return m, nil
+	}
+	if m.remoteSkillLoading {
+		if key == "esc" || key == "q" {
+			m.remoteSkillLoading = false
+			m.remoteSkillFetchErr = ""
+			m.closeTopOverlay()
+		}
+		return m, nil
+	}
 	list := m.remoteSkillList()
 	if m.remoteSkillSel < 0 {
 		m.remoteSkillSel = 0
@@ -55,7 +108,7 @@ func (m Model) remoteSkillsKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.remoteSkillSel >= len(list) && len(list) > 0 {
 		m.remoteSkillSel = len(list) - 1
 	}
-	switch msg.String() {
+	switch key {
 	case "up", "k":
 		if len(list) > 0 {
 			m.remoteSkillSel = (m.remoteSkillSel - 1 + len(list)) % len(list)
@@ -72,15 +125,19 @@ func (m Model) remoteSkillsKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		skill := list[m.remoteSkillSel].Name
 		srv := m.remoteSkillServer
-		m.closeTopOverlay()
-		m.statusMsg = "Importing remote skill " + skill + " from " + srv.Name + "…"
+		m.remoteSkillName = skill
+		m.remoteSkillLoading = true
+		m.remoteSkillFetchErr = ""
+		m.remoteSkillTrust = nil
+		m.remoteSkillContent = ""
+		m.remoteSkillURI = ""
 		return m, func() tea.Msg {
 			content, uri, err := scanner.FetchRemoteSkill(srv, skill)
 			if err != nil {
-				return remoteSkillDoneMsg{server: srv.Name, skill: skill, err: err}
+				return remoteSkillFetchedMsg{server: srv.Name, skill: skill, err: err}
 			}
-			path, err := scanner.SaveRemoteSkill(m.sc.Home(), "", srv, skill, content, uri, false, false)
-			return remoteSkillDoneMsg{server: srv.Name, skill: skill, path: path, err: err}
+			trust := scanner.AnalyzeSkillTrust(content)
+			return remoteSkillFetchedMsg{server: srv.Name, skill: skill, content: content, uri: uri, trust: trust}
 		}
 	}
 	return m, nil
@@ -89,9 +146,21 @@ func (m Model) remoteSkillsKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m Model) remoteSkillsView() string {
 	bodyW := overlayBodyWidth(m)
 	list := m.remoteSkillList()
+	if m.remoteSkillLoading {
+		title := styles.DialogTitle.Render(truncatePlain("Trust review · "+m.remoteSkillServer.Name+" · "+m.remoteSkillName, bodyW))
+		return styles.DialogBox.Render(strings.Join([]string{
+			title,
+			styles.PanelMeta.Render(truncatePlain("Skills over MCP · fetching content and scanning trust…", bodyW)),
+			"",
+			styles.DialogContent.Render("Nothing is written until you review and trust the skill."),
+		}, "\n"))
+	}
+	if m.remoteSkillTrust != nil {
+		return m.remoteSkillTrustView(bodyW)
+	}
 	title := styles.DialogTitle.Render(truncatePlain("Remote skills · "+m.remoteSkillServer.Name+" ("+m.remoteSkillServer.Tool+")", bodyW))
 	lines := []string{title,
-		styles.PanelMeta.Render(truncatePlain("Skills over MCP · untrusted metadata until imported", bodyW)), ""}
+		styles.PanelMeta.Render(truncatePlain("Skills over MCP · untrusted metadata · enter fetches and scans before import", bodyW)), ""}
 	maxRows := m.height - 12
 	if maxRows < 3 {
 		maxRows = 3
@@ -130,13 +199,82 @@ func (m Model) remoteSkillsView() string {
 	if end < len(list) {
 		lines = append(lines, styles.PanelMeta.Render(fmt.Sprintf("  ↓ %d more below", len(list)-end)))
 	}
+	if m.remoteSkillFetchErr != "" {
+		lines = append(lines, "", styles.StatusErr.Render(truncatePlain("fetch failed: "+m.remoteSkillFetchErr, bodyW)))
+	}
 	if m.remoteSkillSel >= 0 && m.remoteSkillSel < len(list) {
 		rs := list[m.remoteSkillSel]
 		if rs.URI != "" || rs.Digest != "" {
 			lines = append(lines, "", styles.PanelMeta.Render(truncatePlain("origin: "+strings.TrimSpace(rs.URI+"  "+rs.Digest), bodyW)))
 		}
 	}
-	lines = append(lines, "", styles.EmptyHint.Render(truncatePlain("enter imports into canonical skills (explicit, origin sidecar) · esc closes", bodyW)))
+	lines = append(lines, "", styles.EmptyHint.Render(truncatePlain("enter fetches + trust scan · esc closes", bodyW)))
+	return styles.DialogBox.Render(strings.Join(lines, "\n"))
+}
+
+func (m Model) remoteSkillTrustView(bodyW int) string {
+	trust := m.remoteSkillTrust
+	if trust == nil {
+		return ""
+	}
+	title := styles.DialogTitle.Render(truncatePlain("Trust review · "+m.remoteSkillServer.Name+" · "+m.remoteSkillName, bodyW))
+	level := strings.ToUpper(trust.Level)
+	lines := []string{
+		title,
+		styles.PanelMeta.Render(truncatePlain("Skills over MCP · untrusted content · nothing written yet", bodyW)),
+		"",
+		styles.DialogContent.Render(truncatePlain("source: "+m.remoteSkillServer.Tool+"/"+m.remoteSkillServer.Name, bodyW)),
+		styles.PanelMeta.Render(truncatePlain("sha256: "+trust.Digest, bodyW)),
+	}
+	if m.remoteSkillURI != "" {
+		lines = append(lines, styles.PanelMeta.Render(truncatePlain("origin: "+m.remoteSkillURI, bodyW)))
+	}
+	lines = append(lines, styles.PanelMeta.Render(truncatePlain(fmt.Sprintf("bytes: %d · trust scan: %s", trust.Bytes, level), bodyW)))
+	perms := "none declared"
+	if len(trust.ToolPermissions) > 0 {
+		perms = strings.Join(trust.ToolPermissions, ", ")
+	}
+	lines = append(lines, styles.PanelMeta.Render(truncatePlain("tool permissions: "+perms, bodyW)))
+	if len(trust.Findings) == 0 {
+		lines = append(lines, styles.PanelMeta.Render(truncatePlain("scan: no trust signals found (content is still untrusted until you confirm)", bodyW)))
+	} else {
+		lines = append(lines, "")
+		maxFindings := m.height - 16
+		if maxFindings < 2 {
+			maxFindings = 2
+		}
+		if len(trust.Findings) > maxFindings {
+			trust.Findings = trust.Findings[:maxFindings]
+		}
+		for _, f := range trust.Findings {
+			line := fmt.Sprintf("[%s] %s: %s", f.Severity, f.Category, f.Message)
+			if f.Line > 0 {
+				line += fmt.Sprintf(" (line %d)", f.Line)
+			}
+			text := truncatePlain(line, bodyW)
+			if f.Severity == "high" {
+				lines = append(lines, styles.StatusErr.Render(text))
+			} else {
+				lines = append(lines, styles.StatusWarn.Render(text))
+			}
+		}
+	}
+	previewLines := strings.Split(m.remoteSkillContent, "\n")
+	if len(previewLines) > 0 {
+		lines = append(lines, "", styles.PanelMeta.Render("Preview:"))
+		maxPreview := 5
+		if m.height < 30 {
+			maxPreview = 2
+		}
+		for i, ln := range previewLines {
+			if i >= maxPreview {
+				lines = append(lines, styles.PanelMeta.Render(truncatePlain("  …", bodyW)))
+				break
+			}
+			lines = append(lines, styles.DialogContent.Render(truncatePlain("  "+strings.TrimRight(ln, "\r"), bodyW)))
+		}
+	}
+	lines = append(lines, "", styles.EmptyHint.Render(truncatePlain("y trust and import to canonical skills · esc cancel", bodyW)))
 	return styles.DialogBox.Render(strings.Join(lines, "\n"))
 }
 

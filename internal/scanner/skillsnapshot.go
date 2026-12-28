@@ -28,6 +28,12 @@ func (s *Scanner) SkillRoots() []string {
 		seen[p] = true
 		roots = append(roots, p)
 	}
+	// Canonical skill sources are included so installing or editing them is
+	// covered by the same snapshot/undo flow as client links.
+	add(filepath.Join(config.ToolkitDir(s.home), "skills"))
+	if s.projectRoot != "" {
+		add(filepath.Join(s.projectRoot, ".toolkitbox", "skills"))
+	}
 	for _, def := range config.ToolDefinitions {
 		for _, rel := range def.SkillsPaths {
 			add(config.ExpandPath(s.home, rel))

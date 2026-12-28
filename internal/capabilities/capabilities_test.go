@@ -59,3 +59,20 @@ func TestAnalyzeRemoteScopeAndWarnings(t *testing.T) {
 		t.Errorf("warnings = %v", s.Warnings)
 	}
 }
+
+func TestAnalyzeWindowsPathReferences(t *testing.T) {
+	s := Analyze(config.MCPServer{
+		Name:    "win",
+		Command: "npx",
+		Args:    []string{"-y", "server@1.0.0", "--data", `C:\Users\Alice\AppData\Local\demo`},
+	})
+	found := false
+	for _, p := range s.PathRefs {
+		if p == `C:\Users\Alice\AppData\Local\demo` {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("windows path missing from capability refs: %+v", s.PathRefs)
+	}
+}

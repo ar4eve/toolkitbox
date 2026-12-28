@@ -97,11 +97,18 @@ tests, builds cross-platform binaries and Linux packages (with nfpm checksum
 verification), creates build provenance attestations, uploads release assets,
 and attempts to refresh the Homebrew tap and Scoop bucket.
 
-For automatic tap/bucket updates, configure a repository secret named
-`PACKAGING_TOKEN` with a fine-grained token that has `contents: write` access
-only to `ar4eve/homebrew-toolkitbox` and `ar4eve/scoop-toolkitbox`. When the
-secret is absent, the step is skipped and the manifests must be refreshed with
+For automatic tap/bucket updates, configure repository secrets
+`PACKAGING_HOMEBREW_DEPLOY_KEY` and `PACKAGING_SCOOP_DEPLOY_KEY` with separate
+write-enabled deploy keys scoped to `ar4eve/homebrew-toolkitbox` and
+`ar4eve/scoop-toolkitbox` respectively. The release workflow updates both
+manifests from the generated checksums. If the secrets are absent, the step
+is skipped and the manifests must be refreshed with
 `python3 scripts/update_packaging.py <version> checksums.txt` and pushed.
 
-After a release, verify the published attestation and update the release notes
-or CHANGELOG if a manual packaging step was required.
+Release notes are extracted from the matching `CHANGELOG.md` section by
+`scripts/changelog_section.py`. A post-release smoke job verifies clean
+installs through `install.sh`, Homebrew, and Scoop, and checks both manifests
+against the release checksums with `scripts/smoke_packaging.py`.
+
+After a release, verify the published attestation and confirm the release
+notes, packaging manifests, and smoke checks.

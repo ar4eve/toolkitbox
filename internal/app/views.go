@@ -802,11 +802,11 @@ func (m Model) emptyStateText(tab Tab) (string, string) {
 	}
 	switch tab {
 	case TabTools:
-		return "No coding tools detected", "try `toolkitbox --demo` or `toolkitbox doctor` · install an agent or run `n` after opening one"
+		return "No coding tools detected", "try `toolkitbox --demo` or `toolkitbox doctor` · then `toolkitbox agent setup --agent claude`"
 	case TabMCPs:
-		return "No MCP servers configured", "press n to add one, I imports JSON, N sets presets · K searches catalogs"
+		return "No MCP servers configured", "press n add · I import JSON · N presets · K catalogs (MCP Registry, Docker, GitHub, skills.sh)"
 	case TabSkills:
-		return "No skills installed", "press K to search catalogs, B for skills.sh · add SKILL.md folders and press r"
+		return "No skills installed", "press K for catalogs, B for skills.sh · `toolkitbox agent setup --agent claude` installs the bundled skill"
 	case TabAgents:
 		return "No custom agents defined", "agent markdown files appear here (claude, opencode, gemini, copilot, kilo)"
 	case TabErrors:
@@ -1154,8 +1154,13 @@ func (m Model) welcomeView() string {
 		styles.PanelMeta.Render("toolkitbox --demo    explore the full UI with temporary sample configs"),
 		styles.PanelMeta.Render("toolkitbox doctor    check settings, scope, and tool detection"),
 		"",
+		styles.PanelTitle.Render("Set up with your coding agent"),
+		styles.PanelMeta.Render("toolkitbox agent prompt                  print the copyable prompt"),
+		styles.PanelMeta.Render("toolkitbox agent setup --agent claude    install the bundled skill"),
+		"",
 		styles.PanelTitle.Render("If you already use a coding agent"),
 		styles.PanelMeta.Render("• press n to add an MCP server, I to import JSON, N for presets"),
+		styles.PanelMeta.Render("• press K to search MCP Registry, Docker, GitHub, and skills.sh"),
 		styles.PanelMeta.Render("• press B to browse skills.sh or s for local skills"),
 		styles.PanelMeta.Render("• press ? for all keys, r to rescan after editing configs"),
 		"",

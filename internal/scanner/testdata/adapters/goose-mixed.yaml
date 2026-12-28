@@ -1,0 +1,23 @@
+# Sanitized fixture: mixed stdio and remote extensions with comments.
+GOOSE_PROVIDER: anthropic
+extensions:
+  filesystem:
+    enabled: true
+    type: stdio
+    name: filesystem
+    cmd: npx
+    args:
+      - -y
+      - "@modelcontextprotocol/server-filesystem"
+      - "C:\\Users\\Alice\\Documents"
+    envs:
+      ROOT: "C:\\Users\\Alice\\Documents"
+    timeout: 300
+  docs:
+    enabled: false
+    type: streamable_http
+    name: docs
+    uri: https://mcp.example.test/mcp
+    headers:
+      Authorization: "${DEMO_DOCS_TOKEN}"
+keep: me

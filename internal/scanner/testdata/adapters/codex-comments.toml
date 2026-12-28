@@ -1,0 +1,10 @@
+# Sanitized fixture: commented Codex config with one disabled server.
+model = "demo-model"
+
+[mcp_servers.filesystem]
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\Alice\\Projects"]
+enabled = false
+
+[mcp_servers.filesystem.env]
+WORKSPACE_ROOT = "C:\\Users\\Alice\\Projects"

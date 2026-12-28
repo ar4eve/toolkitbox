@@ -1,0 +1,18 @@
+{
+  // Sanitized fixture: Windows workstation profile with comments and trailing comma.
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "C:\\Users\\Alice\\Projects",
+        "~/notes"
+      ],
+      "env": {
+        "WORKSPACE_ROOT": "C:\\Users\\Alice\\Projects"
+      }
+    },
+  },
+  "keep": "me"
+}

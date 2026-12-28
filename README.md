@@ -32,8 +32,11 @@ New here? Start with the [Quickstart](https://ar4eve.github.io/toolkitbox/quicks
 ## Use with your coding agent
 
 Toolkitbox ships a first-party agent skill with read-only checks, safe mutation
-patterns, and rules that keep secret values out of logs. Paste this into Claude
-Code, Codex, Cursor, or another coding agent:
+patterns, and rules that keep secret values out of logs. Print the prompt with
+`toolkitbox agent prompt`, or install the skill directly with
+`toolkitbox agent setup --agent claude` (use `--dry-run` to preview conflicts,
+`--force` to back up and replace existing paths). Paste this into Claude Code,
+Codex, Cursor, or another coding agent:
 
 ```text
 Set up Toolkitbox from https://github.com/ar4eve/toolkitbox and read its skill at
@@ -65,14 +68,26 @@ client configs when canonical sync can do it safely.
 - **Skills and agents**: discover local skills and agents, browse skills.sh
   with security audit status, install/remove/update through the skills CLI,
   and link shared canonical skills into client directories.
-- **Skills over MCP**: see remote skills advertised by MCP servers during a
-  health check, read-only and origin-scoped, with explicit import.
+- **Skills over MCP with trust review**: see remote skills advertised by MCP
+  servers during a health check, read-only and origin-scoped. Pressing `T` and
+  selecting a skill fetches it for review first: SHA-256 digest, tool
+  permissions, and local scans for prompt injection, dangerous commands,
+  scripts/hooks, and network access. Nothing is written until you explicitly
+  trust it; CLI imports require `--trust`, and origin sidecars record the
+  trust level and signals.
 - **Catalog search**: press `K` or run `toolkitbox catalog search` to search
-  the Official MCP Registry and skills.sh concurrently behind one provider
-  layer with per-provider timeouts, attribution, TTL caching, a read-only
-  `--offline` cached mode, pinned installs, and browser links for directories
-  without open APIs (Agensi, Glama, mcp.so, PulseMCP, MCP Market, ClawHub,
-  Docker MCP Catalog, GitHub MCP Registry).
+  the Official MCP Registry, Docker MCP Catalog, GitHub MCP Registry, and
+  skills.sh concurrently behind one provider layer with per-provider timeouts,
+  attribution, TTL caching, a recent-searches tab (`catalog recent`), and a
+  richer `--offline` cached mode (`ctrl+o` in the TUI) that can browse cached
+  items from previous searches. Remote Docker entries can be installed;
+  Docker local images require Docker MCP Toolkit and GitHub registry results
+  link to their repositories. Browser-only links cover directories without
+  open APIs (Agensi, Glama, mcp.so, PulseMCP, MCP Market, ClawHub).
+- **Agent setup command**: `toolkitbox agent prompt` prints the first-party
+  setup prompt, and `toolkitbox agent setup --agent claude` (or another tool)
+  installs the bundled skill into canonical skills, previews and resolves
+  conflicts, syncs it with backups, and records undoable history.
 - **Gateway and companion aware**: detects shared gateway endpoints in audit
   (`gateway_endpoint` info finding), ships a remote Agensi preset with OAuth
   and single-agent guidance, and reports installed companion CLIs
@@ -123,7 +138,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.7.0 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.8.0 --dir /usr/local/bin
 ```
 
 ### Prebuilt binaries
@@ -181,15 +196,15 @@ scoop install toolkitbox
 Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.7.0/toolkitbox_0.7.0_amd64.deb
-sudo dpkg -i toolkitbox_0.7.0_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.8.0/toolkitbox_0.8.0_amd64.deb
+sudo dpkg -i toolkitbox_0.8.0_amd64.deb
 ```
 
 Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.7.0/toolkitbox-0.7.0-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.7.0-1.x86_64.rpm
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.8.0/toolkitbox-0.8.0-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.8.0-1.x86_64.rpm
 ```
 
 ### Go install
@@ -230,7 +245,13 @@ toolkitbox --sync-canonical --dry-run
 toolkitbox --sync-skills --dry-run
 toolkitbox --demo               # explore with temporary sample configs
 toolkitbox support-bundle       # redacted diagnostic JSON for bug reports
-toolkitbox catalog search fs --offline  # use cached catalog results only
+toolkitbox agent prompt         # print the first-party agent setup prompt
+toolkitbox agent setup --agent claude --dry-run  # preview skill install/conflicts
+toolkitbox agent setup --agent claude            # install bundled skill with backups/undo
+toolkitbox catalog search fs --source docker-mcp --json
+toolkitbox catalog search filesystem --source github-mcp --json
+toolkitbox catalog search fs --offline  # cached results only (empty query browses recent cache)
+toolkitbox catalog recent --json        # recent cached queries
 toolkitbox --completions zsh    # bash | zsh | fish
 ```
 
@@ -261,7 +282,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 
 # Pin a specific release
 curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh \
-  | sh -s -- --version v0.7.0
+  | sh -s -- --version v0.8.0
 
 # Go install (Go 1.26.12+)
 go install github.com/ar4eve/toolkitbox@latest
@@ -655,9 +676,12 @@ baseline.
 - **Skills over MCP**: servers declaring `io.modelcontextprotocol/skills` are
   queried with `skills/list`; remote skills appear read-only in MCP inspect
   with origin context and capability badges (`remote`, `apps`, `tasks`) in the
-  MCP table. Press `T` on a probed server to import explicitly from the TUI,
-  or use `toolkitbox skills import-remote <server> <skill>`. Imports write
-  `.toolkitbox-origin.json` provenance and refuse overwrite by default.
+  MCP table. Press `T` on a probed server to fetch and review a skill: the
+  trust screen shows digest, URI, tool permissions, findings, and a preview;
+  press `y` to trust and import, `esc` to cancel. CLI imports use
+  `toolkitbox skills import-remote <server> <skill> --dry-run` to review, then
+  `--trust` to write. Imports write `.toolkitbox-origin.json` provenance
+  (including trust level/signals) and refuse overwrite by default.
 - **Skills marketplace**: skills.sh v1 API when `SKILLS_SH_TOKEN` or
   `VERCEL_OIDC_TOKEN` is set, with legacy endpoint fallback; automatic audit
   lookup in the install picker when a token is available.

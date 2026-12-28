@@ -2,7 +2,6 @@ package scanner
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,12 +18,14 @@ import (
 // RemoteSkillOrigin is written beside an imported skill so provenance stays
 // explicit and auditable after later edits/syncs.
 type RemoteSkillOrigin struct {
-	Server     string `json:"server"`
-	Tool       string `json:"tool"`
-	SourcePath string `json:"sourcePath,omitempty"`
-	URI        string `json:"uri,omitempty"`
-	ImportedAt string `json:"importedAt"`
-	Digest     string `json:"sha256,omitempty"`
+	Server       string   `json:"server"`
+	Tool         string   `json:"tool"`
+	SourcePath   string   `json:"sourcePath,omitempty"`
+	URI          string   `json:"uri,omitempty"`
+	ImportedAt   string   `json:"importedAt"`
+	Digest       string   `json:"sha256,omitempty"`
+	TrustLevel   string   `json:"trustLevel,omitempty"`
+	TrustSignals []string `json:"trustSignals,omitempty"`
 }
 
 type remoteSession struct {
@@ -289,17 +290,19 @@ func SaveRemoteSkill(home, projectRoot string, server config.MCPServer, name, co
 		_ = os.Remove(tmp)
 		return "", err
 	}
+	trust := AnalyzeSkillTrust(content)
+	var signals []string
+	for _, f := range trust.Findings {
+		signals = append(signals, f.Severity+":"+f.Category+":"+f.Message)
+	}
 	origin := RemoteSkillOrigin{
 		Server: server.Name, Tool: server.Tool, SourcePath: server.SourcePath, URI: uri,
-		ImportedAt: time.Now().UTC().Format(time.RFC3339),
-		Digest:     sha256Hex([]byte(content)),
+		ImportedAt:   time.Now().UTC().Format(time.RFC3339),
+		Digest:       trust.Digest,
+		TrustLevel:   trust.Level,
+		TrustSignals: signals,
 	}
 	raw, _ := json.MarshalIndent(origin, "", "  ")
 	_ = os.WriteFile(filepath.Join(dir, ".toolkitbox-origin.json"), append(raw, '\n'), 0o644)
 	return dir, nil
-}
-
-func sha256Hex(b []byte) string {
-	sum := sha256.Sum256(b)
-	return fmt.Sprintf("%x", sum)
 }

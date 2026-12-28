@@ -131,30 +131,38 @@ type Model struct {
 	catalogItems     []scanner.CatalogItem
 	catalogLoading   bool
 	catalogSel       int
+	catalogOffline   bool
+	catalogRecent    []scanner.CatalogRecentSearch
 
-	loading           bool
-	refreshing        bool
-	showHelp          bool
-	showWelcome       bool
-	welcomeChecked    bool
-	demo              bool
-	showRemoteSkills  bool
-	remoteSkillServer config.MCPServer
-	remoteSkillSel    int
-	showPlugins       bool
-	pluginSel         int
-	showSettings      bool
-	settingsSel       int
-	showAI            bool
-	aiLines           []string
-	aiErr             string
-	aiLoading         bool
-	aiScroll          int
-	aiProvider        string
-	prefs             settings.Settings
-	terminalDark      bool
-	showConfirm       bool
-	showDetail        bool
+	loading             bool
+	refreshing          bool
+	showHelp            bool
+	showWelcome         bool
+	welcomeChecked      bool
+	demo                bool
+	showRemoteSkills    bool
+	remoteSkillServer   config.MCPServer
+	remoteSkillSel      int
+	remoteSkillName     string
+	remoteSkillContent  string
+	remoteSkillURI      string
+	remoteSkillTrust    *scanner.SkillTrustReport
+	remoteSkillLoading  bool
+	remoteSkillFetchErr string
+	showPlugins         bool
+	pluginSel           int
+	showSettings        bool
+	settingsSel         int
+	showAI              bool
+	aiLines             []string
+	aiErr               string
+	aiLoading           bool
+	aiScroll            int
+	aiProvider          string
+	prefs               settings.Settings
+	terminalDark        bool
+	showConfirm         bool
+	showDetail          bool
 	// overlays is the dialog stack (see dialog.go): open/close go
 	// through openOverlay/closeTopOverlay, which save and restore
 	// focus. The show* flags stay the storage (View + tests).
@@ -567,6 +575,25 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clampAIScroll()
 		return m, nil
 
+	case remoteSkillFetchedMsg:
+		if msg.server != m.remoteSkillServer.Name || msg.skill != m.remoteSkillName {
+			return m, nil
+		}
+		m.remoteSkillLoading = false
+		if msg.err != nil {
+			m.remoteSkillFetchErr = msg.err.Error()
+			m.remoteSkillTrust = nil
+			m.remoteSkillContent = ""
+			m.remoteSkillURI = ""
+			return m, nil
+		}
+		m.remoteSkillFetchErr = ""
+		m.remoteSkillContent = msg.content
+		m.remoteSkillURI = msg.uri
+		trust := msg.trust
+		m.remoteSkillTrust = &trust
+		return m, nil
+
 	case remoteSkillDoneMsg:
 		if msg.err != nil {
 			m.errorMsg = "Remote skill import failed: " + msg.err.Error()
@@ -624,6 +651,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.catalogResults = msg.results
 		m.catalogItems = flattenCatalogItems(msg.results)
 		m.catalogSel = 0
+		m.refreshCatalogRecent()
 		return m, nil
 
 	case urlOpenDoneMsg:

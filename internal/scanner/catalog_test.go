@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 )
@@ -24,17 +25,48 @@ func TestSearchCatalogsUnifiedAndCached(t *testing.T) {
 		_, _ = w.Write([]byte(`{"items":[{"id":"owner/repo/demo-skill","name":"Demo Skill","description":"test skill","source":"owner/repo","skillId":"demo-skill","installs":42}]}`))
 	}))
 	defer sk.Close()
+	var dockerHits, githubHits int64
+	dockerSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt64(&dockerHits, 1)
+		switch {
+		case r.URL.Path == "/token":
+			_, _ = w.Write([]byte(`{"token":"t"}`))
+		case strings.Contains(r.URL.Path, "/manifests/"):
+			_, _ = w.Write([]byte(`{"layers":[{"mediaType":"application/json","digest":"sha256:abc"}]}`))
+		case strings.Contains(r.URL.Path, "/blobs/"):
+			_, _ = w.Write([]byte(`{"title":"Docker","servers":[
+			  {"type":"remote","endpoint":"https://demo.example/mcp","snapshot":{"server":{"name":"demo","title":"Demo Docker","description":"docker demo","type":"remote","remote":{"url":"https://demo.example/mcp","transport_type":"streamable-http"},"metadata":{"category":"test","tags":["demo"]}}}}
+			]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer dockerSrv.Close()
+	ghSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt64(&githubHits, 1)
+		_, _ = w.Write([]byte(`{"payload":{"mcpRegistryRoute":{"serversData":{"servers":[
+		  {"id":"io.github.test/demo","name":"test/demo","display_name":"Demo GitHub","description":"github demo","url":"https://github.com/test/demo","full_name":"io.github.test/demo","api_name":"io.github.test/demo"}
+		]}}}}`))
+	}))
+	defer ghSrv.Close()
 	oldReg, oldSk := RegistryBaseURL, SkillsBaseURL
+	oldDockerAuth, oldDockerReg, oldGH := DockerAuthURL, DockerRegistryBaseURL, GitHubMCPBaseURL
 	RegistryBaseURL, SkillsBaseURL = reg.URL, sk.URL
-	t.Cleanup(func() { RegistryBaseURL, SkillsBaseURL = oldReg, oldSk })
+	DockerAuthURL, DockerRegistryBaseURL, GitHubMCPBaseURL = dockerSrv.URL+"/token", dockerSrv.URL, ghSrv.URL+"/mcp"
+	resetCatalogProviderCaches()
+	t.Cleanup(func() {
+		RegistryBaseURL, SkillsBaseURL = oldReg, oldSk
+		DockerAuthURL, DockerRegistryBaseURL, GitHubMCPBaseURL = oldDockerAuth, oldDockerReg, oldGH
+		resetCatalogProviderCaches()
+	})
 
 	home := t.TempDir()
 	out, err := SearchCatalogs(context.Background(), home, "demo", "all", 5, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(out.Results) != 2 {
-		t.Fatalf("results = %d, want 2", len(out.Results))
+	if len(out.Results) != 4 {
+		t.Fatalf("results = %d, want 4", len(out.Results))
 	}
 	mcp := out.Results[0]
 	if len(mcp.Items) != 1 || mcp.Items[0].Kind != "mcp" || !mcp.Items[0].Installable {
@@ -50,8 +82,19 @@ func TestSearchCatalogsUnifiedAndCached(t *testing.T) {
 	if mi := skill.Items[0].MarketplaceItem(); mi.Source != "owner/repo" || mi.SkillID != "demo-skill" || mi.Name != "Demo Skill" {
 		t.Fatalf("marketplace conversion wrong: %+v", mi)
 	}
-	if out.Results[0].CacheHit || out.Results[1].CacheHit {
-		t.Fatal("first search should not be a cache hit")
+	for _, res := range out.Results {
+		if res.CacheHit {
+			t.Fatalf("first search should not be a cache hit: %s", res.Source.ID)
+		}
+		if res.Error != "" {
+			t.Fatalf("source %s error: %s", res.Source.ID, res.Error)
+		}
+	}
+	if len(out.Results[2].Items) != 1 || !out.Results[2].Items[0].Installable || out.Results[2].Items[0].URL != "https://demo.example/mcp" {
+		t.Fatalf("docker result wrong: %+v", out.Results[2])
+	}
+	if len(out.Results[3].Items) != 1 || out.Results[3].Items[0].Source != "github-mcp" || out.Results[3].Items[0].Repo == "" {
+		t.Fatalf("github result wrong: %+v", out.Results[3])
 	}
 
 	// Second search uses the TTL cache and must not hit either provider.
@@ -64,8 +107,8 @@ func TestSearchCatalogsUnifiedAndCached(t *testing.T) {
 			t.Errorf("source %s should have been served from cache", r.Source.ID)
 		}
 	}
-	if registryHits != 1 || skillsHits != 1 {
-		t.Fatalf("network hits = registry %d skills %d, want 1 and 1", registryHits, skillsHits)
+	if registryHits != 1 || skillsHits != 1 || githubHits != 1 || dockerHits == 0 {
+		t.Fatalf("network hits = registry %d skills %d github %d docker %d", registryHits, skillsHits, githubHits, dockerHits)
 	}
 
 	// Force bypasses the cache.

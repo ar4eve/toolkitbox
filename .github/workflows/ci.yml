@@ -143,7 +143,7 @@ jobs:
       - name: Cross-platform unit tests
         run: go test ./internal/config ./internal/settings ./internal/secrets ./internal/ui/styles ./internal/audit ./internal/capabilities ./internal/system
       - name: Scanner adapter and catalog tests
-        run: go test ./internal/scanner -run "TestEveryAdapter|TestSearchCatalogs|TestSyncCanonicalSkillsManagedCopyFallback|TestScanCacheHitsAndInvalidates|TestProbeServerDetailedWithFakeServices|TestModelSyncToggleUndoRedoInvariants"
+        run: go test ./internal/scanner -run "TestEveryAdapter|TestSearchCatalogs|TestSyncCanonicalSkillsManagedCopyFallback|TestScanCacheHitsAndInvalidates|TestProbeServerDetailedWithFakeServices|TestModelSyncToggleUndoRedoInvariants|TestCursorJSONCCommentsAndWindowsPathsFixture|TestGooseYAMLCommentsMixedShapesFixture|TestOpenCodeV2ArrayAndEnvironmentFixture|TestZedMixedLocalRemoteFixture|TestCodexCommentedFixtureScanOnly|TestInstallCanonicalSkillSnapshotUndoAndConflict|TestPreviewSkillSyncChangesAndNoPrune|TestAnalyzeSkillTrust|TestDockerAndGitHubCatalogProviders"
 
   lint:
     runs-on: ubuntu-latest

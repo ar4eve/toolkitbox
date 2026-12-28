@@ -29,17 +29,23 @@ surface area.
   install-source/update hints
 - Capability-first MCP summaries, service seams with deterministic fakes,
   incremental config parsing, and model-based undo/restore safety tests
-- Agent onboarding prompt for the first-party toolkitbox skill
+- Agent onboarding prompt plus `agent setup` installation command with conflict
+  preview, snapshots, backups, and undo
+- Remote skill trust review gates (digest, permissions, injection/command/script
+  scans, explicit trust)
+- Docker MCP Catalog and GitHub MCP Registry providers, recent catalog
+  searches, and richer offline catalog browsing in the TUI
+- Automated release notes from CHANGELOG, per-repo packaging deploy keys, and
+  clean-machine install.sh/Homebrew/Scoop smoke tests
+- Real-world sanitized adapter fixtures and legacy Zed env preservation fix
+- First-run doctor/welcome/empty-state guidance improvements
 
 ## Next
 
-- Docker MCP Catalog and GitHub MCP Registry providers if their APIs and terms stay compatible
 - Optional trust enrichment from MCP Census or Glama with attribution
 - Gateway JSON import/export formats where documented, beyond the current endpoint recipe and audit detection
-- Configure `PACKAGING_TOKEN` so Homebrew tap and Scoop bucket updates happen
-  automatically from release checksums
-- More skill security signals in the install picker before install
-- Selected recent catalog searches and richer offline browse in the TUI
+- Richer remote-skill diff/update flow when a canonical imported skill changes upstream
+- Catalog search pagination and deterministic sort/filter controls
 
 ## Later
 

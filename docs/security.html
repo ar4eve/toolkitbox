@@ -76,15 +76,16 @@
 <h2>Remote skills and catalog content</h2>
 <ul>
   <li>Remote skills advertised over Skills over MCP are untrusted input. They are listed read-only and imported only after explicit approval, with provenance retained.</li>
+  <li>Remote skills enter a trust review before writing: SHA-256 digest, provenance URI, declared tool permissions, and local scans for prompt injection, dangerous commands, scripts/hooks, and network mentions. Import requires explicit confirmation (`y` in the TUI or `--trust` on the CLI); the origin sidecar records digest, trust level, and signals.</li>
   <li>Imported remote skills never silently overwrite an existing local skill with the same name unless you explicitly force the import.</li>
-  <li><code>allowed-tools</code> metadata from remote skills is ignored unless explicitly approved. Remote skills are not auto-enabled.</li>
-  <li>Catalog results come from public APIs (Official MCP Registry and skills.sh) with source attribution. External directories are browser links, never scraped.</li>
+  <li><code>allowed-tools</code> metadata from remote skills is shown as a review signal and is ignored unless explicitly approved. Remote skills are not auto-enabled or auto-run.</li>
+  <li>Catalog results come from public APIs (Official MCP Registry, Docker MCP Catalog OCI artifact, GitHub MCP Registry public metadata, and skills.sh) with source attribution. External directories are browser links, never scraped.</li>
 </ul>
 
 <h2>Network behavior</h2>
 <p>The app makes network requests only when you trigger a feature:</p>
 <ul>
-  <li>Catalog search (<code>K</code>, <code>toolkitbox catalog search</code>), cached for 15 minutes under <code>~/.toolkitbox/catalog-cache.json</code>.</li>
+  <li>Catalog search (<code>K</code>, <code>toolkitbox catalog search</code>), including Docker registry metadata and github.com/mcp metadata, cached for 15 minutes under <code>~/.toolkitbox/catalog-cache.json</code>. Offline mode and recent cached searches make no network request.</li>
   <li>Official MCP Registry search/install and skills.sh marketplace/audit requests (audits use a token you configure).</li>
   <li>Explicit health probes and remote skill import after confirmation.</li>
   <li>The optional AI explainer, which sends a redacted audit report to the provider you configure. Keys are read from environment variables, never stored in <code>config.json</code>; plaintext HTTP is allowed only for loopback.</li>
@@ -140,7 +141,7 @@ gh attestation verify toolkitbox-darwin-arm64 --repo ar4eve/toolkitbox</pre><but
           <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
         </div>
       </div>
-      <div class="footer-bottom">toolkitbox v0.7.0 · local-first · no analytics, cookies, or local storage on this site</div>
+      <div class="footer-bottom">toolkitbox v0.8.0 · local-first · no analytics, cookies, or local storage on this site</div>
     </div>
   </footer>
   <script src="assets/site.js?v=20261227-theme" defer></script>

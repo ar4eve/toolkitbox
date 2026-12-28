@@ -39,7 +39,9 @@ Usage:
   toolkitbox catalog sources            list searchable providers and external directory links
   toolkitbox support-bundle [--out PATH] write a redacted JSON diagnostic report (no secret values)
   toolkitbox explain [question] [--json]   optional AI explanation of audit findings
-  toolkitbox skills import-remote <server> <skill> [--tool t] [--project] [--force]  import a skills-over-MCP skill
+  toolkitbox skills import-remote <server> <skill> [--tool t] [--project] [--force] [--trust] [--dry-run]  import with trust review
+  toolkitbox agent prompt [--json]   print the first-party agent setup prompt
+  toolkitbox agent setup [--agent claude] [--dry-run] [--force] [--json]   install bundled skill (backup/undo)
   toolkitbox --profile-list | --profile-use name | --profile-delete name
   toolkitbox --profile-set name --servers a,b [--profile-tools claude,cursor] [--profile-desc text]
   toolkitbox --tool-filter server [--allow a,b] [--deny c,d]
@@ -436,6 +438,8 @@ func main() {
 			os.Exit(runCatalog(os.Args[2:]))
 		case "support-bundle":
 			os.Exit(runSupportBundle(os.Args[2:]))
+		case "agent":
+			os.Exit(runAgent(os.Args[2:]))
 		}
 	}
 	if hasArg("--history") {

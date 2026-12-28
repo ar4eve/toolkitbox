@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -152,6 +153,16 @@ func runDoctor() int {
 	if st.DefaultProfile != "" && sc.ActiveProfileName() == "" {
 		fmt.Printf("  (applies when canonical has no active_profile)\n")
 	}
+	skillPath := filepath.Join(sc.CanonicalSkillsDir(false), "toolkitbox", "SKILL.md")
+	skillInstalled := false
+	if _, err := os.Stat(skillPath); err == nil {
+		skillInstalled = true
+	}
+	if skillInstalled {
+		fmt.Printf("agent skill:      installed (%s)\n", skillPath)
+	} else {
+		fmt.Printf("agent skill:      not installed (run `toolkitbox agent setup --agent <tool>`)\n")
+	}
 	fmt.Printf("project root:     %s\n", sc.ProjectRoot())
 	fmt.Printf("canonical scope:  %s\n", sc.CanonicalScope())
 	fmt.Printf("canonical path:   %s\n", sc.CanonicalPath())
@@ -206,13 +217,15 @@ func runDoctor() int {
 		next := ""
 		switch {
 		case installed == 0:
-			next = "run `toolkitbox --demo` to explore safely, then install or configure an agent"
+			next = "run `toolkitbox --demo` to explore safely; install an agent, then `toolkitbox agent setup --agent <tool>`"
 		case len(sc.MCPServers()) == 0:
-			next = "add an MCP server in the TUI (n), import JSON (I), or use presets (N)"
+			next = "add an MCP server (n), import JSON (I), presets (N), or catalog search (K: MCP Registry, Docker, GitHub, skills.sh)"
 		case len(sc.Errors()) > 0:
 			next = "fix the scan errors in the Errors tab (5), or restore from ~/.toolkitbox/backups"
 		case len(issues) > 0:
 			next = "fix canonical issues with `toolkitbox canonical validate`"
+		case !skillInstalled:
+			next = "run `toolkitbox agent setup --agent <tool>` to install the bundled skill, or press B for skills.sh"
 		case len(sc.Skills()) == 0:
 			next = "browse skills with `toolkitbox` then press B, or sync canonical skills"
 		default:
@@ -387,7 +400,7 @@ func runImportRemoteSkill(args []string) int {
 		pos = pos[1:]
 	}
 	if len(pos) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: toolkitbox skills import-remote <server> <skill> [--tool <tool>] [--project] [--force] [--json]")
+		fmt.Fprintln(os.Stderr, "usage: toolkitbox skills import-remote <server> <skill> [--tool <tool>] [--project] [--force] [--trust] [--dry-run] [--json]")
 		return 2
 	}
 	serverName, skillName := pos[0], pos[1]
@@ -429,18 +442,57 @@ func runImportRemoteSkill(args []string) int {
 		fmt.Fprintln(os.Stderr, "fetch failed:", err)
 		return 1
 	}
+	trust := scanner.AnalyzeSkillTrust(content)
+	if !hasArg("--trust") {
+		if hasArg("--json") {
+			_ = json.NewEncoder(os.Stdout).Encode(map[string]any{
+				"server": serverName, "tool": match.Tool, "skill": skillName, "uri": uri,
+				"written": false, "trust": trust,
+			})
+		} else {
+			printRemoteSkillTrust(match.Tool, serverName, skillName, uri, trust)
+			fmt.Fprintln(os.Stderr, "Nothing was written. Re-run with --trust to import this skill.")
+		}
+		if hasArg("--dry-run") {
+			return 0
+		}
+		return 1
+	}
 	out, err := scanner.SaveRemoteSkill(sc.Home(), "", *match, skillName, content, uri, hasArg("--project"), hasArg("--force"))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "save failed:", err)
 		return 1
 	}
 	if hasArg("--json") {
-		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"path": out, "server": serverName, "tool": match.Tool, "skill": skillName, "uri": uri})
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{
+			"path": out, "server": serverName, "tool": match.Tool, "skill": skillName, "uri": uri,
+			"written": true, "trust": trust,
+		})
 		return 0
 	}
+	printRemoteSkillTrust(match.Tool, serverName, skillName, uri, trust)
 	fmt.Printf("Imported remote skill %s from %s/%s into %s\n", skillName, match.Tool, serverName, out)
 	fmt.Println("Review SKILL.md and .toolkitbox-origin.json before syncing or using it.")
 	return 0
+}
+
+func printRemoteSkillTrust(tool, server, skill, uri string, trust scanner.SkillTrustReport) {
+	fmt.Printf("Trust review for %s from %s/%s\n", skill, tool, server)
+	fmt.Printf("  sha256: %s\n", trust.Digest)
+	if uri != "" {
+		fmt.Printf("  origin: %s\n", uri)
+	}
+	fmt.Printf("  scan:   %s (%s)\n", trust.Level, trust.Summary())
+	if len(trust.ToolPermissions) > 0 {
+		fmt.Printf("  tools:  %s\n", strings.Join(trust.ToolPermissions, ", "))
+	}
+	for _, f := range trust.Findings {
+		loc := ""
+		if f.Line > 0 {
+			loc = fmt.Sprintf(" (line %d)", f.Line)
+		}
+		fmt.Printf("  [%s] %s: %s%s\n", f.Severity, f.Category, f.Message, loc)
+	}
 }
 
 func indexOfArg(args []string, target string) int {

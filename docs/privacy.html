@@ -65,11 +65,11 @@
   <li><strong>Secrets:</strong> audit reports key names and never prints secret values. JSON exports mask plaintext credentials by default.</li>
   <li><strong>Network requests</strong> happen only when you explicitly trigger a feature:
     <ul>
-      <li>Searching the Official MCP Registry and skills.sh catalogs, including cached results written to <code>~/.toolkitbox/catalog-cache.json</code>. <code>--offline</code> uses only that local cache and makes no request.</li>
+      <li>Searching the Official MCP Registry, Docker MCP Catalog (Docker Hub OCI metadata), GitHub MCP Registry (public metadata at github.com/mcp), and skills.sh catalogs, including cached results written to <code>~/.toolkitbox/catalog-cache.json</code>. <code>--offline</code> and the offline TUI toggle use only that local cache and make no request.</li>
       <li>Installing from the skills.sh marketplace and fetching skill audits (requires a token you configure).</li>
       <li>Searching or installing from the official MCP Registry.</li>
       <li>Running MCP health probes, which connect to the HTTP endpoints or run the local commands in your configuration after confirmation.</li>
-      <li>Importing a remote skill over Skills over MCP after explicit confirmation.</li>
+      <li>Importing a remote skill over Skills over MCP after fetching it for a local trust review and explicit confirmation.</li>
       <li>Opening an external directory link in your browser.</li>
       <li>Generating a support bundle (<code>toolkitbox support-bundle</code>) is local only: it writes a redacted JSON file with env/header keys but not values, masked args and URLs, errors, and audit findings.</li>
       <li>Using the optional AI audit explainer (<code>toolkitbox explain</code> or <code>!</code> in the TUI). It sends a redacted audit report (finding metadata and messages, never env or header secret values) to the provider you configure, such as local Ollama or an OpenAI-compatible endpoint. API keys are read from environment variables and are never stored in <code>config.json</code>.</li>
@@ -108,7 +108,7 @@
           <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
         </div>
       </div>
-      <div class="footer-bottom">toolkitbox v0.7.0 · local-first · no analytics, cookies, or local storage on this site</div>
+      <div class="footer-bottom">toolkitbox v0.8.0 · local-first · no analytics, cookies, or local storage on this site</div>
     </div>
   </footer>
   <script src="assets/site.js?v=20261227-theme" defer></script>

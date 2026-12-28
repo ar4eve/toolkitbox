@@ -377,7 +377,18 @@ func parseServerEntry(fields map[string]any, name, toolName string, disabledKey 
 		server.Args = append(server.Args, extra...)
 	}
 
+	legacyEnv := server.Env
 	env := firstStringMap(fields, "env", "envs", "environment")
+	if len(legacyEnv) > 0 {
+		if env == nil {
+			env = map[string]string{}
+		}
+		for k, v := range legacyEnv {
+			if _, ok := env[k]; !ok {
+				env[k] = v
+			}
+		}
+	}
 	// Codex: env_vars lists environment variables passed through by
 	// name. Represent them as references so they render and never get
 	// flagged as literal credentials.

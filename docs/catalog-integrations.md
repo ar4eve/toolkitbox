@@ -17,7 +17,7 @@ toolkitbox catalog search --source links
 
 What it does:
 
-- Searches the **Official MCP Registry** and **skills.sh** behind one provider
+- Searches the **Official MCP Registry**, **Docker MCP Catalog**, **GitHub MCP Registry**, and **skills.sh** behind one provider
   layer, with per-source errors so one failing source does not hide the other
 - Caches successful results under `~/.toolkitbox/catalog-cache.json` for 15
   minutes; `--refresh` or `ctrl+r` in the TUI bypasses the cache
@@ -32,7 +32,7 @@ TUI keys inside the catalog overlay:
 | Key | Action |
 |---|---|
 | type + `enter` | Search; on an already loaded result, add MCP to canonical or open skill install |
-| `tab` / `shift+tab` | Cycle All → MCP Registry → skills.sh → Links |
+| `tab` / `shift+tab` | Cycle All → MCP Registry → Docker → GitHub → skills.sh → Recent → Links |
 | `↑` / `↓`, `pgup` / `pgdn`, wheel | Move selection |
 | `ctrl+r` | Refresh current source, bypassing cache |
 | `enter` / `o` on Links | Open the selected directory in the browser |
@@ -44,6 +44,8 @@ TUI keys inside the catalog overlay:
 |---|---|---|
 | Official MCP Registry | Search adapter, open REST API | Preview; metadata CC0; cached and refreshed infrequently; installs are pinned npm/PyPI versions or remote URLs |
 | skills.sh | Search adapter + existing install/audit flow | Audit endpoint requires `SKILLS_SH_TOKEN` or `VERCEL_OIDC_TOKEN` |
+| Docker MCP Catalog | OCI artifact provider | Remote entries installable; local images require Docker MCP Toolkit |
+| GitHub MCP Registry | Public metadata provider | Links to repositories; not auto-installed |
 | Agensi | External link + optional remote-server preset | OAuth-only MCP skill marketplace; not an open catalog API |
 | Glama | External link | API needs a key and visible attribution; scraping forbidden |
 | mcp.so, PulseMCP, MCP Market, ClawHub, Docker MCP Catalog, GitHub MCP Registry | External links | No open search API suitable for automated reads |

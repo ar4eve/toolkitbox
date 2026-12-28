@@ -18,7 +18,7 @@
       {"@type": "Question", "name": "What is toolkitbox in one sentence?", "acceptedAnswer": {"@type": "Answer", "text": "A local-first terminal control plane that scans MCP servers, skills, and agents across 26 coding tools, syncs one canonical setup safely, and audits for drift, secrets, and hygiene issues."}},
       {"@type": "Question", "name": "Does toolkitbox run or proxy my MCP servers?", "acceptedAnswer": {"@type": "Answer", "text": "No. It reads and writes client config files and never runs a background daemon, gateway, or proxy. Health probes are opt-in."}},
       {"@type": "Question", "name": "Do I need Agensi integration inside toolkitbox?", "acceptedAnswer": {"@type": "Answer", "text": "No. Agensi is a third-party OAuth MCP skill marketplace with one active agent per account. Toolkitbox links to it and offers an optional remote preset; payments, OAuth, and tool calls stay outside."}},
-      {"@type": "Question", "name": "Does toolkitbox send my data anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "No telemetry or tracking. Network requests happen only when you explicitly trigger catalog search, marketplace, health probes, remote skill import, or the optional AI explainer."}},
+      {"@type": "Question", "name": "Does toolkitbox send my data anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "No telemetry or tracking. Network requests happen only when you explicitly trigger catalog search (Official MCP Registry, Docker MCP Catalog, GitHub MCP Registry, skills.sh), marketplace, health probes, remote skill review/import, or the optional AI explainer."}},
       {"@type": "Question", "name": "How do I update toolkitbox?", "acceptedAnswer": {"@type": "Answer", "text": "Use the same source you installed from: brew update and brew upgrade ar4eve/toolkitbox/toolkitbox, scoop update toolkitbox, re-run the install script, or go install github.com/ar4eve/toolkitbox@latest. Linux packages must be downloaded and reinstalled. There is no built-in self-updater or background update check."}}
     ]
   }
@@ -76,7 +76,7 @@
   </details>
   <details class="faq-item">
     <summary>Does toolkitbox send my data anywhere?</summary>
-    <div class="faq-body"><p>No telemetry, accounts, or tracking. Network requests happen only when you explicitly trigger a feature: catalog or registry searches (with a 15-minute cache and an offline mode), skills.sh marketplace and audits, opt-in health probes, remote skill import, or the optional AI explainer. See the <a href="security.html">safety model</a> and <a href="privacy.html">privacy policy</a>.</p></div>
+    <div class="faq-body"><p>No telemetry, accounts, or tracking. Network requests happen only when you explicitly trigger a feature: catalog or registry searches across the Official MCP Registry, Docker MCP Catalog, GitHub MCP Registry, and skills.sh (with a 15-minute cache, recent-search browse, and an offline mode), skills.sh marketplace and audits, opt-in health probes, remote skill review/import, or the optional AI explainer. See the <a href="security.html">safety model</a> and <a href="privacy.html">privacy policy</a>.</p></div>
   </details>
   <details class="faq-item">
     <summary>How do backups and undo work?</summary>
@@ -126,7 +126,7 @@
           <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
         </div>
       </div>
-      <div class="footer-bottom">toolkitbox v0.7.0 · local-first · no analytics, cookies, or local storage on this site</div>
+      <div class="footer-bottom">toolkitbox v0.8.0 · local-first · no analytics, cookies, or local storage on this site</div>
     </div>
   </footer>
   <script src="assets/site.js?v=20261227-theme" defer></script>

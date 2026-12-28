@@ -132,6 +132,24 @@ var builtinCatalogSources = []CatalogSource{
 		HomepageURL: "https://skills.sh/",
 		Note:        "Free skill directory installed through the skills CLI. Audit details need SKILLS_SH_TOKEN or VERCEL_OIDC_TOKEN.",
 	},
+	{
+		ID:          "docker-mcp",
+		Title:       "Docker MCP Catalog",
+		Kind:        "mcp",
+		Attribution: "Docker MCP Catalog (OCI artifact; metadata from Docker)",
+		TermsURL:    "https://docs.docker.com/ai/mcp-catalog-and-toolkit/catalog/",
+		HomepageURL: "https://hub.docker.com/mcp",
+		Note:        "Official Docker MCP Catalog artifact. Local images require Docker MCP Toolkit; remote entries can be added as remote servers.",
+	},
+	{
+		ID:          "github-mcp",
+		Title:       "GitHub MCP Registry",
+		Kind:        "mcp",
+		Attribution: "GitHub MCP Registry public metadata",
+		TermsURL:    "https://github.com/mcp",
+		HomepageURL: "https://github.com/mcp",
+		Note:        "Read-only metadata from github.com/mcp. Results are cached and refreshed no more than every 15 minutes.",
+	},
 }
 
 var externalCatalogLinks = []CatalogSource{
@@ -141,8 +159,6 @@ var externalCatalogLinks = []CatalogSource{
 	{ID: "pulsemcp", Title: "PulseMCP", Kind: "directory", HomepageURL: "https://www.pulsemcp.com/", Note: "Curated MCP directory and newsletter; partner API, automated access restricted."},
 	{ID: "mcp-market", Title: "MCP Market", Kind: "directory", HomepageURL: "https://mcpmarket.com/", Note: "MCP servers and agent skills directory; browse in browser."},
 	{ID: "clawhub", Title: "ClawHub", Kind: "directory", HomepageURL: "https://clawhub.ai/", Note: "OpenClaw skills registry with ClawScan signals."},
-	{ID: "docker-mcp", Title: "Docker MCP Catalog", Kind: "directory", HomepageURL: "https://hub.docker.com/mcp", Note: "Signed container MCP servers; runtime requires Docker Desktop MCP Toolkit."},
-	{ID: "github-mcp", Title: "GitHub MCP Registry", Kind: "directory", HomepageURL: "https://github.com/mcp", Note: "GitHub-hosted MCP server list linked to repositories."},
 }
 
 // CatalogSources lists the searchable providers in UI order.
@@ -159,7 +175,7 @@ func ExternalCatalogs() []CatalogSource {
 
 // BuiltinCatalogProviders returns the searchable providers.
 func BuiltinCatalogProviders() []CatalogProvider {
-	return []CatalogProvider{registryCatalogProvider{}, skillsCatalogProvider{}}
+	return []CatalogProvider{registryCatalogProvider{}, skillsCatalogProvider{}, dockerCatalogProvider{}, githubCatalogProvider{}}
 }
 
 type registryCatalogProvider struct{}
@@ -392,7 +408,7 @@ func SearchCatalogsWithOptions(ctx context.Context, home, query string, opts Cat
 		}
 	}
 	if len(chosen) == 0 {
-		return CatalogSearch{}, fmt.Errorf("unknown catalog source %q (use all, mcp-registry, or skills.sh)", source)
+		return CatalogSearch{}, fmt.Errorf("unknown catalog source %q (use all, mcp-registry, docker-mcp, github-mcp, or skills.sh)", source)
 	}
 	cache := loadCatalogCache(home)
 	out := CatalogSearch{Query: query, Results: make([]CatalogResult, len(chosen))}
@@ -409,6 +425,14 @@ func SearchCatalogsWithOptions(ctx context.Context, home, query string, opts Cat
 				res.CacheHit = true
 				if !fresh {
 					res.Error = "offline: showing cached results"
+				}
+			} else if query == "" {
+				if items := cachedItemsForSource(cache, src.ID, limit); len(items) > 0 {
+					res.Items = items
+					res.CacheHit = true
+					res.Error = "offline: showing cached results from recent searches"
+				} else {
+					res.Error = "offline: no cached results for this source"
 				}
 			} else {
 				res.Error = "offline: no cached results for this query"

@@ -16,7 +16,8 @@ jobs:
       attestations: write
       id-token: write
     env:
-      PACKAGING_TOKEN: ${{ secrets.PACKAGING_TOKEN }}
+      PACKAGING_HOMEBREW_DEPLOY_KEY: ${{ secrets.PACKAGING_HOMEBREW_DEPLOY_KEY }}
+      PACKAGING_SCOOP_DEPLOY_KEY: ${{ secrets.PACKAGING_SCOOP_DEPLOY_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -79,27 +80,42 @@ jobs:
             scripts/install.sh
 
       - name: Update distribution taps
-        if: env.PACKAGING_TOKEN != ''
+        if: env.PACKAGING_HOMEBREW_DEPLOY_KEY != '' && env.PACKAGING_SCOOP_DEPLOY_KEY != ''
+        env:
+          PACKAGING_HOMEBREW_DEPLOY_KEY: ${{ secrets.PACKAGING_HOMEBREW_DEPLOY_KEY }}
+          PACKAGING_SCOOP_DEPLOY_KEY: ${{ secrets.PACKAGING_SCOOP_DEPLOY_KEY }}
         run: |
+          set -eu
           VERSION="${GITHUB_REF_NAME#v}"
           python3 scripts/update_packaging.py "$VERSION" checksums.txt
-          for repo in homebrew-toolkitbox scoop-toolkitbox; do
+          mkdir -p ~/.ssh
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          update_repo() {
+            repo="$1"
+            key="$2"
+            src="$3"
+            dest="$4"
+            keyfile="$HOME/.ssh/key_${repo}"
+            printf '%s\n' "$key" > "$keyfile"
+            chmod 600 "$keyfile"
             dir="/tmp/${repo}"
             rm -rf "$dir"
-            git clone -q "https://x-access-token:${PACKAGING_TOKEN}@github.com/ar4eve/${repo}.git" "$dir"
-            if [ "$repo" = "homebrew-toolkitbox" ]; then
-              cp packaging/homebrew/toolkitbox.rb "$dir/Formula/toolkitbox.rb"
-            else
-              cp packaging/scoop/toolkitbox.json "$dir/bucket/toolkitbox.json"
-            fi
+            GIT_SSH_COMMAND="ssh -i $keyfile -o IdentitiesOnly=yes" git clone -q "git@github.com:ar4eve/${repo}.git" "$dir"
+            cp "$src" "$dir/$dest"
             git -C "$dir" config user.name "github-actions[bot]"
             git -C "$dir" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git -C "$dir" add -A
             if ! git -C "$dir" diff --cached --quiet; then
               git -C "$dir" commit -q -m "toolkitbox ${VERSION}"
-              git -C "$dir" push -q origin HEAD:main
+              GIT_SSH_COMMAND="ssh -i $keyfile -o IdentitiesOnly=yes" git -C "$dir" push -q origin HEAD:main
             fi
-          done
+            rm -f "$keyfile"
+          }
+          update_repo homebrew-toolkitbox "$PACKAGING_HOMEBREW_DEPLOY_KEY" packaging/homebrew/toolkitbox.rb Formula/toolkitbox.rb
+          update_repo scoop-toolkitbox "$PACKAGING_SCOOP_DEPLOY_KEY" packaging/scoop/toolkitbox.json bucket/toolkitbox.json
+
+      - name: Prepare release notes
+        run: python3 scripts/changelog_section.py "${GITHUB_REF_NAME#v}" > release-notes.md
 
       - name: Create Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
@@ -115,7 +131,76 @@ jobs:
             toolkitbox-*.rpm
             checksums.txt
             scripts/install.sh
+          body_path: release-notes.md
           draft: false
-          generate_release_notes: true
+          generate_release_notes: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  packaging-smoke:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            kind: installer
+          - os: macos-15-intel
+            kind: brew
+          - os: windows-latest
+            kind: scoop
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Installer smoke test
+        if: matrix.kind == 'installer'
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -eu
+          curl -fsSL "https://github.com/ar4eve/toolkitbox/releases/download/${VERSION}/install.sh" -o /tmp/install.sh
+          TOOLKITBOX_BASE_URL="https://github.com/ar4eve/toolkitbox/releases/download/${VERSION}" sh /tmp/install.sh --version "$VERSION" --dir /tmp/tb-bin
+          got="$(/tmp/tb-bin/toolkitbox --version)"
+          test "$got" = "toolkitbox ${VERSION#v}"
+
+      - name: Validate Homebrew and Scoop manifests
+        if: matrix.kind == 'installer'
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -eu
+          curl -fsSL "https://raw.githubusercontent.com/ar4eve/homebrew-toolkitbox/main/Formula/toolkitbox.rb" -o /tmp/formula.rb
+          curl -fsSL "https://raw.githubusercontent.com/ar4eve/scoop-toolkitbox/main/bucket/toolkitbox.json" -o /tmp/scoop.json
+          curl -fsSL "https://github.com/ar4eve/toolkitbox/releases/download/${VERSION}/checksums.txt" -o /tmp/checksums.txt
+          python3 scripts/smoke_packaging.py "${VERSION#v}" /tmp/checksums.txt /tmp/formula.rb /tmp/scoop.json
+
+      - name: Homebrew clean-machine smoke test
+        if: matrix.kind == 'brew'
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -eu
+          brew tap ar4eve/homebrew-toolkitbox https://github.com/ar4eve/homebrew-toolkitbox
+          brew install ar4eve/toolkitbox/toolkitbox
+          got="$(toolkitbox --version)"
+          test "$got" = "toolkitbox ${VERSION#v}"
+
+      - name: Scoop clean-machine smoke test
+        if: matrix.kind == 'scoop'
+        shell: pwsh
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $v = $env:VERSION.TrimStart("v")
+          Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned -Force
+          if (-not (Get-Command scoop -ErrorAction SilentlyContinue)) {
+            Invoke-RestMethod get.scoop.sh | Invoke-Expression
+          }
+          scoop bucket add toolkitbox https://github.com/ar4eve/scoop-toolkitbox
+          scoop install toolkitbox
+          $out = (toolkitbox --version).Trim()
+          if ($out -ne "toolkitbox $v") { throw "version mismatch: $out" }

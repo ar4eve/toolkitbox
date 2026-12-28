@@ -6,11 +6,12 @@ Toolkitbox is an open-source Go TUI and CLI. It scans the real config files of s
 
 ## Quick facts
 
-- Version: 0.7.0
+- Version: 0.8.0
 - License: Apache-2.0, Copyright 2026 Ambar Agrawal
 - Release integrity: GitHub build provenance attestations on release assets; verify with `gh attestation verify <file> --repo ar4eve/toolkitbox`
 - Doctor prints detected install source and matching update command
-- Agent prompt: "Set up Toolkitbox from https://github.com/ar4eve/toolkitbox and read its skill at https://raw.githubusercontent.com/ar4eve/toolkitbox/main/skills/toolkitbox/SKILL.md before making any changes."
+- Agent prompt: `toolkitbox agent prompt` prints the setup prompt; `toolkitbox agent setup --agent claude` installs the bundled skill with conflict preview, backup, and undo.
+- Remote skill trust review: digest, tool permissions, prompt-injection/dangerous-command/script-hook scans; explicit `y` or `--trust` before writing
 - Capability summaries: inspect and audit JSON list process/network/env/header/path/tool-scope capabilities with warnings and no secret values
 - Platforms: macOS, Linux, Windows
 - Supported agents: 26
@@ -26,7 +27,7 @@ Toolkitbox is an open-source Go TUI and CLI. It scans the real config files of s
 - Audit for drift, plaintext credentials, OAuth requirements, tool budgets, health regressions, remote skill collisions, plugin conflicts, and shared gateway endpoints
 - Skills and agents management, skills.sh marketplace with audit signals, Claude plugin inventory
 - Optional opt-in MCP health probes using MCP 2026-07-28 `server/discover` and `tools/list` with legacy fallback
-- Unified catalog search (`K` or `toolkitbox catalog search`) over the Official MCP Registry and skills.sh concurrently with per-provider timeouts, 15-minute cache, `--offline` cached mode, and source attribution; external directories (Agensi, Glama, mcp.so, PulseMCP, MCP Market, ClawHub, Docker MCP Catalog, GitHub MCP Registry) are browser links, never scraped
+- Unified catalog search (`K` or `toolkitbox catalog search`) over the Official MCP Registry, Docker MCP Catalog, GitHub MCP Registry, and skills.sh concurrently with per-provider timeouts, 15-minute cache, recent searches (`catalog recent`), `--offline` cached browsing, and source attribution; external directories (Agensi, Glama, mcp.so, PulseMCP, MCP Market, ClawHub) are browser links, never scraped
 - Windows-safe canonical skill sync with automatic managed-copy fallback when symlinks are denied
 - Redacted `toolkitbox support-bundle [--out PATH]` diagnostic JSON report (no secret values, no network or probes)
 - Agensi is a link and optional remote preset only; no payments, token handling, or remote tool execution

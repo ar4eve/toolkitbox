@@ -15,7 +15,8 @@ import (
 
 func catalogUsage() {
 	fmt.Fprintln(os.Stderr, `usage:
-  toolkitbox catalog search [query] [--source all|mcp-registry|skills.sh|links] [--limit N] [--json] [--refresh] [--offline]
+  toolkitbox catalog search [query] [--source all|mcp-registry|docker-mcp|github-mcp|skills.sh|links] [--limit N] [--json] [--refresh] [--offline]
+  toolkitbox catalog recent [--limit N] [--json]
   toolkitbox catalog sources [--json]`)
 }
 
@@ -31,10 +32,67 @@ func runCatalog(args []string) int {
 		return runCatalogSources(rest)
 	case "search":
 		return runCatalogSearch(rest)
+	case "recent":
+		return runCatalogRecent(rest)
 	default:
 		catalogUsage()
 		return 2
 	}
+}
+
+func runCatalogRecent(args []string) int {
+	limit := 20
+	jsonOut := false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--json" || a == "-j":
+			jsonOut = true
+		case a == "--limit":
+			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "catalog recent: --limit needs a value")
+				return 2
+			}
+			i++
+			n, err := strconv.Atoi(args[i])
+			if err != nil || n < 1 || n > 100 {
+				fmt.Fprintln(os.Stderr, "catalog recent: --limit must be 1-100")
+				return 2
+			}
+			limit = n
+		case strings.HasPrefix(a, "--limit="):
+			n, err := strconv.Atoi(strings.TrimPrefix(a, "--limit="))
+			if err != nil || n < 1 || n > 100 {
+				fmt.Fprintln(os.Stderr, "catalog recent: --limit must be 1-100")
+				return 2
+			}
+			limit = n
+		case a == "--help" || a == "-h":
+			catalogUsage()
+			return 0
+		default:
+			fmt.Fprintf(os.Stderr, "catalog recent: unknown argument %s\n", a)
+			return 2
+		}
+	}
+	items := scanner.CatalogRecentSearches(config.UserHome(), limit)
+	if jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(items); err != nil {
+			fmt.Fprintf(os.Stderr, "catalog recent: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+	if len(items) == 0 {
+		fmt.Println("No recent catalog searches cached yet.")
+		return 0
+	}
+	for _, it := range items {
+		fmt.Printf("%-14s %-4d item(s)  %s  %q\n", it.Source, it.Items, it.FetchedAt.Local().Format("2006-01-02 15:04"), it.Query)
+	}
+	return 0
 }
 
 func runCatalogSources(args []string) int {

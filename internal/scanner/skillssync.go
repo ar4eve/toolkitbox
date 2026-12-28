@@ -33,6 +33,7 @@ type SyncSkillsOptions struct {
 	Tools      []string // explicit client names; empty = installed clients
 	Force      bool     // allow replacing symlinks and backing up real directories
 	OnlySkills []string // optional stack selection; empty = all canonical skills
+	NoPrune    bool     // with OnlySkills: leave unselected links alone
 }
 
 // CanonicalSkillsDir returns the canonical skills source root for global or
@@ -497,6 +498,9 @@ func (s *Scanner) SyncCanonicalSkills(opts SyncSkillsOptions) ([]SkillLinkChange
 		}
 		// Prune stale links into the canonical source that no longer name a
 		// canonical skill. Symlinks outside the canonical root are left alone.
+		if opts.NoPrune {
+			continue
+		}
 		entries, rerr := os.ReadDir(tgt.Dir)
 		if rerr != nil {
 			continue

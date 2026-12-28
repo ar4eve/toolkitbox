@@ -1,0 +1,19 @@
+{
+  "context_servers": {
+    "filesystem": {
+      "source": "custom",
+      "command": {
+        "path": "npx",
+        "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\Alice\\Projects"],
+        "env": {"WORKSPACE_ROOT": "C:\\Users\\Alice\\Projects"}
+      },
+      "settings": {}
+    },
+    "docs": {
+      "source": "custom",
+      "url": "https://mcp.example.test/mcp",
+      "headers": {"Authorization": "Bearer ${DEMO_DOCS_TOKEN}"}
+    }
+  },
+  "keep": "me"
+}
