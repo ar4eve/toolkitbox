@@ -6,6 +6,32 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
+### Added
+
+- Capability summaries for MCP definitions in the TUI inspect overlay, Audit
+  detail, `toolkitbox audit --json`, and human audit output. Summaries report
+  local process, remote hosts, environment/header key names, path arguments,
+  tool allow/deny scope, and review notes without exposing secret values.
+- Host service seams (`internal/system`) for filesystem, clock, HTTP, process
+  execution, environment, and home resolution, with in-memory fakes and
+  deterministic probe tests.
+- Incremental config parsing: unchanged files reuse their decoded snapshot by
+  SHA-256 content digest; edits and malformed files update the cache, with
+  hit/miss stats exposed for tests.
+- Model-based safety tests driven by randomized sync, toggle, undo, and redo
+  sequences, checking unknown-field preservation, backups, valid JSON, and
+  exact byte restoration.
+- Agent-first onboarding prompt for `skills/toolkitbox/SKILL.md` in README,
+  Quickstart, the website, and `llms.txt`.
+
+### Fixed
+
+- Backups referenced by active undo/redo stacks are protected from retention
+  pruning. Previously, more than ten edits to one config could let retention
+  delete a backup still needed by an in-session undo.
+
 ## [0.6.0] - 2026-12-27
 
 ### Added
@@ -282,7 +308,8 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.7.0
 [0.6.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.6.0
 [0.5.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.5.0
 [0.4.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.4.0

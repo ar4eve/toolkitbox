@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"os/exec"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/ar4eve/toolkitbox/internal/system"
 )
 
 const mcpModernProtocol = "2026-07-28"
@@ -71,7 +71,7 @@ func modernRPC(id any, method string, params map[string]any) []byte {
 	return b
 }
 
-func modernPost(url string, headers map[string]string, method string, id any, params map[string]any, timeout time.Duration) (*http.Response, []byte, error) {
+func modernPost(sys system.System, url string, headers map[string]string, method string, id any, params map[string]any, timeout time.Duration) (*http.Response, []byte, error) {
 	ctxReq, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctxReq, "POST", url, bytes.NewReader(modernRPC(id, method, params)))
@@ -85,7 +85,7 @@ func modernPost(url string, headers map[string]string, method string, id any, pa
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := sys.HTTP.Do(req)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -252,9 +252,9 @@ func parseRemoteSkills(result map[string]any) []RemoteSkill {
 // healthCheckRemoteModern tries the stateless 2026-07-28 flow. The boolean
 // reports whether the modern flow produced a terminal result; false means the
 // caller should fall back to the legacy initialize handshake.
-func healthCheckRemoteModern(url string, headers map[string]string) (probeData, bool) {
+func healthCheckRemoteModern(sys system.System, url string, headers map[string]string) (probeData, bool) {
 	var out probeData
-	resp, body, err := modernPost(url, headers, "server/discover", 1, modernParams(), 6*time.Second)
+	resp, body, err := modernPost(sys, url, headers, "server/discover", 1, modernParams(), 6*time.Second)
 	if err != nil {
 		return out, false
 	}
@@ -282,7 +282,7 @@ func healthCheckRemoteModern(url string, headers map[string]string) (probeData, 
 	out.extensions = exts
 	out.instructions = instructions
 
-	listResp, listBody, lerr := modernPost(url, headers, "tools/list", 2, modernParams(), 6*time.Second)
+	listResp, listBody, lerr := modernPost(sys, url, headers, "tools/list", 2, modernParams(), 6*time.Second)
 	if lerr != nil {
 		out.status, out.msg = "fail", "tools/list: "+firstLine(lerr.Error())
 		return out, true
@@ -302,7 +302,7 @@ func healthCheckRemoteModern(url string, headers map[string]string) (probeData, 
 	out.tools = toolCount(listEnv.Result)
 	out.names, out.schemaBytes, out.fps = toolSchemaStats(listEnv.Result)
 	if hasSkillsExtension(exts) {
-		if sr, sb, serr := modernPost(url, headers, "skills/list", 3, modernParams(), 4*time.Second); serr == nil && sr.StatusCode >= 200 && sr.StatusCode < 300 {
+		if sr, sb, serr := modernPost(sys, url, headers, "skills/list", 3, modernParams(), 4*time.Second); serr == nil && sr.StatusCode >= 200 && sr.StatusCode < 300 {
 			if senv, ok := parseRPCJSON(string(sb)); ok && senv.Error == nil && senv.Result != nil {
 				out.remoteSkills = parseRemoteSkills(senv.Result)
 			}
@@ -319,30 +319,23 @@ func healthCheckRemoteModern(url string, headers map[string]string) (probeData, 
 	return out, true
 }
 
-func healthCheckStdioModern(cmd string, args []string, env map[string]string) (probeData, bool) {
+func healthCheckStdioModern(sys system.System, cmd string, args []string, env map[string]string) (probeData, bool) {
 	var out probeData
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	hsCmd := exec.CommandContext(ctx, cmd, args...)
-	if len(env) > 0 {
-		full := os.Environ()
-		for k, v := range env {
-			full = append(full, k+"="+v)
-		}
-		hsCmd.Env = full
-	}
-	stdin, err := hsCmd.StdinPipe()
+	proc := sys.Commands.Command(ctx, cmd, args, commandEnv(sys, env))
+	stdin, err := proc.StdinPipe()
 	if err != nil {
 		cancel()
 		return out, false
 	}
-	stdout, err := hsCmd.StdoutPipe()
+	stdout, err := proc.StdoutPipe()
 	if err != nil {
 		cancel()
 		return out, false
 	}
 	var errBuf bytes.Buffer
-	hsCmd.Stderr = &errBuf
-	if err := hsCmd.Start(); err != nil {
+	proc.SetStderr(&errBuf)
+	if err := proc.Start(); err != nil {
 		cancel()
 		return out, false
 	}
@@ -351,7 +344,7 @@ func healthCheckStdioModern(cmd string, args []string, env map[string]string) (p
 		reader.close()
 		_ = stdin.Close()
 		cancel()
-		_ = hsCmd.Wait()
+		_ = proc.Wait()
 	}
 	writeLine := func(payload []byte) error {
 		_, werr := stdin.Write(append(payload, '\n'))

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/system"
 )
 
 // RemoteSkillOrigin is written beside an imported skill so provenance stays
@@ -96,7 +97,7 @@ func (rs *remoteSession) call(method string, params map[string]any, timeout time
 	id := rs.nextID
 	rs.nextID++
 	if rs.server.URL != "" {
-		resp, body, err := modernPost(rs.server.URL, rs.server.Headers, method, id, params, timeout)
+		resp, body, err := modernPost(system.Real(), rs.server.URL, rs.server.Headers, method, id, params, timeout)
 		if err != nil {
 			return nil, err
 		}

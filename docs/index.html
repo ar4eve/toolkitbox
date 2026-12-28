@@ -43,7 +43,7 @@
   <main id="main" class="wrap">
     <section class="hero" id="top">
       <div>
-        <div class="eyebrow">Free and open source · Works offline · v0.6.0</div>
+        <div class="eyebrow">Free and open source · Works offline · v0.7.0</div>
         <h1>One safe place for all your AI coding tools.</h1>
         <p class="lede">
           Toolkitbox shows what each AI coding assistant has set up, points out
@@ -175,7 +175,7 @@
             <pre id="cmd-unix">curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh</pre>
             <button class="copy" data-copy="cmd-unix" type="button">Copy</button>
           </div>
-          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying the download. Pass <code>--version v0.6.0 --dir /usr/local/bin</code> to customize.</p>
+          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying the download. Pass <code>--version v0.7.0 --dir /usr/local/bin</code> to customize.</p>
         </div>
         <div class="tab-panel" data-panel="brew">
           <div class="cmd-row">
@@ -195,12 +195,12 @@ scoop install toolkitbox</pre>
         <div class="tab-panel" data-panel="linuxpkg">
           <div class="cmd-row">
             <pre id="cmd-linuxpkg"># Debian / Ubuntu amd64
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.6.0/toolkitbox_0.6.0_amd64.deb
-sudo dpkg -i toolkitbox_0.6.0_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.7.0/toolkitbox_0.7.0_amd64.deb
+sudo dpkg -i toolkitbox_0.7.0_amd64.deb
 
 # Fedora / RHEL x86_64
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.6.0/toolkitbox-0.6.0-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.6.0-1.x86_64.rpm</pre>
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.7.0/toolkitbox-0.7.0-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.7.0-1.x86_64.rpm</pre>
             <button class="copy" data-copy="cmd-linuxpkg" type="button">Copy</button>
           </div>
           <p class="platform-note">arm64 packages are published as <code>_arm64.deb</code> and <code>.aarch64.rpm</code>.</p>
@@ -239,6 +239,19 @@ make build
         <button class="copy" data-copy="cmd-demo-inline" type="button" aria-label="Copy demo command">Copy</button>
       </div>
       <p class="platform-note">Updates are handled by the same tool you installed with. Run <code>toolkitbox doctor</code> to see the right update command for your setup.</p>
+    </section>
+
+    <section class="section" id="agent">
+      <div class="support agent-setup">
+        <div>
+          <h2>Let your coding agent set it up</h2>
+          <p>Toolkitbox ships a first-party skill with read-only checks, safe changes, and rules that keep secret values out of logs. Paste this prompt into Claude Code, Codex, Cursor, or another agent.</p>
+        </div>
+        <div class="cmd-row agent-prompt">
+          <pre id="cmd-agent">Set up Toolkitbox from https://github.com/ar4eve/toolkitbox and read its skill at https://raw.githubusercontent.com/ar4eve/toolkitbox/main/skills/toolkitbox/SKILL.md before making any changes.</pre>
+          <button class="copy" data-copy="cmd-agent" type="button">Copy</button>
+        </div>
+      </div>
     </section>
 
     <section class="section" id="features">
@@ -281,6 +294,8 @@ make build
             <li><strong>Safe sync:</strong> canonical definitions, per-tool diff preview, backups under <code>~/.toolkitbox/backups/</code>, undo/redo, persistent history, and comment-aware writes.</li>
             <li><strong>Health checks you control:</strong> MCP 2026-07-28 <code>server/discover</code> and <code>tools/list</code> probes with legacy fallback. New or changed targets ask first.</li>
             <li><strong>Audit and hygiene:</strong> drift, plaintext credentials, OAuth notices, tool budgets, health regressions, remote skill collisions, plugin conflicts, and shared gateway endpoints. Secrets are masked by default.</li>
+            <li><strong>Capability cards:</strong> inspect and audit summaries show local process access, remote hosts, environment/header key names, referenced paths, tool allow/deny scope, and review notes such as broad tool exposure or unpinned packages. Values never appear.</li>
+            <li><strong>Incremental scans:</strong> unchanged config files reuse their parsed snapshot by content digest, while edits and undo/redo restore exact bytes with backups protected from pruning during an active session.</li>
             <li><strong>Discovery:</strong> unified search over the Official MCP Registry and skills.sh, a 15-minute local cache, source attribution, and browser-only links for directories without an API.</li>
             <li><strong>Power tools:</strong> <code>doctor</code>, <code>check</code>, <code>validate</code>, <code>audit</code>, <code>restore</code>, <code>support-bundle</code>, shell completions, machine-readable JSON output, and <code>--demo</code>.</li>
             <li><strong>Optional extras:</strong> AI explanations for audit findings using local Ollama or an OpenAI-compatible provider, with redacted audit data. Themes include Storm, Catppuccin, TokyoNight, Nord, and dark, light, or auto appearance.</li>
@@ -453,7 +468,7 @@ make build
         </div>
       </div>
       <div class="footer-bottom">
-        toolkitbox v0.6.0 · local-first · no analytics, cookies, or local storage on this site ·
+        toolkitbox v0.7.0 · local-first · no analytics, cookies, or local storage on this site ·
         <a href="https://github.com/ar4eve/toolkitbox/releases" aria-label="Toolkitbox release downloads"><img src="https://img.shields.io/github/downloads/ar4eve/toolkitbox/total?label=release%20downloads&color=0F766E" alt="Release downloads" height="18"></a>
       </div>
     </div>
@@ -466,7 +481,7 @@ make build
     "name": "Toolkitbox",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "macOS, Linux, Windows",
-    "softwareVersion": "0.6.0",
+    "softwareVersion": "0.7.0",
     "license": "https://www.apache.org/licenses/LICENSE-2.0",
     "url": "https://ar4eve.github.io/toolkitbox/",
     "downloadUrl": "https://github.com/ar4eve/toolkitbox/releases",

@@ -293,6 +293,26 @@ func renderAuditText(r audit.Report) string {
 	if s.Regressions > 0 {
 		fmt.Fprintf(&b, " | regressions: %d", s.Regressions)
 	}
+	if len(r.Capabilities) > 0 {
+		fmt.Fprintf(&b, "\n  capabilities: %d server(s) reviewed | %d with review notes", len(r.Capabilities), s.CapabilityWarnings)
+	}
+	if len(r.Capabilities) > 0 {
+		anyNotes := false
+		for _, c := range r.Capabilities {
+			if len(c.Warnings) == 0 {
+				continue
+			}
+			if !anyNotes {
+				b.WriteString("\n\nCAPABILITY NOTES\n")
+				anyNotes = true
+			}
+			target := c.Tool + "/" + c.Name
+			if !c.Enabled {
+				target += " (disabled)"
+			}
+			fmt.Fprintf(&b, "  %s\n    %s\n", target, strings.Join(c.Warnings, "; "))
+		}
+	}
 	b.WriteString("\n\n")
 
 	if len(r.Findings) == 0 {

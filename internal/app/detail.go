@@ -8,6 +8,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/ar4eve/toolkitbox/internal/audit"
+	"github.com/ar4eve/toolkitbox/internal/capabilities"
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
 	"github.com/ar4eve/toolkitbox/internal/secrets"
@@ -409,6 +410,16 @@ func detailMCP(m Model, idx, w int) []string {
 	lines = append(lines, kv("Scope", s.Scope+" · "+displayPath(m.sc.Home(), s.SourcePath), w)...)
 	if m.serverHasSecret(s) {
 		lines = append(lines, kv("Secret", "plaintext credential detected · use ${VAR} and rotate; see Audit tab", w)...)
+	}
+	cap := capabilities.Analyze(s)
+	if len(cap.Capabilities) > 0 {
+		lines = append(lines, kv("Capabilities", strings.Join(cap.Capabilities, " · "), w)...)
+	}
+	if len(cap.PathRefs) > 0 {
+		lines = append(lines, kv("Paths referenced", strings.Join(cap.PathRefs, ", "), w)...)
+	}
+	for _, warning := range cap.Warnings {
+		lines = append(lines, kv("Capability note", warning, w)...)
 	}
 	if res := m.sc.CachedProbe(s); res.Tools > 0 && res.Status == "ok" {
 		line := fmt.Sprintf("%d definitions", res.Tools)

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ar4eve/toolkitbox/internal/baseline"
+	"github.com/ar4eve/toolkitbox/internal/capabilities"
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
 	"github.com/ar4eve/toolkitbox/internal/secrets"
@@ -43,28 +44,29 @@ type Options struct {
 }
 
 type Summary struct {
-	ToolsInstalled   int `json:"tools_installed"`
-	ToolsTotal       int `json:"tools_total"`
-	MCPServers       int `json:"mcp_servers"`
-	MCPEnabled       int `json:"mcp_enabled"`
-	Skills           int `json:"skills"`
-	Agents           int `json:"agents"`
-	Drifted          int `json:"drifted"`
-	ScanErrors       int `json:"scan_errors"`
-	HealthChecked    int `json:"health_checked"`
-	HealthFailed     int `json:"health_failed"`
-	AuthRequired     int `json:"auth_required"`
-	Secrets          int `json:"secrets"`
-	ToolsLoaded      int `json:"tools_loaded"`
-	OverBudgetAgents int `json:"over_budget_agents"`
-	Regressions      int `json:"regressions"`
-	ToolTokens       int `json:"estimated_tool_tokens"`
-	ToolChanges      int `json:"tool_changes"`
-	RiskyConfigs     int `json:"risky_configs"`
-	ToolCollisions   int `json:"tool_collisions"`
-	Plugins          int `json:"claude_plugins,omitempty"`
-	RemoteSkills     int `json:"remote_skills,omitempty"`
-	GatewayEndpoints int `json:"gateway_endpoints,omitempty"`
+	ToolsInstalled     int `json:"tools_installed"`
+	ToolsTotal         int `json:"tools_total"`
+	MCPServers         int `json:"mcp_servers"`
+	MCPEnabled         int `json:"mcp_enabled"`
+	Skills             int `json:"skills"`
+	Agents             int `json:"agents"`
+	Drifted            int `json:"drifted"`
+	ScanErrors         int `json:"scan_errors"`
+	HealthChecked      int `json:"health_checked"`
+	HealthFailed       int `json:"health_failed"`
+	AuthRequired       int `json:"auth_required"`
+	Secrets            int `json:"secrets"`
+	ToolsLoaded        int `json:"tools_loaded"`
+	OverBudgetAgents   int `json:"over_budget_agents"`
+	Regressions        int `json:"regressions"`
+	ToolTokens         int `json:"estimated_tool_tokens"`
+	ToolChanges        int `json:"tool_changes"`
+	RiskyConfigs       int `json:"risky_configs"`
+	ToolCollisions     int `json:"tool_collisions"`
+	Plugins            int `json:"claude_plugins,omitempty"`
+	RemoteSkills       int `json:"remote_skills,omitempty"`
+	GatewayEndpoints   int `json:"gateway_endpoints,omitempty"`
+	CapabilityWarnings int `json:"capability_warnings,omitempty"`
 }
 
 type serverToolLoad struct {
@@ -82,11 +84,20 @@ type Finding struct {
 	Message  string `json:"message"`
 }
 
+type ServerCapabilities struct {
+	Tool    string `json:"tool"`
+	Name    string `json:"name"`
+	Key     string `json:"key"`
+	Enabled bool   `json:"enabled"`
+	capabilities.Summary
+}
+
 type Report struct {
-	SchemaVersion int       `json:"schema_version"`
-	GeneratedAt   time.Time `json:"generated_at"`
-	Summary       Summary   `json:"summary"`
-	Findings      []Finding `json:"findings"`
+	SchemaVersion int                  `json:"schema_version"`
+	GeneratedAt   time.Time            `json:"generated_at"`
+	Summary       Summary              `json:"summary"`
+	Findings      []Finding            `json:"findings"`
+	Capabilities  []ServerCapabilities `json:"capabilities,omitempty"`
 }
 
 // ExitCode returns 1 for --strict when actionable (error/warning) findings
@@ -130,6 +141,11 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 	for _, m := range snap.MCPServers {
 		if m.Enabled {
 			r.Summary.MCPEnabled++
+		}
+		cs := ServerCapabilities{Tool: m.Tool, Name: m.Name, Key: m.Key(), Enabled: m.Enabled, Summary: capabilities.Analyze(m)}
+		r.Capabilities = append(r.Capabilities, cs)
+		if m.Enabled && len(cs.Warnings) > 0 {
+			r.Summary.CapabilityWarnings++
 		}
 	}
 

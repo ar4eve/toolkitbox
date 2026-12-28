@@ -2,6 +2,7 @@ package scanner
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/settings"
+	"github.com/ar4eve/toolkitbox/internal/system"
 	toml "github.com/pelletier/go-toml/v2"
 	"github.com/samber/lo"
 )
@@ -89,8 +91,21 @@ type HistoryEntry struct {
 	Time   time.Time `json:"time"`
 }
 
+type parseCacheEntry struct {
+	format      config.Format
+	digest      [32]byte
+	data        map[string]any
+	hadComments bool
+	err         error
+}
+
 type Scanner struct {
 	home           string
+	sys            system.System
+	parseCache     map[string]parseCacheEntry
+	parseHits      int
+	parseMisses    int
+	heldBackups    map[string]bool
 	projectRoot    string
 	defaultProfile string
 	rev            int
@@ -116,12 +131,72 @@ func New() *Scanner {
 // detection stays off until SetProjectRoot is called (tests and explicit
 // project workflows); New() detects a repo root automatically.
 func NewWithHome(home string) *Scanner {
-	sc := &Scanner{home: home, health: map[string]healthState{}}
+	return NewWithSystem(home, system.Real())
+}
+
+// NewWithSystem builds a Scanner with injected host services. Nil fields fall
+// back to the real implementation so partial test fakes stay easy to write.
+func NewWithSystem(home string, sys system.System) *Scanner {
+	real := system.Real()
+	if sys.FS == nil {
+		sys.FS = real.FS
+	}
+	if sys.Clock == nil {
+		sys.Clock = real.Clock
+	}
+	if sys.HTTP == nil {
+		sys.HTTP = real.HTTP
+	}
+	if sys.Commands == nil {
+		sys.Commands = real.Commands
+	}
+	if sys.Env == nil {
+		sys.Env = real.Env
+	}
+	if sys.Home == nil {
+		sys.Home = real.Home
+	}
+	sc := &Scanner{home: home, sys: sys, parseCache: map[string]parseCacheEntry{}, health: map[string]healthState{}}
 	if st, err := settings.Load(home); err == nil {
 		st = settings.Normalize(st)
 		sc.defaultProfile = st.DefaultProfile
 	}
 	return sc
+}
+
+func (s *Scanner) clockNow() time.Time {
+	if s.sys.Clock != nil {
+		return s.sys.Clock.Now()
+	}
+	return time.Now()
+}
+
+// ScanCacheStats reports incremental parse-cache hits and misses for the
+// current Scanner lifetime.
+func (s *Scanner) ScanCacheStats() (hits, misses int) {
+	return s.parseHits, s.parseMisses
+}
+
+func (s *Scanner) decodeConfigCached(path string, format config.Format, raw []byte) (map[string]any, bool, error) {
+	digest := sha256.Sum256(raw)
+	if e, ok := s.parseCache[path]; ok && e.format == format && e.digest == digest {
+		s.parseHits++
+		return e.data, e.hadComments, e.err
+	}
+	s.parseMisses++
+	data, hadComments, err := decodeConfig(raw, format)
+	if s.parseCache == nil {
+		s.parseCache = map[string]parseCacheEntry{}
+	}
+	if len(s.parseCache) >= 512 {
+		s.parseCache = map[string]parseCacheEntry{}
+	}
+	s.parseCache[path] = parseCacheEntry{format: format, digest: digest, data: data, hadComments: hadComments, err: err}
+	return data, hadComments, err
+}
+
+func (s *Scanner) forgetCachedConfig(path string) {
+	delete(s.parseCache, path)
 }
 
 // SetProjectRoot switches canonical paths to <root>/.toolkitbox/canonical.json
@@ -237,12 +312,13 @@ func (s *Scanner) LastSyncNotes() []string {
 func (s *Scanner) recordOp(op undoOp) {
 	s.history = append(s.history, op)
 	s.redo = nil
-	s.actionLog = append(s.actionLog, HistoryEntry{Action: "apply", Desc: op.desc, Time: time.Now()})
+	s.refreshBackupHolds()
+	s.actionLog = append(s.actionLog, HistoryEntry{Action: "apply", Desc: op.desc, Time: s.clockNow()})
 	s.appendPersistentHistory(op)
 }
 
 func (s *Scanner) appendLog(action, desc string) {
-	s.actionLog = append(s.actionLog, HistoryEntry{Action: action, Desc: desc, Time: time.Now()})
+	s.actionLog = append(s.actionLog, HistoryEntry{Action: action, Desc: desc, Time: s.clockNow()})
 	if len(s.actionLog) > 500 {
 		s.actionLog = s.actionLog[len(s.actionLog)-500:]
 	}
@@ -444,14 +520,15 @@ func (s *Scanner) scanToolMCPs(def config.ToolDefinition, snap *Snapshot) []conf
 }
 
 func (s *Scanner) scanToolMCPsAtPath(def config.ToolDefinition, path string, snap *Snapshot) []config.MCPServer {
-	raw, err := os.ReadFile(path)
+	raw, err := s.sys.FS.ReadFile(path)
 	if err != nil {
+		s.forgetCachedConfig(path)
 		if !errors.Is(err, os.ErrNotExist) {
 			snap.Errors = append(snap.Errors, ScanError{Tool: def.Name, Path: path, Err: err})
 		}
 		return nil
 	}
-	data, _, err := decodeConfig(raw, def.Format)
+	data, _, err := s.decodeConfigCached(path, def.Format, raw)
 	if err != nil {
 		snap.Errors = append(snap.Errors, ScanError{Tool: def.Name, Path: path, Err: err})
 		return nil
@@ -1554,6 +1631,7 @@ func toggleNameListInJSON(home, path, listKey, name string, enable bool) error {
 }
 
 func (s *Scanner) UndoLast() (string, error) {
+	defer s.refreshBackupHolds()
 	if len(s.history) == 0 {
 		return "", errors.New("nothing to undo")
 	}
@@ -1630,6 +1708,7 @@ func (s *Scanner) redoConfigWrite(op undoOp) error {
 // RedoLast re-applies the most recently undone change and pushes it back
 // onto the undo stack so undo/redo can alternate.
 func (s *Scanner) RedoLast() (string, error) {
+	defer s.refreshBackupHolds()
 	if len(s.redo) == 0 {
 		return "", errors.New("nothing to redo")
 	}

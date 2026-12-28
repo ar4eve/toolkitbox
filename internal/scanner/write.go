@@ -234,7 +234,11 @@ func pruneBackups(dir, prefix string, keep int) {
 		return
 	}
 	for _, stale := range matches[keep:] {
-		_ = os.Remove(filepath.Join(dir, stale))
+		full := filepath.Join(dir, stale)
+		if isBackupHeld(full) {
+			continue
+		}
+		_ = os.Remove(full)
 	}
 }
 

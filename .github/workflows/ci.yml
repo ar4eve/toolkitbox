@@ -141,9 +141,9 @@ jobs:
       - name: Vet
         run: go vet ./...
       - name: Cross-platform unit tests
-        run: go test ./internal/config ./internal/settings ./internal/secrets ./internal/ui/styles ./internal/audit
+        run: go test ./internal/config ./internal/settings ./internal/secrets ./internal/ui/styles ./internal/audit ./internal/capabilities ./internal/system
       - name: Scanner adapter and catalog tests
-        run: go test ./internal/scanner -run "TestEveryAdapter|TestSearchCatalogs|TestSyncCanonicalSkillsManagedCopyFallback"
+        run: go test ./internal/scanner -run "TestEveryAdapter|TestSearchCatalogs|TestSyncCanonicalSkillsManagedCopyFallback|TestScanCacheHitsAndInvalidates|TestProbeServerDetailedWithFakeServices|TestModelSyncToggleUndoRedoInvariants"
 
   lint:
     runs-on: ubuntu-latest

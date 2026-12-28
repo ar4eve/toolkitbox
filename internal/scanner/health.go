@@ -11,14 +11,13 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"os/exec"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/system"
 )
 
 // Current MCP specification version (2026-07-28). Servers negotiate down
@@ -162,7 +161,14 @@ func rpcErrorText(env *rpcEnvelope) string {
 	return fmt.Sprintf("JSON-RPC error %d", env.Error.Code)
 }
 
-func postRPC(url string, headers map[string]string, sessionID string, payload []byte, timeout time.Duration) (*http.Response, []byte, error) {
+func commandEnv(sys system.System, env map[string]string) []string {
+	if len(env) == 0 {
+		return nil
+	}
+	return system.MergeEnv(sys.Env.Environ(), env)
+}
+
+func postRPC(sys system.System, url string, headers map[string]string, sessionID string, payload []byte, timeout time.Duration) (*http.Response, []byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(payload))
@@ -178,7 +184,7 @@ func postRPC(url string, headers map[string]string, sessionID string, payload []
 	if sessionID != "" {
 		req.Header.Set("Mcp-Session-Id", sessionID)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := sys.HTTP.Do(req)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -195,19 +201,19 @@ func isAuthChallenge(resp *http.Response) bool {
 	return strings.Contains(challenge, "bearer")
 }
 
-func healthCheckRemoteLegacy(url string, headers map[string]string, namesOut *[]string, schemaOut *int, fpsOut *map[string]string) (string, string, int) {
+func healthCheckRemoteLegacy(sys system.System, url string, headers map[string]string, namesOut *[]string, schemaOut *int, fpsOut *map[string]string) (string, string, int) {
 	// Streamable-HTTP style: initialize, wait for its response, send
 	// notifications/initialized, then tools/list. Stored headers (the
 	// server's own auth from the user's config) are sent on every request
 	// to that same endpoint, including the GET fallback.
-	resp, body, err := postRPC(url, headers, "", rpcPayload(1, "initialize", initializeParams()), 6*time.Second)
+	resp, body, err := postRPC(sys, url, headers, "", rpcPayload(1, "initialize", initializeParams()), 6*time.Second)
 	if err != nil {
 		return "fail", firstLine(err.Error()), 0
 	}
 	switch {
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed:
 		// Not a POST endpoint: fall back to the legacy GET liveness.
-		s, m, t := healthCheckRemoteGet(url, headers)
+		s, m, t := healthCheckRemoteGet(sys, url, headers)
 		return s, m, t
 	case isAuthChallenge(resp):
 		return "auth", "OAuth authorization required - toolkitbox cannot complete browser sign-in", 0
@@ -232,13 +238,13 @@ func healthCheckRemoteLegacy(url string, headers map[string]string, namesOut *[]
 	// Best-effort initialized notification; some servers ignore it, some
 	// require it before tools/list.
 	notif := rpcPayload(nil, "notifications/initialized", nil)
-	if nr, _, nerr := postRPC(url, headers, sessionID, notif, 4*time.Second); nerr == nil {
+	if nr, _, nerr := postRPC(sys, url, headers, sessionID, notif, 4*time.Second); nerr == nil {
 		if isAuthChallenge(nr) {
 			return "auth", "OAuth authorization required - toolkitbox cannot complete browser sign-in", 0
 		}
 	}
 
-	listResp, listBody, lerr := postRPC(url, headers, sessionID, rpcPayload(2, "tools/list", map[string]any{}), 6*time.Second)
+	listResp, listBody, lerr := postRPC(sys, url, headers, sessionID, rpcPayload(2, "tools/list", map[string]any{}), 6*time.Second)
 	if lerr != nil {
 		return "fail", "tools/list: " + firstLine(lerr.Error()), 0
 	}
@@ -279,7 +285,7 @@ func healthCheckRemoteLegacy(url string, headers map[string]string, namesOut *[]
 // healthCheckRemoteGet is the legacy liveness fallback for endpoints
 // that don't accept POST initialize (plain SSE/GET servers). It keeps
 // sending the configured auth headers.
-func healthCheckRemoteGet(url string, headers map[string]string) (string, string, int) {
+func healthCheckRemoteGet(sys system.System, url string, headers map[string]string) (string, string, int) {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
@@ -290,7 +296,7 @@ func healthCheckRemoteGet(url string, headers map[string]string) (string, string
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := sys.HTTP.Do(req)
 	if err != nil {
 		return "fail", firstLine(err.Error()), 0
 	}
@@ -357,7 +363,7 @@ func readRPCResponse(lr *stdioLineReader, wantID string, timeout time.Duration) 
 	}
 }
 
-func healthCheckStdioLegacy(cmd string, args []string, env map[string]string, namesOut *[]string, schemaOut *int, fpsOut *map[string]string) (string, string, int) {
+func healthCheckStdioLegacy(sys system.System, cmd string, args []string, env map[string]string, namesOut *[]string, schemaOut *int, fpsOut *map[string]string) (string, string, int) {
 	if cmd == "" {
 		return "", "no command", 0
 	}
@@ -366,27 +372,20 @@ func healthCheckStdioLegacy(cmd string, args []string, env map[string]string, na
 	// tools/list -> wait for response. Any error object, help text, or
 	// silence is a failure, never a healthy "ok".
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	hsCmd := exec.CommandContext(ctx, cmd, args...)
-	if len(env) > 0 {
-		full := os.Environ()
-		for k, v := range env {
-			full = append(full, k+"="+v)
-		}
-		hsCmd.Env = full
-	}
-	stdin, err := hsCmd.StdinPipe()
+	proc := sys.Commands.Command(ctx, cmd, args, commandEnv(sys, env))
+	stdin, err := proc.StdinPipe()
 	if err != nil {
 		cancel()
 		return "fail", err.Error(), 0
 	}
-	stdout, err := hsCmd.StdoutPipe()
+	stdout, err := proc.StdoutPipe()
 	if err != nil {
 		cancel()
 		return "fail", err.Error(), 0
 	}
 	var errBuf bytes.Buffer
-	hsCmd.Stderr = &errBuf
-	if err := hsCmd.Start(); err != nil {
+	proc.SetStderr(&errBuf)
+	if err := proc.Start(); err != nil {
 		cancel()
 		return "fail", err.Error(), 0
 	}
@@ -395,7 +394,7 @@ func healthCheckStdioLegacy(cmd string, args []string, env map[string]string, na
 		reader.close()
 		_ = stdin.Close()
 		cancel()
-		_ = hsCmd.Wait()
+		_ = proc.Wait()
 	}
 	writeLine := func(payload []byte) error {
 		_, werr := stdin.Write(append(payload, '\n'))
@@ -509,21 +508,40 @@ func (r ProbeResult) EstimatedTokens() int {
 // ProbeServerDetailed runs the health probe for a server copy WITHOUT
 // mutating the snapshot, so it is safe from a background tea.Cmd goroutine.
 func ProbeServerDetailed(m config.MCPServer) ProbeResult {
-	start := time.Now()
+	return ProbeServerDetailedWith(m, system.Real())
+}
+
+// ProbeServerDetailedWith is ProbeServerDetailed with injected host services
+// for deterministic tests (fake HTTP server, fake command runner, fake env).
+func ProbeServerDetailedWith(m config.MCPServer, sys system.System) ProbeResult {
+	realSys := system.Real()
+	if sys.HTTP == nil {
+		sys.HTTP = realSys.HTTP
+	}
+	if sys.Commands == nil {
+		sys.Commands = realSys.Commands
+	}
+	if sys.Env == nil {
+		sys.Env = realSys.Env
+	}
+	if sys.Clock == nil {
+		sys.Clock = realSys.Clock
+	}
+	start := sys.Clock.Now()
 	var data probeData
 	if m.URL != "" {
-		if md, ok := healthCheckRemoteModern(m.URL, m.Headers); ok {
+		if md, ok := healthCheckRemoteModern(sys, m.URL, m.Headers); ok {
 			data = md
 		} else {
-			status, msg, tools := healthCheckRemoteLegacy(m.URL, m.Headers, &data.names, &data.schemaBytes, &data.fps)
+			status, msg, tools := healthCheckRemoteLegacy(sys, m.URL, m.Headers, &data.names, &data.schemaBytes, &data.fps)
 			data.status, data.msg, data.tools = status, msg, tools
 			data.protocol = "legacy"
 		}
 	} else {
-		if md, ok := healthCheckStdioModern(m.Command, m.Args, m.Env); ok {
+		if md, ok := healthCheckStdioModern(sys, m.Command, m.Args, m.Env); ok {
 			data = md
 		} else {
-			status, msg, tools := healthCheckStdioLegacy(m.Command, m.Args, m.Env, &data.names, &data.schemaBytes, &data.fps)
+			status, msg, tools := healthCheckStdioLegacy(sys, m.Command, m.Args, m.Env, &data.names, &data.schemaBytes, &data.fps)
 			data.status, data.msg, data.tools = status, msg, tools
 			data.protocol = "legacy"
 		}
@@ -531,7 +549,7 @@ func ProbeServerDetailed(m config.MCPServer) ProbeResult {
 	return ProbeResult{
 		Status: data.status, Message: data.msg, Tools: data.tools, ToolNames: data.names,
 		ToolSchemaBytes: data.schemaBytes, ToolFingerprints: data.fps,
-		LatencyMS: time.Since(start).Milliseconds(), ProtocolVersion: data.protocol,
+		LatencyMS: sys.Clock.Now().Sub(start).Milliseconds(), ProtocolVersion: data.protocol,
 		Capabilities: data.caps, Extensions: data.extensions, Instructions: data.instructions,
 		RemoteSkills: data.remoteSkills,
 	}

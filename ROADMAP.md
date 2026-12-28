@@ -27,6 +27,9 @@ surface area.
 - Windows scanner/adapter CI, parser/secret fuzz smoke, and dependency-license CI
 - Build provenance attestations, checksum-pinned nfpm tooling, and doctor
   install-source/update hints
+- Capability-first MCP summaries, service seams with deterministic fakes,
+  incremental config parsing, and model-based undo/restore safety tests
+- Agent onboarding prompt for the first-party toolkitbox skill
 
 ## Next
 

@@ -6,10 +6,12 @@ Toolkitbox is an open-source Go TUI and CLI. It scans the real config files of s
 
 ## Quick facts
 
-- Version: 0.6.0
+- Version: 0.7.0
 - License: Apache-2.0, Copyright 2026 Ambar Agrawal
 - Release integrity: GitHub build provenance attestations on release assets; verify with `gh attestation verify <file> --repo ar4eve/toolkitbox`
 - Doctor prints detected install source and matching update command
+- Agent prompt: "Set up Toolkitbox from https://github.com/ar4eve/toolkitbox and read its skill at https://raw.githubusercontent.com/ar4eve/toolkitbox/main/skills/toolkitbox/SKILL.md before making any changes."
+- Capability summaries: inspect and audit JSON list process/network/env/header/path/tool-scope capabilities with warnings and no secret values
 - Platforms: macOS, Linux, Windows
 - Supported agents: 26
 - Install: `brew install ar4eve/toolkitbox/toolkitbox` or `curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh`

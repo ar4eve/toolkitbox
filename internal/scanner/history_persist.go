@@ -89,7 +89,7 @@ func (s *Scanner) appendPersistentHistory(op undoOp) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return
 	}
-	entry := persistentEntryFromOp(op, time.Now())
+	entry := persistentEntryFromOp(op, s.clockNow())
 	raw, err := json.Marshal(entry)
 	if err != nil {
 		return

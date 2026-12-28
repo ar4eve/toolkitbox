@@ -29,6 +29,22 @@ after their settings.
 
 New here? Start with the [Quickstart](https://ar4eve.github.io/toolkitbox/quickstart.html) or run the guided demo with `toolkitbox --demo`.
 
+## Use with your coding agent
+
+Toolkitbox ships a first-party agent skill with read-only checks, safe mutation
+patterns, and rules that keep secret values out of logs. Paste this into Claude
+Code, Codex, Cursor, or another coding agent:
+
+```text
+Set up Toolkitbox from https://github.com/ar4eve/toolkitbox and read its skill at
+https://raw.githubusercontent.com/ar4eve/toolkitbox/main/skills/toolkitbox/SKILL.md
+before making any changes.
+```
+
+The skill tells agents to start with `toolkitbox --json` or `toolkitbox audit
+--json`, prefer `--dry-run`, ask before health probes, and never hand-edit
+client configs when canonical sync can do it safely.
+
 ## Highlights
 
 - **Try it safely**: `toolkitbox --demo` opens the full TUI against disposable
@@ -79,11 +95,19 @@ New here? Start with the [Quickstart](https://ar4eve.github.io/toolkitbox/quicks
   local 0600 JSON report with tool/server counts, redacted server metadata
   (env/header keys only), errors, and audit findings. Secret values are masked
   and no network or health probes run.
+- **Capability cards**: every MCP definition gets a plain-language capability
+  summary in inspect and audit JSON: local process (unsandboxed), remote host,
+  environment/header key names, referenced paths, tool allow/deny scope, and
+  review notes for plaintext credentials, plain HTTP, unpinned packages, or
+  broad tool exposure. Secret values never enter the summary.
 - **Audit and safety**: drift, plaintext secret references, OAuth-required
   servers, tool-budget and context-budget warnings, plugin conflicts, remote
   skill collisions, skill and agent validation, backups, snapshots, and
   persistent history. Health probes show the exact command or URL and use
   trust-on-first-use with changed-target warnings.
+- **Incremental scanning**: unchanged config files reuse their parsed result by
+  content digest; changed files reparse immediately. Undo/redo backups are
+  protected from retention pruning so older in-session steps stay reversible.
 
 ## Install
 
@@ -99,7 +123,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.6.0 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.7.0 --dir /usr/local/bin
 ```
 
 ### Prebuilt binaries
@@ -157,15 +181,15 @@ scoop install toolkitbox
 Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.6.0/toolkitbox_0.6.0_amd64.deb
-sudo dpkg -i toolkitbox_0.6.0_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.7.0/toolkitbox_0.7.0_amd64.deb
+sudo dpkg -i toolkitbox_0.7.0_amd64.deb
 ```
 
 Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.6.0/toolkitbox-0.6.0-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.6.0-1.x86_64.rpm
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.7.0/toolkitbox-0.7.0-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.7.0-1.x86_64.rpm
 ```
 
 ### Go install
@@ -237,7 +261,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 
 # Pin a specific release
 curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh \
-  | sh -s -- --version v0.6.0
+  | sh -s -- --version v0.7.0
 
 # Go install (Go 1.26.12+)
 go install github.com/ar4eve/toolkitbox@latest

@@ -6,6 +6,7 @@ import (
 
 	"charm.land/bubbles/v2/table"
 	"github.com/ar4eve/toolkitbox/internal/audit"
+	"github.com/ar4eve/toolkitbox/internal/capabilities"
 	"github.com/ar4eve/toolkitbox/internal/config"
 	"github.com/ar4eve/toolkitbox/internal/scanner"
 	"github.com/ar4eve/toolkitbox/internal/secrets"
@@ -260,6 +261,24 @@ func detailAudit(m Model, idx, w int) []string {
 	}
 	lines = append(lines, kv("Finding", f.Message, w)...)
 	lines = append(lines, kv("Fix", auditRemediation(f), w)...)
+	if f.Tool != "" && f.Name != "" {
+		for _, srv := range m.sc.MCPServers() {
+			if srv.Tool != f.Tool || srv.Name != f.Name {
+				continue
+			}
+			cap := capabilities.Analyze(srv)
+			if len(cap.Capabilities) > 0 {
+				lines = append(lines, kv("Capabilities", strings.Join(cap.Capabilities, " · "), w)...)
+			}
+			if len(cap.PathRefs) > 0 {
+				lines = append(lines, kv("Paths referenced", strings.Join(cap.PathRefs, ", "), w)...)
+			}
+			for _, warning := range cap.Warnings {
+				lines = append(lines, kv("Capability note", warning, w)...)
+			}
+			break
+		}
+	}
 	if f.Kind == "secret" {
 		lines = append(lines, kv("Action", "v replaces a literal env/header in "+m.secretFixScope(f)+" with ${VAR}", w)...)
 	}
