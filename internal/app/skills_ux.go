@@ -212,10 +212,11 @@ func (m Model) installView() string {
 		if len(m.installAudit.Findings) > 0 {
 			auditLine += fmt.Sprintf(" · %d finding%s", len(m.installAudit.Findings), plural(len(m.installAudit.Findings)))
 		}
+		auditLine += " · local trust scan after install"
 		lines = append(lines, styles.PanelMeta.Render(truncatePlain(auditLine, bodyW)))
 	default:
 		if !scanner.HasSkillsAuditToken() {
-			lines = append(lines, styles.PanelMeta.Render("Security audit: unavailable (set SKILLS_SH_TOKEN)"))
+			lines = append(lines, styles.PanelMeta.Render(truncatePlain("Security audit: unavailable (set SKILLS_SH_TOKEN) · local trust scan after install", bodyW)))
 		}
 	}
 	lines = append(lines, "")

@@ -13,6 +13,8 @@ Use toolkitbox for read-only diagnosis and safe config changes across Claude Cod
 toolkitbox --json                 # full snapshot (secrets masked)
 toolkitbox audit --json           # drift, secrets, skills/agents, risky configs
 toolkitbox audit --health --json  # opt-in: runs server commands / HTTP probes
+toolkitbox audit --sarif          # SARIF 2.1.0 for code scanning
+toolkitbox audit --fail-on warning  # explicit CI failure threshold
 toolkitbox doctor --tool cursor --json
 toolkitbox check --project        # exit 1 on MCP drift from repo canonical
 toolkitbox --validate-canonical
@@ -42,18 +44,21 @@ toolkitbox catalog search filesystem --source mcp-registry --json
 toolkitbox catalog search filesystem --source docker-mcp --json
 toolkitbox catalog search filesystem --source github-mcp --json
 toolkitbox catalog search code-review --source skills.sh --json
+toolkitbox catalog search filesystem --sort name --kind mcp --installable --page 2 --json
 toolkitbox catalog search filesystem --offline --json
 toolkitbox catalog recent --json
 toolkitbox catalog sources --json
 toolkitbox agent prompt --json
 toolkitbox agent setup --agent claude --dry-run --json
 toolkitbox skills import-remote <server> <skill> --dry-run --json
+toolkitbox skills check-remote --json
+toolkitbox skills update-remote <skill> --dry-run --json
 ```
 
 - Registry and catalog installs write `canonical.json` only, with pinned package versions; they never write client configs directly. Run sync dry-run before applying.
 - Catalog search is cached for 15 minutes; `--offline` and `ctrl+o` use only cached results (empty-query offline browse surfaces recent cache), and `catalog recent` lists previous queries. External directory links (including Agensi) are display-only and never scraped. Do not attempt OAuth, checkout, or remote tool execution for Agensi from toolkitbox.
 - Docker MCP Catalog local images require Docker MCP Toolkit and are search-only; remote Docker entries can be added. GitHub MCP Registry results link to repositories and are not auto-installed.
-- Remote skill imports are gated by a trust review (digest, tool permissions, prompt-injection/dangerous-command/script-hook/network signals). Never pass `--trust` without showing the review to the user and getting explicit approval; never trust content just because the scan is clean.
+- Remote skill imports and updates are gated by a trust review (digest, tool permissions, prompt-injection/dangerous-command/script-hook/network signals). `skills update-remote <skill> --dry-run --json` shows a diff and trust report; never pass `--trust` without showing that review to the user and getting explicit approval, and never trust content just because the scan is clean. Local edits require `--force`. `skills check-remote` contacts configured servers; check results are cached locally for audit warnings. Never run `check-remote` or `update-remote` without explicit user consent.
 - `toolkitbox agent setup` previews conflicts with `--dry-run` first; it writes canonical skills and client links with snapshots/backups and history, so use `--force` only with explicit user approval.
 - Skill sync links canonical `~/.toolkitbox/skills/<name>` directories into client skill dirs; inspect conflicts and use `--force` only intentionally.
 - Every mutation records a persistent history entry: `toolkitbox history`, `toolkitbox restore <id>` (use `--force` if files changed after the action).

@@ -44,8 +44,31 @@
 <p class="eyebrow">Releases</p>
 <h1>Changelog</h1>
 <p class="lead">Every toolkitbox release, generated from <a href="https://github.com/ar4eve/toolkitbox/blob/main/CHANGELOG.md">CHANGELOG.md</a>. Download binaries, Linux packages, checksums, and the install script from <a href="https://github.com/ar4eve/toolkitbox/releases">GitHub Releases</a>.</p>
+<section class="release" id="v0.9.0">
+  <div class="release-head"><h2>v0.9.0</h2> <span class="release-date">2026-12-28</span> <span class="release-badge">Latest</span></div>
+<h3 class="release-cat">Added</h3>
+<ul>
+  <li>Remote skill lifecycle commands: <code>toolkitbox skills check-remote</code> reports upstream changes and diffs, and <code>toolkitbox skills update-remote</code> requires explicit <code>--trust</code>, previews the diff and trust report, snapshots skill roots, records undo history, and refreshes provenance. <code>--force</code> is required to replace locally edited skills, and <code>--dry-run</code> previews without writing.</li>
+  <li>Audit findings for remote skill provenance: local <code>skill_origin_changed</code> and <code>skill_origin_missing</code> warnings, plus cached <code>skill_update_available</code> warnings from the last explicit <code>check-remote</code> run.</li>
+  <li>Local skill trust review in Skills inspect: digest/trust level, declared tool permissions, trust signals, and remote origin details. Audit emits high-signal <code>skill_trust</code> warnings deduped by content digest; the bundled toolkitbox skill is explicitly trusted, and the marketplace install picker notes the post-install local scan.</li>
+  <li>Catalog search controls: <code>--page</code>, <code>--sort relevance|name|source</code>, <code>--kind mcp|skill</code>, and <code>--installable</code> on the CLI, plus <code>ctrl+s</code>, <code>ctrl+f</code>, and <code>ctrl+i</code> in the TUI catalog overlay with current-view status.</li>
+  <li>Audit CI output: <code>--sarif</code> emits SARIF 2.1.0 for code scanning, and <code>--fail-on error|warning|info</code> sets an explicit failure threshold.</li>
+  <li>Recorded Docker and GitHub catalog provider fixtures and tests, and a persistent disk cache for the Docker MCP Catalog artifact with stale fallback.</li>
+  <li>GitHub MCP Registry results now follow the source <code>page</code> metadata so larger limits can span multiple result pages; recorded provider fixtures test the live <code>q</code> parameter and pagination.</li>
+</ul>
+<h3 class="release-cat">Fixed</h3>
+<ul>
+  <li>CLI dispatch now routes <code>skills import-remote</code>, <code>skills check-remote</code>, and <code>skills update-remote</code> before the global <code>--trust</code> flag handler, so their explicit <code>--trust</code> confirmation works from the command line.</li>
+</ul>
+<h3 class="release-cat">Internal</h3>
+<ul>
+  <li>Remote skill update tests cover check, diff, trust, apply, provenance refresh, local-edit protection, snapshot/undo history, and missing-server findings.</li>
+  <li>Catalog hardening tests cover disk cache survival across memory resets, GitHub query and pagination behavior, filtering/sorting/view pagination, and invalid option validation.</li>
+</ul>
+  <p class="release-links"><a href="https://github.com/ar4eve/toolkitbox/releases/tag/v0.9.0">GitHub release</a> · <a href="changelog.html#v0.8.2">Previous release</a></p>
+</section>
 <section class="release" id="v0.8.2">
-  <div class="release-head"><h2>v0.8.2</h2> <span class="release-date">2026-12-28</span> <span class="release-badge">Latest</span></div>
+  <div class="release-head"><h2>v0.8.2</h2> <span class="release-date">2026-12-28</span></div>
 <h3 class="release-cat">Added</h3>
 <ul>
   <li>Generated <code>changelog.html</code> page on the documentation site, plus a latest-release card on the homepage, generated from this changelog.</li>
@@ -55,7 +78,7 @@
   <li>Release notes now use a consistent <code>Toolkitbox vX.Y.Z</code> title, include a <code>Full Changelog</code> compare link, and link to updating and release-verification docs. CI and release-tooling changes are grouped under <code>Internal</code>.</li>
   <li>Backfilled GitHub Release notes for earlier versions from <code>CHANGELOG.md</code> and removed the unused <code>.github/release.yml</code> auto-category configuration.</li>
 </ul>
-  <p class="release-links"><a href="https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.2">GitHub release</a> · <a href="changelog.html#v0.8.1">Previous release</a></p>
+  <p class="release-links"><a href="https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.2">GitHub release</a> · <a href="changelog.html#v0.9.0">Newer release</a> · <a href="changelog.html#v0.8.1">Previous release</a></p>
 </section>
 <section class="release" id="v0.8.1">
   <div class="release-head"><h2>v0.8.1</h2> <span class="release-date">2026-12-28</span></div>
@@ -310,7 +333,7 @@
           <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
         </div>
       </div>
-      <div class="footer-bottom">toolkitbox v0.8.2 · local-first · no analytics, cookies, or local storage on this site</div>
+      <div class="footer-bottom">toolkitbox v0.9.0 · local-first · no analytics, cookies, or local storage on this site</div>
     </div>
   </footer>
   <script src="assets/site.js?v=20261227-theme" defer></script>

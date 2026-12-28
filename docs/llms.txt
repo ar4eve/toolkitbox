@@ -6,13 +6,17 @@ Toolkitbox is an open-source Go TUI and CLI. It scans the real config files of s
 
 ## Quick facts
 
-- Version: 0.8.2
+- Version: 0.9.0
 - License: Apache-2.0, Copyright 2026 Ambar Agrawal
 - Release integrity: GitHub build provenance attestations on release assets; verify with `gh attestation verify <file> --repo ar4eve/toolkitbox`
 - Doctor prints detected install source and matching update command
 - Agent prompt: `toolkitbox agent prompt` prints the setup prompt; `toolkitbox agent setup --agent claude` installs the bundled skill with conflict preview, backup, and undo.
 - Remote skill trust review: digest, tool permissions, prompt-injection/dangerous-command/script-hook scans; explicit `y` or `--trust` before writing
+- Remote skill updates: `toolkitbox skills check-remote` checks imported skills with diffs; `skills update-remote <skill> --dry-run` reviews, `--trust` writes through snapshots/undo; `--force` required for locally edited skills
+- Local skill trust scan: Skills inspect shows trust level/signals/origin; audit reports high-signal `skill_trust`, `skill_origin_changed`, `skill_origin_missing`, and cached `skill_update_available`
 - Capability summaries: inspect and audit JSON list process/network/env/header/path/tool-scope capabilities with warnings and no secret values
+- Audit CI: `--sarif` emits SARIF 2.1.0; `--fail-on error|warning|info` sets a failure threshold
+- Catalog controls: `--page`, `--sort relevance|name|source`, `--kind mcp|skill`, `--installable`; TUI `ctrl+s`/`ctrl+f`/`ctrl+i`; paginated GitHub MCP results and disk-cached Docker catalog with stale fallback
 - Platforms: macOS, Linux, Windows
 - Supported agents: 26
 - Install: `brew install ar4eve/toolkitbox/toolkitbox` or `curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh`

@@ -23,6 +23,7 @@ type RemoteSkillOrigin struct {
 	SourcePath   string   `json:"sourcePath,omitempty"`
 	URI          string   `json:"uri,omitempty"`
 	ImportedAt   string   `json:"importedAt"`
+	UpdatedAt    string   `json:"updatedAt,omitempty"`
 	Digest       string   `json:"sha256,omitempty"`
 	TrustLevel   string   `json:"trustLevel,omitempty"`
 	TrustSignals []string `json:"trustSignals,omitempty"`
@@ -304,5 +305,6 @@ func SaveRemoteSkill(home, projectRoot string, server config.MCPServer, name, co
 	}
 	raw, _ := json.MarshalIndent(origin, "", "  ")
 	_ = os.WriteFile(filepath.Join(dir, ".toolkitbox-origin.json"), append(raw, '\n'), 0o644)
+	ClearRemoteSkillCheckResult(home)
 	return dir, nil
 }

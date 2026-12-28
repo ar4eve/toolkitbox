@@ -2,7 +2,7 @@
 │                                                                                        │
 │  Install skill · git-commit                                                            │
 │  owner/repo  ·  skill git-commit                                                       │
-│  Security audit: unavailable (set SKILLS_SH_TOKEN)                                     │
+│  Security audit: unavailable (set SKILLS_SH_TOKEN) · local trust scan after install    │
 │                                                                                        │
 │    [x] global (unchecked = project)                                                    │
 │                                                                                        │

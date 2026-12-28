@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ar4eve/toolkitbox/internal/config"
+	"github.com/ar4eve/toolkitbox/internal/scanner"
 )
 
 // contentIssue checks that a SKILL.md / agent markdown file has a usable
@@ -41,6 +42,7 @@ func auditSkills(skills []config.Skill) []Finding {
 	}
 	var findings []Finding
 	byName := map[string][]config.Skill{}
+	scannedTrust := map[string]bool{}
 	for _, s := range skills {
 		byName[s.Name] = append(byName[s.Name], s)
 		if issue := contentIssue(s.Path); issue != "" {
@@ -52,6 +54,33 @@ func auditSkills(skills []config.Skill) []Finding {
 				Path:     s.Path,
 				Message:  issue,
 			})
+		}
+		key := s.Path
+		if resolved, err := filepath.EvalSymlinks(s.Path); err == nil {
+			key = resolved
+		}
+		if scannedTrust[key] {
+			continue
+		}
+		scannedTrust[key] = true
+		if raw, err := os.ReadFile(s.Path); err == nil {
+			report := scanner.AnalyzeSkillTrust(string(raw))
+			// Report only high-signal trust findings in audit, deduped by
+			// content digest; review-level mentions stay visible in Skills
+			// inspect so audit does not flood with routine network/script
+			// references from every installed skill.
+			if report.Level == "high" && !scannedTrust["digest:"+report.Digest] &&
+				!isBundledToolkitSkill(s) {
+				scannedTrust["digest:"+report.Digest] = true
+				findings = append(findings, Finding{
+					Severity: "warning",
+					Kind:     "skill_trust",
+					Tool:     s.Tool,
+					Name:     s.Name,
+					Path:     s.Path,
+					Message:  "skill content trust review: " + report.Summary() + " (open Skills inspect before trusting)",
+				})
+			}
 		}
 	}
 	names := make([]string, 0, len(byName))
@@ -147,4 +176,12 @@ func auditAgents(agents []config.Agent) []Finding {
 		})
 	}
 	return findings
+}
+
+func isBundledToolkitSkill(s config.Skill) bool {
+	if s.Name != "toolkitbox" {
+		return false
+	}
+	p := filepath.ToSlash(s.Path)
+	return strings.Contains(p, "/.toolkitbox/skills/toolkitbox/")
 }

@@ -95,7 +95,7 @@ func (it CatalogItem) MarketplaceItem() MarketplaceItem {
 // CatalogProvider is one searchable catalog source.
 type CatalogProvider interface {
 	Source() CatalogSource
-	Search(ctx context.Context, query string, limit int) ([]CatalogItem, error)
+	Search(ctx context.Context, home, query string, limit int) ([]CatalogItem, error)
 }
 
 // CatalogResult is one source's contribution to a unified search.
@@ -108,9 +108,13 @@ type CatalogResult struct {
 
 // CatalogSearch is the unified search response.
 type CatalogSearch struct {
-	Query   string          `json:"query"`
-	Results []CatalogResult `json:"results"`
-	Sources []CatalogSource `json:"sources,omitempty"`
+	Query           string          `json:"query"`
+	Results         []CatalogResult `json:"results"`
+	Sources         []CatalogSource `json:"sources,omitempty"`
+	Page            int             `json:"page,omitempty"`
+	Sort            string          `json:"sort,omitempty"`
+	Kind            string          `json:"kind,omitempty"`
+	InstallableOnly bool            `json:"installable_only,omitempty"`
 }
 
 var builtinCatalogSources = []CatalogSource{
@@ -182,7 +186,7 @@ type registryCatalogProvider struct{}
 
 func (registryCatalogProvider) Source() CatalogSource { return builtinCatalogSources[0] }
 
-func (registryCatalogProvider) Search(ctx context.Context, query string, limit int) ([]CatalogItem, error) {
+func (registryCatalogProvider) Search(ctx context.Context, home, query string, limit int) ([]CatalogItem, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -236,7 +240,7 @@ type skillsCatalogProvider struct{}
 
 func (skillsCatalogProvider) Source() CatalogSource { return builtinCatalogSources[1] }
 
-func (skillsCatalogProvider) Search(ctx context.Context, query string, limit int) ([]CatalogItem, error) {
+func (skillsCatalogProvider) Search(ctx context.Context, home, query string, limit int) ([]CatalogItem, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -342,11 +346,15 @@ func saveCatalogCache(home string, c catalogCacheFile) {
 
 // CatalogSearchOpts is the exported option shape for callers outside the package.
 type CatalogSearchOpts struct {
-	Source  string
-	Limit   int
-	Force   bool
-	Offline bool
-	Timeout time.Duration
+	Source          string
+	Limit           int
+	Force           bool
+	Offline         bool
+	Timeout         time.Duration
+	Sort            string
+	Kind            string
+	InstallableOnly bool
+	Page            int
 }
 
 type providerOutcome struct {
@@ -355,7 +363,7 @@ type providerOutcome struct {
 	err      error
 }
 
-func searchCatalogProvider(ctx context.Context, p CatalogProvider, query string, limit int, timeout time.Duration) providerOutcome {
+func searchCatalogProvider(ctx context.Context, p CatalogProvider, home, query string, limit int, timeout time.Duration) providerOutcome {
 	if timeout <= 0 {
 		timeout = 12 * time.Second
 	}
@@ -363,7 +371,7 @@ func searchCatalogProvider(ctx context.Context, p CatalogProvider, query string,
 	defer cancel()
 	ch := make(chan providerOutcome, 1)
 	go func() {
-		items, err := p.Search(pctx, query, limit)
+		items, err := p.Search(pctx, home, query, limit)
 		ch <- providerOutcome{provider: p, items: items, err: err}
 	}()
 	select {
@@ -391,6 +399,18 @@ func SearchCatalogsWithOptions(ctx context.Context, home, query string, opts Cat
 	if limit <= 0 || limit > 50 {
 		limit = 10
 	}
+	page := opts.Page
+	if page <= 0 {
+		page = 1
+	}
+	sortMode, err := normalizeCatalogSort(opts.Sort)
+	if err != nil {
+		return CatalogSearch{}, err
+	}
+	kind, err := normalizeCatalogKind(opts.Kind)
+	if err != nil {
+		return CatalogSearch{}, err
+	}
 	query = strings.TrimSpace(query)
 	source := strings.ToLower(strings.TrimSpace(opts.Source))
 	if source == "" {
@@ -410,12 +430,21 @@ func SearchCatalogsWithOptions(ctx context.Context, home, query string, opts Cat
 	if len(chosen) == 0 {
 		return CatalogSearch{}, fmt.Errorf("unknown catalog source %q (use all, mcp-registry, docker-mcp, github-mcp, or skills.sh)", source)
 	}
+	// Fetch enough items for the requested page (bounded to keep requests
+	// and cache entries reasonably sized across providers).
+	fetchLimit := limit * page
+	if fetchLimit > 100 {
+		fetchLimit = 100
+	}
 	cache := loadCatalogCache(home)
-	out := CatalogSearch{Query: query, Results: make([]CatalogResult, len(chosen))}
+	out := CatalogSearch{
+		Query: query, Results: make([]CatalogResult, len(chosen)),
+		Page: page, Sort: sortMode, Kind: kind, InstallableOnly: opts.InstallableOnly,
+	}
 	var network []CatalogProvider
 	for i, p := range chosen {
 		src := p.Source()
-		key := catalogCacheKey(src.ID, query, limit)
+		key := catalogCacheKey(src.ID, query, fetchLimit)
 		entry, hasEntry := cache.Entries[key]
 		fresh := hasEntry && time.Since(entry.FetchedAt) < CatalogCacheTTL
 		if opts.Offline {
@@ -427,7 +456,7 @@ func SearchCatalogsWithOptions(ctx context.Context, home, query string, opts Cat
 					res.Error = "offline: showing cached results"
 				}
 			} else if query == "" {
-				if items := cachedItemsForSource(cache, src.ID, limit); len(items) > 0 {
+				if items := cachedItemsForSource(cache, src.ID, fetchLimit); len(items) > 0 {
 					res.Items = items
 					res.CacheHit = true
 					res.Error = "offline: showing cached results from recent searches"
@@ -473,7 +502,7 @@ func SearchCatalogsWithOptions(ctx context.Context, home, query string, opts Cat
 				results <- struct {
 					idx int
 					out providerOutcome
-				}{j.idx, searchCatalogProvider(ctx, j.p, query, limit, opts.Timeout)}
+				}{j.idx, searchCatalogProvider(ctx, j.p, home, query, fetchLimit, opts.Timeout)}
 			}()
 		}
 		for range network {
@@ -484,7 +513,7 @@ func SearchCatalogsWithOptions(ctx context.Context, home, query string, opts Cat
 			outcome := r.out
 			if outcome.err != nil {
 				res.Error = outcome.err.Error()
-				key := catalogCacheKey(src.ID, query, limit)
+				key := catalogCacheKey(src.ID, query, fetchLimit)
 				if e, ok := cache.Entries[key]; ok && len(e.Items) > 0 {
 					res.Items = append([]CatalogItem(nil), e.Items...)
 					res.CacheHit = true
@@ -495,7 +524,7 @@ func SearchCatalogsWithOptions(ctx context.Context, home, query string, opts Cat
 				if items == nil {
 					items = []CatalogItem{}
 				}
-				key := catalogCacheKey(src.ID, query, limit)
+				key := catalogCacheKey(src.ID, query, fetchLimit)
 				cache.Entries[key] = catalogCacheEntry{FetchedAt: time.Now(), Items: items}
 				res.Items = append([]CatalogItem(nil), items...)
 			}
@@ -505,5 +534,70 @@ func SearchCatalogsWithOptions(ctx context.Context, home, query string, opts Cat
 	if len(network) > 0 {
 		saveCatalogCache(home, cache)
 	}
+	applyCatalogView(&out, sortMode, kind, opts.InstallableOnly, limit, page)
 	return out, nil
+}
+
+func normalizeCatalogSort(s string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", "relevance":
+		return "", nil
+	case "name", "source":
+		return strings.ToLower(strings.TrimSpace(s)), nil
+	default:
+		return "", fmt.Errorf("unknown catalog sort %q (use relevance, name, or source)", s)
+	}
+}
+
+func normalizeCatalogKind(k string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(k)) {
+	case "", "all":
+		return "", nil
+	case "mcp", "skill":
+		return strings.ToLower(strings.TrimSpace(k)), nil
+	default:
+		return "", fmt.Errorf("unknown catalog kind %q (use mcp or skill)", k)
+	}
+}
+
+func applyCatalogView(out *CatalogSearch, sortMode, kind string, installableOnly bool, limit, page int) {
+	start := (page - 1) * limit
+	for i := range out.Results {
+		items := out.Results[i].Items
+		filtered := make([]CatalogItem, 0, len(items))
+		for _, it := range items {
+			if kind != "" && it.Kind != kind {
+				continue
+			}
+			if installableOnly && !it.Installable {
+				continue
+			}
+			filtered = append(filtered, it)
+		}
+		if sortMode == "name" || sortMode == "source" {
+			sort.SliceStable(filtered, func(a, b int) bool {
+				na, nb := strings.ToLower(filtered[a].Name), strings.ToLower(filtered[b].Name)
+				if na != nb {
+					return na < nb
+				}
+				return filtered[a].ID < filtered[b].ID
+			})
+		}
+		if start >= len(filtered) {
+			filtered = []CatalogItem{}
+		} else if len(filtered) > start+limit {
+			filtered = filtered[start : start+limit]
+		} else if start > 0 {
+			filtered = filtered[start:]
+		}
+		if filtered == nil {
+			filtered = []CatalogItem{}
+		}
+		out.Results[i].Items = filtered
+	}
+	if sortMode == "source" {
+		sort.SliceStable(out.Results, func(a, b int) bool {
+			return out.Results[a].Source.ID < out.Results[b].Source.ID
+		})
+	}
 }

@@ -42,6 +42,8 @@ func (m Model) auditReport() audit.Report {
 		// servers are included so literal secrets in canonical.json are
 		// caught before they sync to every client.
 		rep = audit.Build(m.sc.Snapshot(), audit.Options{
+			Home:          m.sc.Home(),
+			ProjectRoot:   m.sc.ProjectRoot(),
 			Health:        true,
 			Probe:         m.sc.CachedProbe,
 			Canonical:     m.sc.CanonicalServers(),

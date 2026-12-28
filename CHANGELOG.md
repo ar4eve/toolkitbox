@@ -8,6 +8,48 @@ release tooling, and test fixtures that do not change user-facing behavior.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-28
+
+### Added
+
+- Remote skill lifecycle commands: `toolkitbox skills check-remote` reports
+  upstream changes and diffs, and `toolkitbox skills update-remote` requires
+  explicit `--trust`, previews the diff and trust report, snapshots skill roots,
+  records undo history, and refreshes provenance. `--force` is required to
+  replace locally edited skills, and `--dry-run` previews without writing.
+- Audit findings for remote skill provenance: local `skill_origin_changed` and
+  `skill_origin_missing` warnings, plus cached `skill_update_available`
+  warnings from the last explicit `check-remote` run.
+- Local skill trust review in Skills inspect: digest/trust level, declared tool
+  permissions, trust signals, and remote origin details. Audit emits
+  high-signal `skill_trust` warnings deduped by content digest; the bundled
+  toolkitbox skill is explicitly trusted, and the marketplace install picker
+  notes the post-install local scan.
+- Catalog search controls: `--page`, `--sort relevance|name|source`,
+  `--kind mcp|skill`, and `--installable` on the CLI, plus `ctrl+s`, `ctrl+f`,
+  and `ctrl+i` in the TUI catalog overlay with current-view status.
+- Audit CI output: `--sarif` emits SARIF 2.1.0 for code scanning, and
+  `--fail-on error|warning|info` sets an explicit failure threshold.
+- Recorded Docker and GitHub catalog provider fixtures and tests, and a
+  persistent disk cache for the Docker MCP Catalog artifact with stale fallback.
+- GitHub MCP Registry results now follow the source `page` metadata so larger
+  limits can span multiple result pages; recorded provider fixtures test the
+  live `q` parameter and pagination.
+
+### Fixed
+
+- CLI dispatch now routes `skills import-remote`, `skills check-remote`, and
+  `skills update-remote` before the global `--trust` flag handler, so their
+  explicit `--trust` confirmation works from the command line.
+
+### Internal
+
+- Remote skill update tests cover check, diff, trust, apply, provenance refresh,
+  local-edit protection, snapshot/undo history, and missing-server findings.
+- Catalog hardening tests cover disk cache survival across memory resets,
+  GitHub query and pagination behavior, filtering/sorting/view pagination, and
+  invalid option validation.
+
 ## [0.8.2] - 2026-12-28
 
 ### Added
@@ -382,7 +424,8 @@ release tooling, and test fixtures that do not change user-facing behavior.
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.8.2...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.9.0
 [0.8.2]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.2
 [0.8.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.1
 [0.8.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.0

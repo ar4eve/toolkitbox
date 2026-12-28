@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -569,6 +570,33 @@ func detailSkill(m Model, idx, w int) []string {
 		lines = append(lines, kv("About", s.Description, w)...)
 	} else {
 		lines = append(lines, kv("About", "no description in SKILL.md frontmatter", w)...)
+	}
+	if raw, err := os.ReadFile(s.Path); err == nil {
+		report := scanner.AnalyzeSkillTrust(string(raw))
+		lines = append(lines, kv("Trust", report.Level+" · "+report.Summary(), w)...)
+		if len(report.ToolPermissions) > 0 {
+			lines = append(lines, kv("Tools declared", strings.Join(report.ToolPermissions, ", "), w)...)
+		}
+		for i, f := range report.Findings {
+			if i >= 3 {
+				lines = append(lines, kv("", fmt.Sprintf("+%d more trust signals (inspect in audit)", len(report.Findings)-3), w)...)
+				break
+			}
+			loc := ""
+			if f.Line > 0 {
+				loc = fmt.Sprintf(" (line %d)", f.Line)
+			}
+			lines = append(lines, kv("Trust note", fmt.Sprintf("[%s] %s: %s%s", f.Severity, f.Category, f.Message, loc), w)...)
+		}
+	}
+	if origin, err := scanner.LoadRemoteSkillOrigin(s.Path); err == nil {
+		lines = append(lines, kv("Origin", origin.Tool+"/"+origin.Server+" · "+origin.URI, w)...)
+		digest := origin.Digest
+		if len(digest) > 12 {
+			digest = digest[:12] + "…"
+		}
+		lines = append(lines, kv("Imported", origin.ImportedAt+" · sha256 "+digest+" · trust "+origin.TrustLevel, w)...)
+		lines = append(lines, kv("Update", "toolkitbox skills check-remote "+s.Name, w)...)
 	}
 	lines = append(lines, kv("Toggle", "space renames SKILL.md ↔ SKILL.md.disabled (reversible)", w)...)
 	lines = append(lines, skillPreview(s.Path, w)...)

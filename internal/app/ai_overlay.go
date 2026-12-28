@@ -70,6 +70,8 @@ func (m Model) buildAuditForAI() audit.Report {
 	snap := m.sc.Snapshot()
 	pc, _ := scanner.LoadProbeConsent(m.sc.Home())
 	return audit.Build(snap, audit.Options{
+		Home:          m.sc.Home(),
+		ProjectRoot:   m.sc.ProjectRoot(),
 		Canonical:     m.sc.CanonicalServers(),
 		CanonicalPath: m.sc.CanonicalPath(),
 		ProbeConsent:  pc,

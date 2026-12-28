@@ -80,7 +80,10 @@ client configs when canonical sync can do it safely.
   skills.sh concurrently behind one provider layer with per-provider timeouts,
   attribution, TTL caching, a recent-searches tab (`catalog recent`), and a
   richer `--offline` cached mode (`ctrl+o` in the TUI) that can browse cached
-  items from previous searches. Remote Docker entries can be installed;
+  items from previous searches. CLI controls include `--page`, `--sort
+  relevance|name|source`, `--kind mcp|skill`, and `--installable`; the TUI uses
+  `ctrl+s`, `ctrl+f`, and `ctrl+i`. Docker Catalog artifacts are cached on disk
+  with a stale fallback, and GitHub MCP results follow source page metadata. Remote Docker entries can be installed;
   Docker local images require Docker MCP Toolkit and GitHub registry results
   link to their repositories. Browser-only links cover directories without
   open APIs (Agensi, Glama, mcp.so, PulseMCP, MCP Market, ClawHub).
@@ -138,7 +141,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.8.2 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.9.0 --dir /usr/local/bin
 ```
 
 ### Prebuilt binaries
@@ -196,14 +199,14 @@ scoop install toolkitbox
 Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.8.2/toolkitbox_0.8.2_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.9.0/toolkitbox_0.8.2_amd64.deb
 sudo dpkg -i toolkitbox_0.8.2_amd64.deb
 ```
 
 Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.8.2/toolkitbox-0.8.2-1.x86_64.rpm
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.9.0/toolkitbox-0.8.2-1.x86_64.rpm
 sudo rpm -i toolkitbox-0.8.2-1.x86_64.rpm
 ```
 
@@ -251,7 +254,11 @@ toolkitbox agent setup --agent claude            # install bundled skill with ba
 toolkitbox catalog search fs --source docker-mcp --json
 toolkitbox catalog search filesystem --source github-mcp --json
 toolkitbox catalog search fs --offline  # cached results only (empty query browses recent cache)
+toolkitbox catalog search fs --sort name --kind mcp --installable --page 2
 toolkitbox catalog recent --json        # recent cached queries
+toolkitbox skills check-remote          # check imported remote skills against their servers
+toolkitbox skills update-remote deploy --dry-run  # review diff and trust report
+toolkitbox skills update-remote deploy --trust    # snapshot, update, refresh provenance
 toolkitbox --completions zsh    # bash | zsh | fish
 ```
 
@@ -282,7 +289,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 
 # Pin a specific release
 curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh \
-  | sh -s -- --version v0.8.2
+  | sh -s -- --version v0.9.0
 
 # Go install (Go 1.26.12+)
 go install github.com/ar4eve/toolkitbox@latest
@@ -377,7 +384,9 @@ One read-only command that scans every tool and reports what is wrong:
 toolkitbox audit                 # human-readable summary
 toolkitbox audit --json          # machine-readable report (schema_version: 1)
 toolkitbox audit --health        # probe servers + report tool budget (runs commands / HTTP)
-toolkitbox audit --strict        # exit 1 when findings exist (CI)
+toolkitbox audit --strict        # exit 1 when non-info findings exist (CI)
+toolkitbox audit --fail-on warning  # explicit threshold: error | warning | info
+toolkitbox audit --sarif         # SARIF 2.1.0 output for code scanning
 ```
 
 Findings are `scan_error` (unreadable config), `drift` (a server defined
@@ -387,12 +396,23 @@ differently across tools), `secret` (a plaintext credential in `env`,
 toolkitbox cannot perform, reported as informational rather than a failure),
 `tool_budget` (an agent loading more than 15 tool definitions, only with
 `--health`), `skill_duplicate`/`agent_duplicate` (the same name at multiple
-paths), and `skill_invalid`/`agent_invalid` (missing or malformed YAML
-frontmatter). `canonical.json` is scanned for literal secrets too, since a
+paths), `skill_invalid`/`agent_invalid` (missing or malformed YAML
+frontmatter), `skill_trust` (high-signal local content trust warnings deduped
+by digest), `skill_origin_changed`/`skill_origin_missing` for imported remote
+skills, and `skill_update_available` from the last explicit
+`skills check-remote` result. `canonical.json` is scanned for literal secrets too, since a
 credential there would sync to every client. Secret values are never printed;
 environment variable references like `${GITHUB_TOKEN}` (including
 `Bearer ${GITHUB_TOKEN}`) are the correct pattern and are not flagged.
-`--strict` ignores info-level findings such as `auth_required`.
+`--strict` ignores info-level findings such as `auth_required`; `--fail-on
+error|warning|info` sets an explicit CI threshold. `audit --sarif` emits SARIF
+2.1.0 for code scanning (pair it with a separate `--fail-on` invocation if you
+also want the job to fail):
+
+```bash
+toolkitbox audit --sarif > toolkitbox.sarif
+toolkitbox audit --fail-on warning
+```
 
 The tool-budget finding names the worst-offending servers. Fewer tools in
 context means better tool selection and more room for actual work; use the
@@ -682,9 +702,20 @@ baseline.
   `toolkitbox skills import-remote <server> <skill> --dry-run` to review, then
   `--trust` to write. Imports write `.toolkitbox-origin.json` provenance
   (including trust level/signals) and refuse overwrite by default.
-- **Skills marketplace**: skills.sh v1 API when `SKILLS_SH_TOKEN` or
-  `VERCEL_OIDC_TOKEN` is set, with legacy endpoint fallback; automatic audit
-  lookup in the install picker when a token is available.
+  `toolkitbox skills check-remote` compares imported canonical skills with
+  their servers and shows a diff/trust report; `skills update-remote <skill>`
+  requires `--trust`, previews the diff, snapshots skill roots for undo, and
+  refreshes the origin sidecar. It refuses to overwrite locally edited skills
+  without `--force`. Check results are cached locally for audit
+  `skill_update_available` warnings, and no background check runs.
+- **Skills marketplace and local trust scan**: skills.sh v1 API when
+  `SKILLS_SH_TOKEN` or `VERCEL_OIDC_TOKEN` is set, with legacy endpoint
+  fallback; automatic audit lookup in the install picker when a token is
+  available. Skills inspect shows local trust level, declared tool
+  permissions, trust signals, and remote-origin metadata; audit emits
+  high-signal `skill_trust` warnings deduped by content digest. The bundled
+  toolkitbox skill is explicitly trusted, and the marketplace install picker
+  notes the post-install local scan.
 - **Claude Code plugins**: press `O` for a read-only inventory of installed
   plugins and bundled MCP servers, skills, and agents. Audit emits
   `plugin_shadow` when a plugin MCP server is also defined directly.
@@ -705,8 +736,9 @@ baseline.
   but writes are refused when normalization was required.
 - Secret values are never printed. Audit reports key names only, and JSON
   exports mask plaintext credentials unless `--show-secrets` is passed.
-- Audit is read-only. Health probes are the only path that runs configured
-  commands or makes network requests, and only when explicitly requested.
+- Audit is read-only. Health probes and explicit remote-skill check/import
+  commands are the only paths that run configured MCP server commands or make
+  network requests, and only when explicitly requested.
 - Remote skills are untrusted metadata until you explicitly import and review
   them. Nothing is auto-enabled or auto-run.
 

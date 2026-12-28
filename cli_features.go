@@ -503,3 +503,254 @@ func indexOfArg(args []string, target string) int {
 	}
 	return -1
 }
+
+func runCheckRemoteSkills(args []string) int {
+	jsonOut, diffOut, project := false, false, false
+	toolFilter := ""
+	var pos []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch a {
+		case "--json", "-j":
+			jsonOut = true
+		case "--diff":
+			diffOut = true
+		case "--project":
+			project = true
+		case "--tool":
+			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "skills check-remote: --tool needs a value")
+				return 2
+			}
+			i++
+			toolFilter = args[i]
+		case "--help", "-h":
+			fmt.Fprintln(os.Stderr, "usage: toolkitbox skills check-remote [skill] [--tool <tool>] [--project] [--diff] [--json]")
+			return 0
+		default:
+			if strings.HasPrefix(a, "-") {
+				fmt.Fprintf(os.Stderr, "skills check-remote: unknown flag %s\n", a)
+				return 2
+			}
+			pos = append(pos, a)
+		}
+	}
+	name := ""
+	if len(pos) > 0 {
+		name = pos[0]
+	}
+	projectRoot := ""
+	if project {
+		projectRoot = config.FindProjectRoot("")
+		if projectRoot == "" {
+			fmt.Fprintln(os.Stderr, "skills check-remote: no project root detected (run inside a git repository)")
+			return 2
+		}
+	}
+	home := config.UserHome()
+	res, err := scanner.CheckRemoteSkillUpdates(home, projectRoot, name, toolFilter, project)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "skills check-remote:", err)
+		return 1
+	}
+	if saveErr := scanner.SaveRemoteSkillCheckResult(home, res); saveErr != nil {
+		fmt.Fprintln(os.Stderr, "skills check-remote: save status:", saveErr)
+	}
+	if jsonOut {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(res); err != nil {
+			fmt.Fprintln(os.Stderr, "skills check-remote:", err)
+			return 1
+		}
+		return 0
+	}
+	if len(res.Entries) == 0 {
+		fmt.Println("No imported remote skills found.")
+		return 0
+	}
+	fmt.Printf("Remote skill check (explicit; contacted configured servers)\n")
+	for _, e := range res.Entries {
+		mark := "✓"
+		switch e.Status {
+		case "update_available", "local_modified", "origin_changed":
+			mark = "!"
+		case "server_missing", "fetch_error":
+			mark = "x"
+		}
+		label := e.Skill
+		if e.Server != "" {
+			label += " · " + e.Server
+		}
+		fmt.Printf("%s %-34s %s\n", mark, label, e.Status)
+		if e.Message != "" {
+			fmt.Printf("    %s\n", e.Message)
+		}
+		if e.Trust != nil {
+			fmt.Printf("    upstream scan: %s (%s)\n", e.Trust.Level, e.Trust.Summary())
+		}
+		if e.Diff != "" {
+			if diffOut {
+				fmt.Println(e.Diff)
+			} else {
+				fmt.Printf("    diff available; run with --diff to view, or `toolkitbox skills update-remote %s`\n", e.Skill)
+			}
+		}
+	}
+	return 0
+}
+
+func runUpdateRemoteSkill(args []string) int {
+	jsonOut, dryRun, trustOK, force, project := false, false, false, false, false
+	toolFilter := ""
+	var pos []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch a {
+		case "--json", "-j":
+			jsonOut = true
+		case "--dry-run":
+			dryRun = true
+		case "--trust":
+			trustOK = true
+		case "--force":
+			force = true
+		case "--project":
+			project = true
+		case "--tool":
+			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "skills update-remote: --tool needs a value")
+				return 2
+			}
+			i++
+			toolFilter = args[i]
+		case "--help", "-h":
+			fmt.Fprintln(os.Stderr, "usage: toolkitbox skills update-remote <skill> [--tool <tool>] [--project] [--trust] [--force] [--dry-run] [--json]")
+			return 0
+		default:
+			if strings.HasPrefix(a, "-") {
+				fmt.Fprintf(os.Stderr, "skills update-remote: unknown flag %s\n", a)
+				return 2
+			}
+			pos = append(pos, a)
+		}
+	}
+	if len(pos) != 1 {
+		fmt.Fprintln(os.Stderr, "usage: toolkitbox skills update-remote <skill> [--tool <tool>] [--project] [--trust] [--force] [--dry-run] [--json]")
+		return 2
+	}
+	name := pos[0]
+	projectRoot := ""
+	if project {
+		projectRoot = config.FindProjectRoot("")
+		if projectRoot == "" {
+			fmt.Fprintln(os.Stderr, "skills update-remote: no project root detected (run inside a git repository)")
+			return 2
+		}
+	}
+	home := config.UserHome()
+	plan, err := scanner.PlanRemoteSkillUpdate(home, projectRoot, name, toolFilter, project)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "skills update-remote:", err)
+		return 1
+	}
+	e := plan.Entry
+	writeResult := func(written bool, path string) int {
+		if jsonOut {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetEscapeHTML(false)
+			enc.SetIndent("", "  ")
+			_ = enc.Encode(map[string]any{
+				"skill": name, "status": e.Status, "server": e.Server, "tool": e.Tool,
+				"uri": e.URI, "sha256": e.RemoteDigest, "trust": e.Trust, "diff": e.Diff,
+				"written": written, "path": path,
+			})
+			return 0
+		}
+		if e.Trust != nil {
+			printRemoteSkillTrust(e.Tool, e.Server, name, e.URI, *e.Trust)
+		}
+		if e.Diff != "" {
+			fmt.Print(e.Diff)
+			if !strings.HasSuffix(e.Diff, "\n") {
+				fmt.Println()
+			}
+		}
+		if written {
+			fmt.Printf("Updated remote skill %s from %s/%s at %s\n", name, e.Tool, e.Server, path)
+			fmt.Println("A skill snapshot was recorded; undo is available in the TUI (u) or via toolkitbox restore.")
+		}
+		return 0
+	}
+	if e.Status == "server_missing" || e.Status == "fetch_error" {
+		if jsonOut {
+			writeResult(false, "")
+			return 1
+		}
+		fmt.Fprintf(os.Stderr, "skills update-remote: %s (%s)\n", e.Status, e.Message)
+		return 1
+	}
+	if e.Status == "up_to_date" {
+		if jsonOut {
+			return writeResult(false, e.Path)
+		}
+		fmt.Printf("%s is up to date with %s/%s\n", name, e.Tool, e.Server)
+		return 0
+	}
+	if e.LocalEdited && !force && trustOK && !dryRun {
+		if jsonOut {
+			writeResult(false, "")
+			return 1
+		}
+		if e.Trust != nil {
+			printRemoteSkillTrust(e.Tool, e.Server, name, e.URI, *e.Trust)
+		}
+		if e.Diff != "" {
+			fmt.Print(e.Diff)
+		}
+		fmt.Fprintln(os.Stderr, "Local SKILL.md was edited after import. Re-run with --force to overwrite after reviewing the diff.")
+		return 1
+	}
+	if !trustOK {
+		if jsonOut {
+			writeResult(false, e.Path)
+		} else if e.Trust != nil {
+			printRemoteSkillTrust(e.Tool, e.Server, name, e.URI, *e.Trust)
+			if e.Diff != "" {
+				fmt.Print(e.Diff)
+			}
+			fmt.Fprintln(os.Stderr, "Nothing was written. Re-run with --trust to update this skill.")
+		}
+		if dryRun {
+			return 0
+		}
+		return 1
+	}
+	if dryRun {
+		if jsonOut {
+			return writeResult(false, e.Path)
+		}
+		if e.Trust != nil {
+			printRemoteSkillTrust(e.Tool, e.Server, name, e.URI, *e.Trust)
+		}
+		if e.Diff != "" {
+			fmt.Print(e.Diff)
+		}
+		fmt.Println("Dry run: nothing was written.")
+		return 0
+	}
+	sc := scanner.New()
+	if project && projectRoot != "" {
+		sc.SetProjectRoot(projectRoot)
+	}
+	out, err := sc.ApplyRemoteSkillUpdate(plan)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "skills update-remote:", err)
+		return 1
+	}
+	if jsonOut {
+		return writeResult(true, out)
+	}
+	return writeResult(true, out)
+}

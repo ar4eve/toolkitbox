@@ -7,10 +7,15 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ar4eve/toolkitbox/internal/config"
 )
 
 // Public read-only endpoints for the additional catalog providers. They are
@@ -93,7 +98,55 @@ func resetCatalogProviderCaches() {
 	dockerCatalogCache.mu.Unlock()
 }
 
-func fetchDockerCatalog(ctx context.Context) ([]dockerCatalogFileServer, error) {
+type dockerCatalogDiskCache struct {
+	FetchedAt time.Time                 `json:"fetched_at"`
+	Digest    string                    `json:"digest,omitempty"`
+	Servers   []dockerCatalogFileServer `json:"servers"`
+}
+
+func dockerCatalogDiskPath(home string) string {
+	if strings.TrimSpace(home) == "" {
+		return ""
+	}
+	return filepath.Join(config.ToolkitDir(home), "catalog-docker-cache.json")
+}
+
+func loadDockerCatalogDisk(home string) (dockerCatalogDiskCache, bool) {
+	var disk dockerCatalogDiskCache
+	path := dockerCatalogDiskPath(home)
+	if path == "" {
+		return disk, false
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || len(raw) == 0 {
+		return disk, false
+	}
+	if err := json.Unmarshal(raw, &disk); err != nil || len(disk.Servers) == 0 {
+		return disk, false
+	}
+	return disk, true
+}
+
+func saveDockerCatalogDisk(home, digest string, servers []dockerCatalogFileServer) {
+	path := dockerCatalogDiskPath(home)
+	if path == "" || len(servers) == 0 {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return
+	}
+	raw, err := json.Marshal(dockerCatalogDiskCache{FetchedAt: time.Now().UTC(), Digest: digest, Servers: servers})
+	if err != nil {
+		return
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return
+	}
+	_ = os.Rename(tmp, path)
+}
+
+func fetchDockerCatalog(ctx context.Context, home string) ([]dockerCatalogFileServer, error) {
 	dockerCatalogCache.mu.Lock()
 	if len(dockerCatalogCache.servers) > 0 && time.Since(dockerCatalogCache.fetchedAt) < CatalogCacheTTL {
 		servers := dockerCatalogCache.servers
@@ -102,51 +155,75 @@ func fetchDockerCatalog(ctx context.Context) ([]dockerCatalogFileServer, error) 
 	}
 	dockerCatalogCache.mu.Unlock()
 
+	disk, diskOK := loadDockerCatalogDisk(home)
+	if diskOK && time.Since(disk.FetchedAt) < CatalogCacheTTL {
+		dockerCatalogCache.mu.Lock()
+		dockerCatalogCache.servers = disk.Servers
+		dockerCatalogCache.fetchedAt = disk.FetchedAt
+		dockerCatalogCache.mu.Unlock()
+		return disk.Servers, nil
+	}
+	servers, digest, err := fetchDockerCatalogNetwork(ctx)
+	if err != nil {
+		if diskOK && len(disk.Servers) > 0 {
+			return disk.Servers, nil
+		}
+		return nil, err
+	}
+	saveDockerCatalogDisk(home, digest, servers)
+	dockerCatalogCache.mu.Lock()
+	dockerCatalogCache.servers = servers
+	dockerCatalogCache.fetchedAt = time.Now()
+	dockerCatalogCache.mu.Unlock()
+	return servers, nil
+}
+
+func fetchDockerCatalogNetwork(ctx context.Context) ([]dockerCatalogFileServer, string, error) {
 	client := &http.Client{}
 	tokenURL := DockerAuthURL + "?service=registry.docker.io&scope=repository:" + url.PathEscape(DockerCatalogRepo) + ":pull"
 	tokenReq, err := http.NewRequestWithContext(ctx, http.MethodGet, tokenURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	tokenReq.Header.Set("User-Agent", catalogUserAgent)
 	tokenResp, err := client.Do(tokenReq)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer func() { _ = tokenResp.Body.Close() }()
 	if tokenResp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("docker auth HTTP %d", tokenResp.StatusCode)
+		return nil, "", fmt.Errorf("docker auth HTTP %d", tokenResp.StatusCode)
 	}
 	var tokenBody struct {
 		Token       string `json:"token"`
 		AccessToken string `json:"access_token"`
 	}
 	if err := json.NewDecoder(io.LimitReader(tokenResp.Body, 1<<20)).Decode(&tokenBody); err != nil {
-		return nil, fmt.Errorf("decode Docker auth: %w", err)
+		return nil, "", fmt.Errorf("decode Docker auth: %w", err)
 	}
 	token := tokenBody.Token
 	if token == "" {
 		token = tokenBody.AccessToken
 	}
 	if token == "" {
-		return nil, fmt.Errorf("docker auth returned no token")
+		return nil, "", fmt.Errorf("docker auth returned no token")
 	}
 
 	manifestURL := strings.TrimRight(DockerRegistryBaseURL, "/") + "/v2/" + DockerCatalogRepo + "/manifests/" + DockerCatalogTag
 	manifestReq, err := http.NewRequestWithContext(ctx, http.MethodGet, manifestURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	manifestReq.Header.Set("Authorization", "Bearer "+token)
 	manifestReq.Header.Set("Accept", "application/vnd.docker.mcp.catalog.v1+json, application/vnd.oci.image.manifest.v1+json, application/json")
 	manifestReq.Header.Set("User-Agent", catalogUserAgent)
 	manifestResp, err := client.Do(manifestReq)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer func() { _ = manifestResp.Body.Close() }()
 	if manifestResp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("docker manifest HTTP %d", manifestResp.StatusCode)
+		return nil, "", fmt.Errorf("docker manifest HTTP %d", manifestResp.StatusCode)
 	}
 	var manifest struct {
 		Layers []struct {
@@ -155,10 +232,10 @@ func fetchDockerCatalog(ctx context.Context) ([]dockerCatalogFileServer, error) 
 		} `json:"layers"`
 	}
 	if err := json.NewDecoder(io.LimitReader(manifestResp.Body, 1<<20)).Decode(&manifest); err != nil {
-		return nil, fmt.Errorf("decode Docker manifest: %w", err)
+		return nil, "", fmt.Errorf("decode Docker manifest: %w", err)
 	}
 	if len(manifest.Layers) == 0 || manifest.Layers[0].Digest == "" {
-		return nil, fmt.Errorf("docker catalog manifest has no layers")
+		return nil, "", fmt.Errorf("docker catalog manifest has no layers")
 	}
 	layerDigest := manifest.Layers[0].Digest
 	for _, layer := range manifest.Layers {
@@ -171,38 +248,34 @@ func fetchDockerCatalog(ctx context.Context) ([]dockerCatalogFileServer, error) 
 	blobURL := strings.TrimRight(DockerRegistryBaseURL, "/") + "/v2/" + DockerCatalogRepo + "/blobs/" + layerDigest
 	blobReq, err := http.NewRequestWithContext(ctx, http.MethodGet, blobURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	blobReq.Header.Set("Authorization", "Bearer "+token)
 	blobReq.Header.Set("User-Agent", catalogUserAgent)
 	blobResp, err := client.Do(blobReq)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer func() { _ = blobResp.Body.Close() }()
 	if blobResp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("docker blob HTTP %d", blobResp.StatusCode)
+		return nil, "", fmt.Errorf("docker blob HTTP %d", blobResp.StatusCode)
 	}
 	var cat dockerCatalogFile
 	if err := json.NewDecoder(io.LimitReader(blobResp.Body, 16<<20)).Decode(&cat); err != nil {
-		return nil, fmt.Errorf("decode Docker catalog: %w", err)
+		return nil, "", fmt.Errorf("decode Docker catalog: %w", err)
 	}
-	dockerCatalogCache.mu.Lock()
-	dockerCatalogCache.servers = cat.Servers
-	dockerCatalogCache.fetchedAt = time.Now()
-	dockerCatalogCache.mu.Unlock()
-	return cat.Servers, nil
+	return cat.Servers, layerDigest, nil
 }
 
 type dockerCatalogProvider struct{}
 
 func (dockerCatalogProvider) Source() CatalogSource { return builtinCatalogSources[2] }
 
-func (dockerCatalogProvider) Search(ctx context.Context, query string, limit int) ([]CatalogItem, error) {
+func (dockerCatalogProvider) Search(ctx context.Context, home, query string, limit int) ([]CatalogItem, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	servers, err := fetchDockerCatalog(ctx)
+	servers, err := fetchDockerCatalog(ctx, home)
 	if err != nil {
 		return nil, err
 	}
@@ -303,82 +376,137 @@ type githubCatalogProvider struct{}
 
 func (githubCatalogProvider) Source() CatalogSource { return builtinCatalogSources[3] }
 
-func (githubCatalogProvider) Search(ctx context.Context, query string, limit int) ([]CatalogItem, error) {
+func (githubCatalogProvider) Search(ctx context.Context, home, query string, limit int) ([]CatalogItem, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	u := strings.TrimRight(GitHubMCPBaseURL, "/")
-	if q := strings.TrimSpace(query); q != "" {
-		u += "?q=" + url.QueryEscape(q)
+	if limit <= 0 {
+		limit = 10
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", catalogUserAgent)
+	base := strings.TrimRight(GitHubMCPBaseURL, "/")
 	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("GitHub MCP Registry HTTP %d", resp.StatusCode)
-	}
-	var data githubCatalogResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&data); err != nil {
-		return nil, fmt.Errorf("decode GitHub MCP Registry: %w", err)
-	}
-	servers := data.Payload.MCPRegistryRoute.ServersData.Servers
 	out := make([]CatalogItem, 0, limit)
-	for _, s := range servers {
-		if len(out) >= limit && limit > 0 {
+	seen := map[string]bool{}
+	totalPages := 1
+	for page := 1; page <= totalPages && len(out) < limit; page++ {
+		params := url.Values{}
+		if q := strings.TrimSpace(query); q != "" {
+			params.Set("q", q)
+		}
+		if page > 1 {
+			params.Set("page", strconv.Itoa(page))
+		}
+		u := base
+		if enc := params.Encode(); enc != "" {
+			u += "?" + enc
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("User-Agent", catalogUserAgent)
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		var data githubCatalogResponse
+		if resp.StatusCode == http.StatusOK {
+			err = json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&data)
+		} else {
+			err = fmt.Errorf("GitHub MCP Registry HTTP %d", resp.StatusCode)
+		}
+		_ = resp.Body.Close()
+		if err != nil {
+			if page == 1 {
+				if strings.Contains(err.Error(), "decode GitHub MCP Registry") || strings.Contains(err.Error(), "HTTP ") {
+					return nil, err
+				}
+				return nil, fmt.Errorf("decode GitHub MCP Registry: %w", err)
+			}
+			return out, nil
+		}
+		servers := data.Payload.MCPRegistryRoute.ServersData.Servers
+		if tp := data.Payload.MCPRegistryRoute.ServersData.Metadata.TotalPages; tp > totalPages {
+			totalPages = tp
+		}
+		if len(servers) == 0 {
 			break
 		}
-		name := s.Name
-		if i := strings.LastIndex(name, "/"); i >= 0 {
-			name = name[i+1:]
-		}
-		if name == "" {
-			name = s.APIName
-			if i := strings.LastIndex(name, "/"); i >= 0 {
-				name = name[i+1:]
+		for _, sv := range servers {
+			if len(out) >= limit {
+				break
 			}
+			item, ok := githubServerItem(sv)
+			if !ok {
+				continue
+			}
+			key := item.Source + "\x00" + item.ID
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			out = append(out, item)
 		}
-		if name == "" {
-			continue
-		}
-		repo := s.Repository.URL
-		if repo == "" {
-			repo = s.URL
-		}
-		author := ""
-		if i := strings.LastIndex(s.Name, "/"); i > 0 {
-			author = s.Name[:i]
-		}
-		title := s.DisplayName
-		if title == "" {
-			title = s.Name
-		}
-		item := CatalogItem{
-			Source:      "github-mcp",
-			Kind:        "mcp",
-			ID:          firstNonEmpty(s.ID, s.FullName, s.APIName, s.Name),
-			Name:        registryServerName(name),
-			Title:       title,
-			Description: s.Description,
-			Author:      author,
-			Repo:        repo,
-			InstallHint: "Browse repo: " + firstNonEmpty(repo, "https://github.com/mcp"),
-			Installable: false,
-		}
-		out = append(out, item)
 	}
 	if out == nil {
 		out = []CatalogItem{}
 	}
 	return out, nil
+}
+
+func githubServerItem(sv struct {
+	ID             string   `json:"id"`
+	Name           string   `json:"name"`
+	DisplayName    string   `json:"display_name"`
+	Description    string   `json:"description"`
+	URL            string   `json:"url"`
+	FullName       string   `json:"full_name"`
+	APIName        string   `json:"api_name"`
+	License        string   `json:"license"`
+	StargazerCount int      `json:"stargazer_count"`
+	Topics         []string `json:"topics"`
+	Repository     struct {
+		URL string `json:"url"`
+	} `json:"repository"`
+}) (CatalogItem, bool) {
+	name := sv.Name
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		name = name[i+1:]
+	}
+	if name == "" {
+		name = sv.APIName
+		if i := strings.LastIndex(name, "/"); i >= 0 {
+			name = name[i+1:]
+		}
+	}
+	if name == "" {
+		return CatalogItem{}, false
+	}
+	repo := sv.Repository.URL
+	if repo == "" {
+		repo = sv.URL
+	}
+	author := ""
+	if i := strings.LastIndex(sv.Name, "/"); i > 0 {
+		author = sv.Name[:i]
+	}
+	title := sv.DisplayName
+	if title == "" {
+		title = sv.Name
+	}
+	return CatalogItem{
+		Source:      "github-mcp",
+		Kind:        "mcp",
+		ID:          firstNonEmpty(sv.ID, sv.FullName, sv.APIName, sv.Name),
+		Name:        registryServerName(name),
+		Title:       title,
+		Description: sv.Description,
+		Author:      author,
+		Repo:        repo,
+		InstallHint: "Browse repo: " + firstNonEmpty(repo, "https://github.com/mcp"),
+		Installable: false,
+	}, true
 }
 
 func matchesAllTokens(hay string, tokens []string) bool {
@@ -473,7 +601,7 @@ func cachedItemsForSource(cache catalogCacheFile, source string, limit int) []Ca
 // SearchDockerCatalog searches the Docker MCP Catalog OCI artifact. Kept as a
 // small helper for callers/tests that want the provider without the dispatcher.
 func SearchDockerCatalog(ctx context.Context, query string, limit int) ([]CatalogItem, error) {
-	return dockerCatalogProvider{}.Search(ctx, query, limit)
+	return dockerCatalogProvider{}.Search(ctx, "", query, limit)
 }
 
 // DockerCatalogSummary is used by tests and doctor-like diagnostics without

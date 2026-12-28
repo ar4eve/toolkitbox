@@ -70,6 +70,9 @@ func (m *Model) openCatalog() tea.Cmd {
 	m.catalogSel = 0
 	m.catalogLoading = false
 	m.catalogOffline = false
+	m.catalogSort = ""
+	m.catalogKind = ""
+	m.catalogInstallable = false
 	m.catalogRecent = scanner.CatalogRecentSearches(m.sc.Home(), 20)
 	m.catalogInput.SetValue("")
 	m.openOverlay(overlayCatalog)
@@ -122,11 +125,15 @@ func (m *Model) startCatalogSearch(force bool) tea.Cmd {
 	query := m.catalogQuery
 	source := m.catalogSource
 	offline := m.catalogOffline
+	sortMode := m.catalogSort
+	kind := m.catalogKind
+	installableOnly := m.catalogInstallable
 	return tea.Batch(func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 		defer cancel()
 		out, err := scanner.SearchCatalogsWithOptions(ctx, home, query, scanner.CatalogSearchOpts{
 			Source: source, Limit: 12, Force: force, Offline: offline,
+			Sort: sortMode, Kind: kind, InstallableOnly: installableOnly,
 		})
 		if err != nil {
 			return catalogDoneMsg{query: query, source: source, err: err.Error()}
@@ -231,6 +238,51 @@ func (m Model) catalogKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			} else {
 				m.statusMsg = "Catalog online mode"
 			}
+			if strings.TrimSpace(m.catalogQuery) != "" || m.catalogSearched != "" {
+				return m, m.startCatalogSearch(false)
+			}
+		}
+		return m, nil
+	case "ctrl+s":
+		if m.catalogSource != "links" && m.catalogSource != "recent" {
+			switch m.catalogSort {
+			case "":
+				m.catalogSort = "name"
+			case "name":
+				m.catalogSort = "source"
+			default:
+				m.catalogSort = ""
+			}
+			m.statusMsg = "Catalog sort: " + catalogSortLabel(m.catalogSort)
+			if strings.TrimSpace(m.catalogQuery) != "" || m.catalogSearched != "" {
+				return m, m.startCatalogSearch(false)
+			}
+		}
+		return m, nil
+	case "ctrl+f":
+		if m.catalogSource != "links" && m.catalogSource != "recent" {
+			switch m.catalogKind {
+			case "":
+				m.catalogKind = "mcp"
+			case "mcp":
+				m.catalogKind = "skill"
+			default:
+				m.catalogKind = ""
+			}
+			m.statusMsg = "Catalog kind: " + catalogKindLabel(m.catalogKind)
+			if strings.TrimSpace(m.catalogQuery) != "" || m.catalogSearched != "" {
+				return m, m.startCatalogSearch(false)
+			}
+		}
+		return m, nil
+	case "ctrl+i":
+		if m.catalogSource != "links" && m.catalogSource != "recent" {
+			m.catalogInstallable = !m.catalogInstallable
+			state := "off"
+			if m.catalogInstallable {
+				state = "on"
+			}
+			m.statusMsg = "Catalog installable-only filter: " + state
 			if strings.TrimSpace(m.catalogQuery) != "" || m.catalogSearched != "" {
 				return m, m.startCatalogSearch(false)
 			}
@@ -412,6 +464,13 @@ func (m Model) catalogView() string {
 	if m.catalogSource != "links" && m.catalogSource != "recent" && m.catalogOffline {
 		lines = append(lines, styles.PanelMeta.Render("offline mode: cached results only (ctrl+o toggles)"))
 	}
+	if m.catalogSource != "links" && m.catalogSource != "recent" && (m.catalogSort != "" || m.catalogKind != "" || m.catalogInstallable) {
+		bits := []string{"sort: " + catalogSortLabel(m.catalogSort), "kind: " + catalogKindLabel(m.catalogKind)}
+		if m.catalogInstallable {
+			bits = append(bits, "installable only")
+		}
+		lines = append(lines, styles.PanelMeta.Render(truncatePlain("view: "+strings.Join(bits, " · ")+" (ctrl+s/ctrl+f/ctrl+i)", bodyW)))
+	}
 	var body []catalogRow
 	if m.catalogSource != "links" && m.catalogSource != "recent" && m.catalogLoading {
 		body = []catalogRow{{text: styles.DialogContent.Render(m.spin.View() + " Searching " + catalogSourceLabel(m.catalogSource) + " for \"" + m.catalogQuery + "\"…"), sel: -1}}
@@ -486,4 +545,18 @@ func openURLCmd(rawurl string) tea.Cmd {
 	return tea.ExecProcess(cmd, func(err error) tea.Msg {
 		return urlOpenDoneMsg{err: err}
 	})
+}
+
+func catalogSortLabel(s string) string {
+	if s == "" {
+		return "relevance"
+	}
+	return s
+}
+
+func catalogKindLabel(k string) string {
+	if k == "" {
+		return "all"
+	}
+	return k
 }

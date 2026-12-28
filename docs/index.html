@@ -43,7 +43,7 @@
   <main id="main" class="wrap">
     <section class="hero" id="top">
       <div>
-        <div class="eyebrow">Free and open source · Works offline · v0.8.2</div>
+        <div class="eyebrow">Free and open source · Works offline · v0.9.0</div>
         <h1>One safe place for all your AI coding tools.</h1>
         <p class="lede">
           Toolkitbox shows what each AI coding assistant has set up, points out
@@ -80,17 +80,17 @@
 <!-- LATEST-RELEASE:START -->
       <div class="support release-card">
         <div>
-          <p class="release-kicker">Latest release · v0.8.2 · 2026-12-28</p>
-          <h2>What changed in v0.8.2</h2>
+          <p class="release-kicker">Latest release · v0.9.0 · 2026-12-28</p>
+          <h2>What changed in v0.9.0</h2>
           <ul class="release-list">
-            <li>Generated <code>changelog.html</code> page on the documentation site, plus a latest-release card on the homepage, generated from this changelog.</li>
-            <li>Release notes now use a consistent <code>Toolkitbox vX.Y.Z</code> title, include a <code>Full Changelog</code> compare link, and link to updating and release-verification docs. CI and release-tooling changes are grouped under <code>Internal</code>.</li>
-            <li>Backfilled GitHub Release notes for earlier versions from <code>CHANGELOG.md</code> and removed the unused <code>.github/release.yml</code> auto-category configuration.</li>
+            <li>Remote skill lifecycle commands: <code>toolkitbox skills check-remote</code> reports upstream changes and diffs, and <code>toolkitbox skills update-remote</code> requires explicit <code>--trust</code>, previews the diff and trust report, snapshots skill roots, records undo history, and refreshes provenance. <code>--force</code> is required to replace locally edited skills, and <code>--dry-run</code> previews without writing.</li>
+            <li>Audit findings for remote skill provenance: local <code>skill_origin_changed</code> and <code>skill_origin_missing</code> warnings, plus cached <code>skill_update_available</code> warnings from the last explicit <code>check-remote</code> run.</li>
+            <li>Local skill trust review in Skills inspect: digest/trust level, declared tool permissions, trust signals, and remote origin details. Audit emits high-signal <code>skill_trust</code> warnings deduped by content digest; the bundled toolkitbox skill is explicitly trusted, and the marketplace install picker notes the post-install local scan.</li>
           </ul>
         </div>
         <div class="cta">
-          <a class="btn btn-primary" href="changelog.html#v0.8.2">Read release notes</a>
-          <a class="btn" href="https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.2">Download v0.8.2</a>
+          <a class="btn btn-primary" href="changelog.html#v0.9.0">Read release notes</a>
+          <a class="btn" href="https://github.com/ar4eve/toolkitbox/releases/tag/v0.9.0">Download v0.9.0</a>
         </div>
       </div>
 <!-- LATEST-RELEASE:END -->
@@ -195,7 +195,7 @@
             <pre id="cmd-unix">curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh</pre>
             <button class="copy" data-copy="cmd-unix" type="button">Copy</button>
           </div>
-          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying the download. Pass <code>--version v0.8.2 --dir /usr/local/bin</code> to customize.</p>
+          <p class="platform-note">Installs to <code>~/.local/bin</code> after verifying the download. Pass <code>--version v0.9.0 --dir /usr/local/bin</code> to customize.</p>
         </div>
         <div class="tab-panel" data-panel="brew">
           <div class="cmd-row">
@@ -215,12 +215,12 @@ scoop install toolkitbox</pre>
         <div class="tab-panel" data-panel="linuxpkg">
           <div class="cmd-row">
             <pre id="cmd-linuxpkg"># Debian / Ubuntu amd64
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.8.2/toolkitbox_0.8.2_amd64.deb
-sudo dpkg -i toolkitbox_0.8.2_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.9.0/toolkitbox_0.9.0_amd64.deb
+sudo dpkg -i toolkitbox_0.9.0_amd64.deb
 
 # Fedora / RHEL x86_64
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.8.2/toolkitbox-0.8.2-1.x86_64.rpm
-sudo rpm -i toolkitbox-0.8.2-1.x86_64.rpm</pre>
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.9.0/toolkitbox-0.9.0-1.x86_64.rpm
+sudo rpm -i toolkitbox-0.9.0-1.x86_64.rpm</pre>
             <button class="copy" data-copy="cmd-linuxpkg" type="button">Copy</button>
           </div>
           <p class="platform-note">arm64 packages are published as <code>_arm64.deb</code> and <code>.aarch64.rpm</code>.</p>
@@ -317,7 +317,7 @@ make build
             <li><strong>Capability cards:</strong> inspect and audit summaries show local process access, remote hosts, environment/header key names, referenced paths, tool allow/deny scope, and review notes such as broad tool exposure or unpinned packages. Values never appear.</li>
             <li><strong>Incremental scans:</strong> unchanged config files reuse their parsed snapshot by content digest, while edits and undo/redo restore exact bytes with backups protected from pruning during an active session.</li>
             <li><strong>Discovery:</strong> unified search over the Official MCP Registry, Docker MCP Catalog, GitHub MCP Registry, and skills.sh, a 15-minute local cache, recent searches, offline browsing, source attribution, and browser-only links for directories without an API.</li>
-            <li><strong>Safer skill imports:</strong> remote skills open a trust review first, with digest, tool permissions, prompt-injection and dangerous-command scans, preview, and an explicit trust step before anything is written.</li>
+            <li><strong>Safer skill imports and updates:</strong> remote skills open a trust review first, with digest, tool permissions, prompt-injection and dangerous-command scans, preview, and an explicit trust step before anything is written; <code>skills check-remote</code> and <code>skills update-remote</code> add diff review, snapshot undo, and provenance refresh. Local skill trust scans appear in Skills inspect and audit.</li>
             <li><strong>Power tools:</strong> <code>doctor</code>, <code>check</code>, <code>validate</code>, <code>audit</code>, <code>restore</code>, <code>support-bundle</code>, shell completions, machine-readable JSON output, and <code>--demo</code>.</li>
             <li><strong>Optional extras:</strong> AI explanations for audit findings using local Ollama or an OpenAI-compatible provider, with redacted audit data. Themes include Storm, Catppuccin, TokyoNight, Nord, and dark, light, or auto appearance.</li>
             <li><strong>Companions and gateways:</strong> hints for companion CLIs, gateway endpoint awareness, and an optional Agensi preset. Toolkitbox never handles payments, OAuth brokerage, or gateway processes.</li>
@@ -490,7 +490,7 @@ make build
         </div>
       </div>
       <div class="footer-bottom">
-        toolkitbox v0.8.2 · local-first · no analytics, cookies, or local storage on this site ·
+        toolkitbox v0.9.0 · local-first · no analytics, cookies, or local storage on this site ·
         <a href="https://github.com/ar4eve/toolkitbox/releases" aria-label="Toolkitbox release downloads"><img src="https://img.shields.io/github/downloads/ar4eve/toolkitbox/total?label=release%20downloads&color=0F766E" alt="Release downloads" height="18"></a>
       </div>
     </div>
@@ -503,7 +503,7 @@ make build
     "name": "Toolkitbox",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "macOS, Linux, Windows",
-    "softwareVersion": "0.8.2",
+    "softwareVersion": "0.9.0",
     "license": "https://www.apache.org/licenses/LICENSE-2.0",
     "url": "https://ar4eve.github.io/toolkitbox/",
     "downloadUrl": "https://github.com/ar4eve/toolkitbox/releases",

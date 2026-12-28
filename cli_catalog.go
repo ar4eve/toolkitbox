@@ -15,7 +15,7 @@ import (
 
 func catalogUsage() {
 	fmt.Fprintln(os.Stderr, `usage:
-  toolkitbox catalog search [query] [--source all|mcp-registry|docker-mcp|github-mcp|skills.sh|links] [--limit N] [--json] [--refresh] [--offline]
+  toolkitbox catalog search [query] [--source all|mcp-registry|docker-mcp|github-mcp|skills.sh|links] [--limit N] [--page N] [--sort relevance|name|source] [--kind mcp|skill] [--installable] [--json] [--refresh] [--offline]
   toolkitbox catalog recent [--limit N] [--json]
   toolkitbox catalog sources [--json]`)
 }
@@ -139,6 +139,10 @@ func runCatalogSearch(args []string) int {
 	jsonOut := false
 	refresh := false
 	offline := false
+	page := 1
+	installableOnly := false
+	sortMode := ""
+	kind := ""
 	var queryParts []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -149,6 +153,45 @@ func runCatalogSearch(args []string) int {
 			refresh = true
 		case a == "--offline":
 			offline = true
+		case a == "--installable":
+			installableOnly = true
+		case a == "--sort":
+			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "catalog search: --sort needs a value")
+				return 2
+			}
+			i++
+			sortMode = args[i]
+		case strings.HasPrefix(a, "--sort="):
+			sortMode = strings.TrimPrefix(a, "--sort=")
+		case a == "--kind":
+			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "catalog search: --kind needs a value")
+				return 2
+			}
+			i++
+			kind = args[i]
+		case strings.HasPrefix(a, "--kind="):
+			kind = strings.TrimPrefix(a, "--kind=")
+		case a == "--page":
+			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "catalog search: --page needs a value")
+				return 2
+			}
+			i++
+			n, err := strconv.Atoi(args[i])
+			if err != nil || n < 1 || n > 100 {
+				fmt.Fprintln(os.Stderr, "catalog search: --page must be 1-100")
+				return 2
+			}
+			page = n
+		case strings.HasPrefix(a, "--page="):
+			n, err := strconv.Atoi(strings.TrimPrefix(a, "--page="))
+			if err != nil || n < 1 || n > 100 {
+				fmt.Fprintln(os.Stderr, "catalog search: --page must be 1-100")
+				return 2
+			}
+			page = n
 		case a == "--source" || a == "-s":
 			if i+1 >= len(args) {
 				fmt.Fprintln(os.Stderr, "catalog search: --source needs a value")
@@ -192,6 +235,7 @@ func runCatalogSearch(args []string) int {
 	defer cancel()
 	out, err := scanner.SearchCatalogsWithOptions(ctx, config.UserHome(), query, scanner.CatalogSearchOpts{
 		Source: source, Limit: limit, Force: refresh, Offline: offline,
+		Sort: sortMode, Kind: kind, InstallableOnly: installableOnly, Page: page,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "catalog search: %v\n", err)
@@ -211,7 +255,20 @@ func runCatalogSearch(args []string) int {
 		printExternalCatalogLinks(out.Sources)
 		return 0
 	}
-	fmt.Printf("Catalog search %q (source: %s)\n\n", query, source)
+	meta := fmt.Sprintf("source: %s", source)
+	if sortMode != "" {
+		meta += " · sort: " + sortMode
+	}
+	if kind != "" {
+		meta += " · kind: " + kind
+	}
+	if installableOnly {
+		meta += " · installable only"
+	}
+	if page > 1 {
+		meta += fmt.Sprintf(" · page %d", page)
+	}
+	fmt.Printf("Catalog search %q (%s)\n\n", query, meta)
 	if len(out.Results) == 0 {
 		fmt.Println("No sources selected.")
 		return 1

@@ -1,0 +1,4 @@
+{"payload":{"mcpRegistryRoute":{"serversData":{"metadata":{"count":2,"total":4,"total_pages":2},"servers":[
+  {"id":"io.github.acme/context","name":"acme/context","display_name":"Context Server","description":"Context for docs","url":"https://github.com/acme/context","full_name":"io.github.acme/context","api_name":"io.github.acme/context","topics":["mcp","documentation"]},
+  {"id":"io.github.beta/files","name":"beta/files","display_name":"Files Server","description":"File operations","url":"https://github.com/beta/files","full_name":"io.github.beta/files","api_name":"io.github.beta/files"}
+]}}}}

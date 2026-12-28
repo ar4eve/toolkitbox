@@ -1,0 +1,4 @@
+{"payload":{"mcpRegistryRoute":{"serversData":{"metadata":{"count":2,"total":4,"total_pages":2},"servers":[
+  {"id":"io.github.gamma/search","name":"gamma/search","display_name":"Search Server","description":"Search provider","url":"https://github.com/gamma/search","full_name":"io.github.gamma/search","api_name":"io.github.gamma/search"},
+  {"id":"io.github.delta/notes","name":"delta/notes","display_name":"Notes Server","description":"Notes storage","url":"https://github.com/delta/notes","full_name":"io.github.delta/notes","api_name":"io.github.delta/notes"}
+]}}}}

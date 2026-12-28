@@ -109,7 +109,7 @@ func buildSupportBundle() (supportBundle, error) {
 		return supportBundle{}, err
 	}
 	snap := sc.Snapshot()
-	report := audit.Build(snap, audit.Options{})
+	report := audit.Build(snap, audit.Options{Home: home, ProjectRoot: sc.ProjectRoot()})
 	b := supportBundle{
 		SchemaVersion: 1,
 		GeneratedAt:   time.Now().UTC().Format(time.RFC3339),

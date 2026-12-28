@@ -1,0 +1,23 @@
+{
+  "title": "Docker MCP Catalog fixture",
+  "servers": [
+    {
+      "type": "remote",
+      "endpoint": "https://docs.example.test/mcp",
+      "snapshot": {"server": {
+        "name": "docs", "title": "Docs Search", "description": "Search docs remotely",
+        "type": "remote", "remote": {"url": "https://docs.example.test/mcp", "transport_type": "streamable-http"},
+        "metadata": {"category": "docs", "tags": ["documentation"], "owner": "docker"}
+      }}
+    },
+    {
+      "type": "image",
+      "image": "mcp/sqlite@sha256:deadbeef",
+      "snapshot": {"server": {
+        "name": "sqlite", "title": "SQLite", "description": "Local database server",
+        "type": "server", "image": "mcp/sqlite@sha256:deadbeef",
+        "metadata": {"category": "database", "tags": ["sql"], "owner": "docker"}
+      }}
+    }
+  ]
+}

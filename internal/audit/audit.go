@@ -31,6 +31,8 @@ const DefaultTokenBudget = 40000
 // Options controls report construction. Health is opt-in because probing
 // executes configured commands and can make network requests.
 type Options struct {
+	Home          string
+	ProjectRoot   string
 	Health        bool
 	Probe         func(config.MCPServer) scanner.ProbeResult
 	ProbeWorkers  int                         // 0 means 4
@@ -235,6 +237,42 @@ func Build(snap scanner.Snapshot, opts Options) Report {
 	}
 
 	r.Findings = append(r.Findings, auditSkills(snap.Skills)...)
+	for _, origin := range scanner.CheckRemoteSkillOriginsLocal(originHome(opts), opts.ProjectRoot, snap.MCPServers) {
+		kind, msg := "skill_origin_changed", origin.Message
+		if origin.Status == "server_missing" {
+			kind = "skill_origin_missing"
+		}
+		r.Findings = append(r.Findings, Finding{
+			Severity: "warning",
+			Kind:     kind,
+			Tool:     origin.Tool,
+			Name:     origin.Server,
+			Key:      origin.Skill,
+			Path:     origin.Path,
+			Message:  msg + " (remote skill " + origin.Skill + ")",
+		})
+	}
+	if cached, ok := scanner.LoadRemoteSkillCheckResult(originHome(opts)); ok {
+		for _, entry := range cached.Entries {
+			if entry.Status != "update_available" {
+				continue
+			}
+			msg := "remote skill update available"
+			if cached.CheckedAt != "" {
+				msg += " (last checked " + cached.CheckedAt + ")"
+			}
+			msg += "; run toolkitbox skills update-remote " + entry.Skill
+			r.Findings = append(r.Findings, Finding{
+				Severity: "warning",
+				Kind:     "skill_update_available",
+				Tool:     entry.Tool,
+				Name:     entry.Server,
+				Key:      entry.Skill,
+				Path:     entry.Path,
+				Message:  msg,
+			})
+		}
+	}
 	r.Findings = append(r.Findings, auditAgents(snap.Agents)...)
 	r.Findings = append(r.Findings, auditPlugins(snap.Plugins, snap.MCPServers)...)
 	r.Findings = append(r.Findings, auditProbeConsent(snap.MCPServers, opts)...)
@@ -530,4 +568,11 @@ func looksLikeGatewayURL(raw string, names map[string]bool) bool {
 		}
 	}
 	return false
+}
+
+func originHome(opts Options) string {
+	if opts.Home != "" {
+		return opts.Home
+	}
+	return config.UserHome()
 }

@@ -40,6 +40,8 @@ Usage:
   toolkitbox support-bundle [--out PATH] write a redacted JSON diagnostic report (no secret values)
   toolkitbox explain [question] [--json]   optional AI explanation of audit findings
   toolkitbox skills import-remote <server> <skill> [--tool t] [--project] [--force] [--trust] [--dry-run]  import with trust review
+  toolkitbox skills check-remote [skill] [--tool t] [--project] [--diff] [--json]  check imported skills against upstream
+  toolkitbox skills update-remote <skill> [--tool t] [--project] [--trust] [--force] [--dry-run] [--json]  review and update imported skill
   toolkitbox agent prompt [--json]   print the first-party agent setup prompt
   toolkitbox agent setup [--agent claude] [--dry-run] [--force] [--json]   install bundled skill (backup/undo)
   toolkitbox --profile-list | --profile-use name | --profile-delete name
@@ -61,7 +63,9 @@ Usage:
 Flags:
   --audit, audit          read-only findings report (human text; --json for JSON)
   --health                with --audit: probe every MCP server and report tool budget (runs commands / HTTP)
-  --strict                with --audit: exit 1 when findings exist (for CI)
+  --strict                with --audit: exit 1 when non-info findings exist (for CI)
+  --fail-on level         with --audit: exit 1 at or above level (error | warning | info)
+  --sarif                 with --audit: emit SARIF 2.1.0 for code scanning
   --show-secrets          with --json: include raw env/header values (unsafe)
   --json, -j              JSON output to stdout (Snapshot: tools/mcpServers/skills/errors)
                           secrets are masked; --show-secrets includes raw values (unsafe)
@@ -360,6 +364,8 @@ func runAudit() int {
 		fmt.Fprintf(os.Stderr, "probe consent load: %v\n", pcErr)
 	}
 	opts := audit.Options{
+		Home:          config.UserHome(),
+		ProjectRoot:   sc.ProjectRoot(),
 		Canonical:     sc.CanonicalServers(),
 		CanonicalPath: sc.CanonicalPath(),
 		ProbeConsent:  pc,
@@ -394,7 +400,34 @@ func runAudit() int {
 		}
 	}
 
-	if hasArg("--json") || hasArg("-j") || hasArg("--jsonl") {
+	failOn := ""
+	for i, a := range os.Args[1:] {
+		if a == "--fail-on" && i+2 < len(os.Args) {
+			failOn = os.Args[i+2]
+		} else if strings.HasPrefix(a, "--fail-on=") {
+			failOn = strings.TrimPrefix(a, "--fail-on=")
+		}
+	}
+	if failOn != "" {
+		switch strings.ToLower(failOn) {
+		case "error", "warning", "warn", "info", "note":
+		default:
+			fmt.Fprintf(os.Stderr, "audit: --fail-on must be error, warning, or info (got %q)\n", failOn)
+			return 2
+		}
+	}
+	if hasArg("--sarif") {
+		if hasArg("--json") || hasArg("-j") {
+			fmt.Fprintln(os.Stderr, "audit: --sarif cannot be combined with --json")
+			return 2
+		}
+		raw, err := r.SARIF(version)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "SARIF encode error: %v\n", err)
+			return 1
+		}
+		fmt.Println(string(raw))
+	} else if hasArg("--json") || hasArg("-j") || hasArg("--jsonl") {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetEscapeHTML(false)
 		enc.SetIndent("", "  ")
@@ -405,7 +438,7 @@ func runAudit() int {
 	} else {
 		fmt.Print(renderAuditText(r))
 	}
-	return r.ExitCode(hasArg("--strict"))
+	return r.ExitCodeFor(hasArg("--strict"), failOn)
 }
 
 func main() {
@@ -419,6 +452,16 @@ func main() {
 	}
 	if hasArg("--demo") && hasArg("--completions") {
 		os.Exit(2)
+	}
+	if len(os.Args) > 1 && os.Args[1] == "skills" && len(os.Args) > 2 {
+		switch os.Args[2] {
+		case "import-remote":
+			os.Exit(runImportRemoteSkill(os.Args[3:]))
+		case "check-remote":
+			os.Exit(runCheckRemoteSkills(os.Args[3:]))
+		case "update-remote":
+			os.Exit(runUpdateRemoteSkill(os.Args[3:]))
+		}
 	}
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
@@ -483,9 +526,6 @@ func main() {
 	}
 	if len(os.Args) > 2 && os.Args[1] == "skills" && os.Args[2] == "outdated" {
 		os.Exit(runSkillsOutdated())
-	}
-	if len(os.Args) > 2 && os.Args[1] == "skills" && os.Args[2] == "import-remote" {
-		os.Exit(runImportRemoteSkill(os.Args[3:]))
 	}
 	// Audit is checked before the other flags so `toolkitbox --json --audit`
 	// still produces the audit report rather than the full snapshot.

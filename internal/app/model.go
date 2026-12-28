@@ -114,25 +114,28 @@ type Model struct {
 
 	// Marketplace (skills.sh) transient state. marketMode arms the search
 	// box: enter fires an async query, results land in showMarket overlay.
-	marketMode       bool
-	showMarket       bool
-	marketLoading    bool
-	marketItems      []scanner.MarketplaceItem
-	marketErr        string
-	marketQuery      string
-	marketSel        int
-	catalogInput     textinput.Model
-	catalogInputInit bool
-	showCatalog      bool
-	catalogSource    string
-	catalogQuery     string
-	catalogSearched  string
-	catalogResults   []scanner.CatalogResult
-	catalogItems     []scanner.CatalogItem
-	catalogLoading   bool
-	catalogSel       int
-	catalogOffline   bool
-	catalogRecent    []scanner.CatalogRecentSearch
+	marketMode         bool
+	showMarket         bool
+	marketLoading      bool
+	marketItems        []scanner.MarketplaceItem
+	marketErr          string
+	marketQuery        string
+	marketSel          int
+	catalogInput       textinput.Model
+	catalogInputInit   bool
+	showCatalog        bool
+	catalogSource      string
+	catalogQuery       string
+	catalogSearched    string
+	catalogResults     []scanner.CatalogResult
+	catalogItems       []scanner.CatalogItem
+	catalogLoading     bool
+	catalogSel         int
+	catalogOffline     bool
+	catalogSort        string
+	catalogKind        string
+	catalogInstallable bool
+	catalogRecent      []scanner.CatalogRecentSearch
 
 	loading             bool
 	refreshing          bool

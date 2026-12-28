@@ -76,6 +76,8 @@ func runExplain(args []string) int {
 	}
 	pc, _ := scanner.LoadProbeConsent(home)
 	report := audit.Build(sc.Snapshot(), audit.Options{
+		Home:          home,
+		ProjectRoot:   sc.ProjectRoot(),
 		Canonical:     sc.CanonicalServers(),
 		CanonicalPath: sc.CanonicalPath(),
 		ProbeConsent:  pc,
