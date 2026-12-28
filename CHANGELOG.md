@@ -6,6 +6,16 @@ All notable changes to Toolkitbox are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-28
+
+### Fixed
+
+- Fixed the Windows CI version smoke check to invoke the built `toolkitbox`
+  executable using its actual output path.
+- Hardened the Windows Scoop release smoke step to resolve the installed shim
+  explicitly, capture output, and enforce a timeout so a stuck command fails
+  quickly with diagnostics instead of hanging the release workflow.
+
 ## [0.8.0] - 2026-12-28
 
 ### Added
@@ -343,7 +353,8 @@ All notable changes to Toolkitbox are documented here. The format follows
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.1
 [0.8.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.0
 [0.7.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.7.0
 [0.6.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.6.0

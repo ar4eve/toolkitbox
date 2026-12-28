@@ -6,7 +6,7 @@ Toolkitbox is an open-source Go TUI and CLI. It scans the real config files of s
 
 ## Quick facts
 
-- Version: 0.8.0
+- Version: 0.8.1
 - License: Apache-2.0, Copyright 2026 Ambar Agrawal
 - Release integrity: GitHub build provenance attestations on release assets; verify with `gh attestation verify <file> --repo ar4eve/toolkitbox`
 - Doctor prints detected install source and matching update command

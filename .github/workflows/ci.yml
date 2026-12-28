@@ -34,7 +34,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $out = (& .\toolkitbox.exe --version | Out-String).Trim()
+          $out = (& .\toolkitbox --version | Out-String).Trim()
           if ($LASTEXITCODE -ne 0 -or $out -ne "toolkitbox dev") { throw "unexpected version output: $out" }
 
   test:
