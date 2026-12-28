@@ -25,7 +25,13 @@ jobs:
       - name: Install dependencies
         run: go mod download
       - name: Build
-        run: go build -o toolkitbox .
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            go build -o toolkitbox.exe .
+          else
+            go build -o toolkitbox .
+          fi
       - name: Verify binary
         shell: bash
         run: ls -la toolkitbox*
@@ -34,7 +40,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $out = (& .\toolkitbox --version | Out-String).Trim()
+          $out = (& .\toolkitbox.exe --version | Out-String).Trim()
           if ($LASTEXITCODE -ne 0 -or $out -ne "toolkitbox dev") { throw "unexpected version output: $out" }
 
   test:
