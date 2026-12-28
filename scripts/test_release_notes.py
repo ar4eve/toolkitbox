@@ -43,6 +43,8 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertIn("compare/v1.1.0...v1.2.0", notes)
         self.assertIn("changelog.html#v1.2.0", notes)
         self.assertIn("security.html#release-integrity", notes)
+        sbom_notes = release_notes_for(SAMPLE, "1.2.0", sbom=True)
+        self.assertIn("toolkitbox.spdx.json", sbom_notes)
         self.assertNotIn("compare/v", release_notes_for(SAMPLE, "1.0.0"))
 
     def test_internal_category_preserved(self):

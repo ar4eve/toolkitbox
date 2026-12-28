@@ -8,6 +8,24 @@ release tooling, and test fixtures that do not change user-facing behavior.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-28
+
+### Added
+
+- SPDX 2.3 JSON SBOM (`toolkitbox.spdx.json`) generated with pinned Syft
+  v1.58.0 during releases, validated by `scripts/validate_sbom.py`, included in
+  `checksums.txt` and build provenance attestations, attached to GitHub
+  Releases, and linked from release notes.
+
+### Changed
+
+- Release notes include an SBOM download link; security docs and README explain
+  the SBOM asset and how to inspect it.
+
+### Internal
+
+- Added SPDX validation tests to release tooling checks and CI.
+
 ## [0.9.0] - 2026-12-28
 
 ### Added
@@ -424,7 +442,8 @@ release tooling, and test fixtures that do not change user-facing behavior.
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.9.1...HEAD
+[0.9.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.9.1
 [0.9.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.9.0
 [0.8.2]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.2
 [0.8.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.8.1

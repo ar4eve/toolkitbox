@@ -64,6 +64,7 @@ jobs:
       - name: Release tooling and generated changelog check
         run: |
           python3 scripts/test_release_notes.py
+          python3 scripts/test_sbom.py
           python3 scripts/generate_changelog_page.py --check
 
 

@@ -101,9 +101,10 @@
 <p>Inspect and <code>audit --json</code> include a plain-language capability card for each MCP definition: local process (not sandboxed), remote host, environment and header key names, referenced path arguments, tool allow/deny scope, and review notes such as plaintext credentials, plain HTTP, unpinned packages, or broad tool exposure. Values, tokens, and header contents never appear in the summary.</p>
 
 <h2 id="release-integrity">Release integrity</h2>
-<p>Tag-triggered releases run tests, build binaries and Linux packages, verify the nfpm download against a pinned SHA-256 checksum, and create GitHub build provenance attestations for the binaries, packages, checksums, and install script. Verify downloaded files with both checksums and provenance:</p>
+<p>Tag-triggered releases run tests, build binaries and Linux packages, verify the nfpm download against a pinned SHA-256 checksum, generate and validate an SPDX 2.3 JSON SBOM (<code>toolkitbox.spdx.json</code>) with pinned Syft, and create GitHub build provenance attestations for the binaries, packages, checksums, SBOM, and install script. Verify downloaded files with both checksums and provenance:</p>
 <div class="code-block"><pre id="sec-verify">sha256sum -c checksums.txt --ignore-missing
-gh attestation verify toolkitbox-darwin-arm64 --repo ar4eve/toolkitbox</pre><button class="copy" data-copy="sec-verify" type="button">Copy</button></div>
+gh attestation verify toolkitbox-darwin-arm64 --repo ar4eve/toolkitbox
+python3 -c 'import json; d=json.load(open("toolkitbox.spdx.json")); print(d["spdxVersion"], len(d["packages"]), "packages")'</pre><button class="copy" data-copy="sec-verify" type="button">Copy</button></div>
 <p>The CI pipeline also runs dependency-license checks with an explicit permissive allowlist, parser and secret fuzz smoke tests, and Windows adapter/catalog tests.</p>
 
 <h2>Gateways and companion CLIs</h2>
@@ -145,7 +146,7 @@ gh attestation verify toolkitbox-darwin-arm64 --repo ar4eve/toolkitbox</pre><but
           <a href="https://github.com/sponsors/ar4eve">Sponsor</a>
         </div>
       </div>
-      <div class="footer-bottom">toolkitbox v0.9.0 · local-first · no analytics, cookies, or local storage on this site</div>
+      <div class="footer-bottom">toolkitbox v0.9.1 · local-first · no analytics, cookies, or local storage on this site</div>
     </div>
   </footer>
   <script src="assets/site.js?v=20261227-theme" defer></script>

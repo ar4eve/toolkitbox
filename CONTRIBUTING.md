@@ -107,7 +107,9 @@ is skipped and the manifests must be refreshed with
 
 Release notes are extracted from the matching `CHANGELOG.md` section by
 `scripts/release_notes.py` and include a Full Changelog compare link plus docs,
-updating, and verification links. Use `Added`, `Changed`, `Fixed`, `Security`,
+updating, verification, and SBOM links. The release workflow installs pinned
+Syft, generates and validates `toolkitbox.spdx.json`, checksums it, and includes
+it in attestations and release assets. Use `Added`, `Changed`, `Fixed`, `Security`,
 `Documentation`, and `Internal` sections; keep CI, release tooling, and test
 fixture changes under `Internal`.
 

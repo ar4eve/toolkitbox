@@ -141,13 +141,13 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.9.0 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.9.1 --dir /usr/local/bin
 ```
 
 ### Prebuilt binaries
 
 Every release publishes macOS, Linux, and Windows builds for arm64 and amd64,
-plus `checksums.txt`.
+plus `checksums.txt` and `toolkitbox.spdx.json`.
 
 | Platform | Asset |
 |----------|-------|
@@ -199,14 +199,14 @@ scoop install toolkitbox
 Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.9.0/toolkitbox_0.8.2_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.9.1/toolkitbox_0.8.2_amd64.deb
 sudo dpkg -i toolkitbox_0.8.2_amd64.deb
 ```
 
 Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.9.0/toolkitbox-0.8.2-1.x86_64.rpm
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.9.1/toolkitbox-0.8.2-1.x86_64.rpm
 sudo rpm -i toolkitbox-0.8.2-1.x86_64.rpm
 ```
 
@@ -289,7 +289,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 
 # Pin a specific release
 curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh \
-  | sh -s -- --version v0.9.0
+  | sh -s -- --version v0.9.1
 
 # Go install (Go 1.26.12+)
 go install github.com/ar4eve/toolkitbox@latest
@@ -301,12 +301,14 @@ Homebrew and Scoop upgrades become available after the tap and bucket manifests 
 
 ### Verifying releases
 
-Release binaries and Linux packages include GitHub build provenance attestations. After downloading an asset and `checksums.txt`, verify both:
+Release binaries, Linux packages, and the SPDX 2.3 JSON SBOM (`toolkitbox.spdx.json`) include GitHub build provenance attestations. After downloading an asset, the SBOM, and `checksums.txt`, verify both:
 
 ```bash
 sha256sum -c checksums.txt --ignore-missing
 gh attestation verify toolkitbox-darwin-arm64 --repo ar4eve/toolkitbox
 ```
+
+The release workflow generates the SBOM with pinned Syft, validates its SPDX metadata, checksums it, and attaches it to the release. Inspect it with `python3 -c 'import json; d=json.load(open("toolkitbox.spdx.json")); print(d["spdxVersion"], len(d["packages"]), "packages")'`.
 
 Attestations are created by the tag-triggered Release workflow with short-lived GitHub OIDC credentials. If `gh` reports that attestations are unavailable, fall back to the checksum file and report the release tag in an issue.
 

@@ -32,10 +32,28 @@ jobs:
       - name: Release tooling tests
         run: |
           python3 scripts/test_release_notes.py
+          python3 scripts/test_sbom.py
           python3 scripts/generate_changelog_page.py --check
 
       - name: Test
         run: go test ./...
+
+      - name: Install syft
+        run: |
+          curl -sSfL https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz \
+            -o /tmp/syft.tar.gz
+          echo "8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8  /tmp/syft.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/syft.tar.gz -C /tmp syft
+          /tmp/syft version
+
+      - name: Generate SPDX SBOM
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          /tmp/syft dir:. --source-name toolkitbox --source-version "$VERSION" \
+            --exclude './.git/**' --exclude './.github/**' \
+            -o spdx-json=toolkitbox.spdx.json
+          python3 scripts/validate_sbom.py toolkitbox.spdx.json --require-package toolkitbox
+          ls -lh toolkitbox.spdx.json
 
       - name: Build binaries
         run: |
@@ -66,7 +84,7 @@ jobs:
 
       - name: Checksums
         run: |
-          shasum -a 256 toolkitbox-* toolkitbox_*.deb > checksums.txt
+          shasum -a 256 toolkitbox-* toolkitbox_*.deb toolkitbox.spdx.json > checksums.txt
           cat checksums.txt
 
       - name: Attest build provenance
@@ -82,6 +100,7 @@ jobs:
             toolkitbox_*.deb
             toolkitbox-*.rpm
             checksums.txt
+            toolkitbox.spdx.json
             scripts/install.sh
 
       - name: Update distribution taps
@@ -120,7 +139,7 @@ jobs:
           update_repo scoop-toolkitbox "$PACKAGING_SCOOP_DEPLOY_KEY" packaging/scoop/toolkitbox.json bucket/toolkitbox.json
 
       - name: Prepare release notes
-        run: python3 scripts/release_notes.py "${GITHUB_REF_NAME#v}" > release-notes.md
+        run: python3 scripts/release_notes.py "${GITHUB_REF_NAME#v}" --sbom > release-notes.md
 
       - name: Create Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
@@ -135,6 +154,7 @@ jobs:
             toolkitbox_*.deb
             toolkitbox-*.rpm
             checksums.txt
+            toolkitbox.spdx.json
             scripts/install.sh
           name: Toolkitbox ${{ github.ref_name }}
           body_path: release-notes.md

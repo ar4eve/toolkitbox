@@ -32,7 +32,7 @@ def parse_changelog(text):
     return sections
 
 
-def release_notes_for(text, version):
+def release_notes_for(text, version, sbom=False):
     version = version.lstrip("v")
     sections = parse_changelog(text)
     target_idx = None
@@ -55,6 +55,10 @@ def release_notes_for(text, version):
         f"[Updating]({SITE}/quickstart.html#updating) · "
         f"[Verifying releases]({SITE}/security.html#release-integrity)"
     )
+    if sbom:
+        footer.append(
+            f"**SBOM**: [SPDX 2.3 JSON](https://github.com/{REPO}/releases/download/v{version}/toolkitbox.spdx.json)"
+        )
     return body + "\n" + "\n".join(footer) + "\n"
 
 
@@ -62,9 +66,10 @@ def main():
     if len(sys.argv) < 2:
         raise SystemExit("usage: release_notes.py VERSION [CHANGELOG.md]")
     version = sys.argv[1].lstrip("v")
-    path = Path(sys.argv[2]) if len(sys.argv) > 2 else Path("CHANGELOG.md")
+    rest = [a for a in sys.argv[2:] if a != "--sbom"]
+    path = Path(rest[0]) if rest else Path("CHANGELOG.md")
     try:
-        sys.stdout.write(release_notes_for(path.read_text(), version))
+        sys.stdout.write(release_notes_for(path.read_text(), version, "--sbom" in sys.argv[2:]))
     except KeyError as exc:
         raise SystemExit(str(exc))
 
