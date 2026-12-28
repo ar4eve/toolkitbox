@@ -198,10 +198,19 @@ jobs:
           VERSION: ${{ github.ref_name }}
         run: |
           set -eu
-          curl -fsSL "https://raw.githubusercontent.com/ar4eve/homebrew-toolkitbox/main/Formula/toolkitbox.rb" -o /tmp/formula.rb
-          curl -fsSL "https://raw.githubusercontent.com/ar4eve/scoop-toolkitbox/main/bucket/toolkitbox.json" -o /tmp/scoop.json
           curl -fsSL "https://github.com/ar4eve/toolkitbox/releases/download/${VERSION}/checksums.txt" -o /tmp/checksums.txt
-          python3 scripts/smoke_packaging.py "${VERSION#v}" /tmp/checksums.txt /tmp/formula.rb /tmp/scoop.json
+          ok=0
+          for attempt in 1 2 3 4 5; do
+            curl -fsSL "https://raw.githubusercontent.com/ar4eve/homebrew-toolkitbox/main/Formula/toolkitbox.rb" -o /tmp/formula.rb || true
+            curl -fsSL "https://raw.githubusercontent.com/ar4eve/scoop-toolkitbox/main/bucket/toolkitbox.json" -o /tmp/scoop.json || true
+            if python3 scripts/smoke_packaging.py "${VERSION#v}" /tmp/checksums.txt /tmp/formula.rb /tmp/scoop.json; then
+              ok=1
+              break
+            fi
+            echo "manifest propagation check failed (attempt ${attempt}); retrying"
+            sleep 5
+          done
+          test "$ok" = "1"
 
       - name: Homebrew clean-machine smoke test
         if: matrix.kind == 'brew'
