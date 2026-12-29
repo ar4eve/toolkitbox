@@ -1,0 +1,17 @@
+pkgbase = toolkitbox-bin
+	pkgdesc = Terminal dashboard for managing MCP servers, skills, and agents across AI coding tools
+	pkgver = 0.9.1
+	pkgrel = 1
+	url = https://github.com/ar4eve/toolkitbox
+	arch = x86_64
+	arch = aarch64
+	license = Apache-2.0
+	provides = toolkitbox
+	conflicts = toolkitbox
+	options = !strip
+	source_x86_64 = https://github.com/ar4eve/toolkitbox/releases/download/v0.9.1/toolkitbox-linux-amd64
+	sha256sums_x86_64 = b13693f724bc3414565b279df03480a0fcbb62446ae4a7b5ec4f2996b42584e6
+	source_aarch64 = https://github.com/ar4eve/toolkitbox/releases/download/v0.9.1/toolkitbox-linux-arm64
+	sha256sums_aarch64 = 73cebe7dc28db67832cd4d18213c31377459f91dc305e9b1f762484afd0a5c0f
+
+pkgname = toolkitbox-bin

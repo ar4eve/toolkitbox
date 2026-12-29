@@ -18,6 +18,8 @@ jobs:
     env:
       PACKAGING_HOMEBREW_DEPLOY_KEY: ${{ secrets.PACKAGING_HOMEBREW_DEPLOY_KEY }}
       PACKAGING_SCOOP_DEPLOY_KEY: ${{ secrets.PACKAGING_SCOOP_DEPLOY_KEY }}
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -33,6 +35,8 @@ jobs:
         run: |
           python3 scripts/test_release_notes.py
           python3 scripts/test_sbom.py
+          python3 scripts/test_npm_packaging.py
+          python3 scripts/test_registry_packaging.py
           python3 scripts/generate_changelog_page.py --check
 
       - name: Test
@@ -55,6 +59,12 @@ jobs:
           python3 scripts/validate_sbom.py toolkitbox.spdx.json --require-package toolkitbox
           ls -lh toolkitbox.spdx.json
 
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+
       - name: Build binaries
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
@@ -65,6 +75,23 @@ jobs:
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o toolkitbox-linux-amd64 .
           CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o toolkitbox-windows-amd64.exe .
           CGO_ENABLED=0 GOOS=windows GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o toolkitbox-windows-arm64.exe .
+
+      - name: Build npm packages
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          python3 scripts/build_npm_packages.py "$VERSION" . /tmp/npm-tarballs
+          ls -lh /tmp/npm-tarballs/*.tgz
+
+      - name: Publish npm packages
+        if: env.NPM_TOKEN != ''
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          set -eu
+          VERSION="${GITHUB_REF_NAME#v}"
+          for pkg in toolkitbox-darwin-arm64 toolkitbox-darwin-x64 toolkitbox-linux-arm64 toolkitbox-linux-x64 toolkitbox-win32-arm64 toolkitbox-win32-x64 toolkitbox; do
+            npm publish "/tmp/npm-tarballs/${pkg}-${VERSION}.tgz" --access public --provenance
+          done
 
       - name: Install nfpm
         run: |
@@ -86,6 +113,12 @@ jobs:
         run: |
           shasum -a 256 toolkitbox-* toolkitbox_*.deb toolkitbox.spdx.json > checksums.txt
           cat checksums.txt
+
+      - name: Update packaging manifests
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          python3 scripts/update_packaging.py "$VERSION" checksums.txt
+          bash -n packaging/aur/PKGBUILD
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -111,7 +144,6 @@ jobs:
         run: |
           set -eu
           VERSION="${GITHUB_REF_NAME#v}"
-          python3 scripts/update_packaging.py "$VERSION" checksums.txt
           mkdir -p ~/.ssh
           ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
           update_repo() {
@@ -137,6 +169,37 @@ jobs:
           }
           update_repo homebrew-toolkitbox "$PACKAGING_HOMEBREW_DEPLOY_KEY" packaging/homebrew/toolkitbox.rb Formula/toolkitbox.rb
           update_repo scoop-toolkitbox "$PACKAGING_SCOOP_DEPLOY_KEY" packaging/scoop/toolkitbox.json bucket/toolkitbox.json
+
+      - name: Publish AUR package
+        if: env.AUR_SSH_PRIVATE_KEY != ''
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          set -eu
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir -p ~/.ssh
+          ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts 2>/dev/null
+          keyfile="$HOME/.ssh/key_aur"
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$keyfile"
+          chmod 600 "$keyfile"
+          rm -rf /tmp/aur-pkg
+          if GIT_SSH_COMMAND="ssh -i $keyfile -o IdentitiesOnly=yes" git clone -q ssh://aur@aur.archlinux.org/toolkitbox-bin.git /tmp/aur-pkg 2>/dev/null; then
+            cd /tmp/aur-pkg
+          else
+            mkdir -p /tmp/aur-pkg
+            cd /tmp/aur-pkg
+            git init -q
+            git remote add origin ssh://aur@aur.archlinux.org/toolkitbox-bin.git
+          fi
+          cp "$GITHUB_WORKSPACE/packaging/aur/PKGBUILD" "$GITHUB_WORKSPACE/packaging/aur/.SRCINFO" .
+          git config user.name "toolkitbox bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add PKGBUILD .SRCINFO
+          if ! git diff --cached --quiet; then
+            git commit -q -m "toolkitbox ${VERSION}"
+            GIT_SSH_COMMAND="ssh -i $keyfile -o IdentitiesOnly=yes" git push -q origin HEAD:master
+          fi
+          rm -f "$keyfile"
 
       - name: Prepare release notes
         run: python3 scripts/release_notes.py "${GITHUB_REF_NAME#v}" --sbom > release-notes.md

@@ -1,0 +1,24 @@
+# Maintainer: Ambar Agrawal <https://github.com/ar4eve>
+pkgname=toolkitbox-bin
+pkgver=0.9.1
+pkgrel=1
+pkgdesc="Terminal dashboard for managing MCP servers, skills, and agents across AI coding tools"
+arch=('x86_64' 'aarch64')
+url="https://github.com/ar4eve/toolkitbox"
+license=('Apache-2.0')
+provides=('toolkitbox')
+conflicts=('toolkitbox')
+options=('!strip')
+source_x86_64=("https://github.com/ar4eve/toolkitbox/releases/download/v${pkgver}/toolkitbox-linux-amd64")
+source_aarch64=("https://github.com/ar4eve/toolkitbox/releases/download/v${pkgver}/toolkitbox-linux-arm64")
+sha256sums_x86_64=('b13693f724bc3414565b279df03480a0fcbb62446ae4a7b5ec4f2996b42584e6')
+sha256sums_aarch64=('73cebe7dc28db67832cd4d18213c31377459f91dc305e9b1f762484afd0a5c0f')
+
+package() {
+  local bin
+  case "$CARCH" in
+    x86_64) bin="toolkitbox-linux-amd64" ;;
+    aarch64) bin="toolkitbox-linux-arm64" ;;
+  esac
+  install -Dm755 "${srcdir}/${bin}" "${pkgdir}/usr/bin/toolkitbox"
+}

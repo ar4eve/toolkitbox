@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
+PackageIdentifier: Ar4eve.Toolkitbox
+PackageVersion: 0.9.1
+InstallerType: portable
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/ar4eve/toolkitbox/releases/download/v0.9.1/toolkitbox-windows-amd64.exe
+    InstallerSha256: 57F2C5640F7A4AD41B84518EDC42767A4281819F6E3F9F806C4B6D2D7C2573DD
+    Commands:
+      - toolkitbox
+  - Architecture: arm64
+    InstallerUrl: https://github.com/ar4eve/toolkitbox/releases/download/v0.9.1/toolkitbox-windows-arm64.exe
+    InstallerSha256: B26D55A6FF203AF3577AA1B6C611D6A0F8541D50381EEC4253023C6891E8E4D9
+    Commands:
+      - toolkitbox
+ManifestType: installer
+ManifestVersion: 1.28.0
