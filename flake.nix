@@ -8,10 +8,10 @@
       systems = [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
       sources = {
-        x86_64-linux = { url = "https://github.com/ar4eve/toolkitbox/releases/download/v0.10.0/toolkitbox-linux-amd64"; hash = "sha256-48twm5vx/hX0kPI/7TVEbErlNQDeTH0q53CDKFXcgmg="; };
-        aarch64-linux = { url = "https://github.com/ar4eve/toolkitbox/releases/download/v0.10.0/toolkitbox-linux-arm64"; hash = "sha256-hxYBArC2i2mGjwHUm3Fe//V+J5pccRWlfo9Hgm6EJLQ="; };
-        x86_64-darwin = { url = "https://github.com/ar4eve/toolkitbox/releases/download/v0.10.0/toolkitbox-darwin-amd64"; hash = "sha256-ESucYqRg0q8eSsUfI7kEyX2EB7IByf34rFlDv3NlN9k="; };
-        aarch64-darwin = { url = "https://github.com/ar4eve/toolkitbox/releases/download/v0.10.0/toolkitbox-darwin-arm64"; hash = "sha256-YV7bkSkp6Gg1oed6VQTj2c3aeXQWgPrpZA1puVAjskM="; };
+        x86_64-linux = { url = "https://github.com/ar4eve/toolkitbox/releases/download/v0.10.1/toolkitbox-linux-amd64"; hash = "sha256-easKHvef4PgX344DHOTNOCi9fX0tOF/h/09vAmhcr4g="; };
+        aarch64-linux = { url = "https://github.com/ar4eve/toolkitbox/releases/download/v0.10.1/toolkitbox-linux-arm64"; hash = "sha256-jItD1H9xuKfkszyqqpaRdSdZzFw4OxwB8ZAlvORfeig="; };
+        x86_64-darwin = { url = "https://github.com/ar4eve/toolkitbox/releases/download/v0.10.1/toolkitbox-darwin-amd64"; hash = "sha256-ZUHS2d2U5NK0ZIE0/s7fpztmLAjc97AmYl2+Dpep0G0="; };
+        aarch64-darwin = { url = "https://github.com/ar4eve/toolkitbox/releases/download/v0.10.1/toolkitbox-darwin-arm64"; hash = "sha256-3o8WfUNp0EQbTwH46Eat45di7RZ3KHjWKDmhwbv1fS0="; };
       };
     in {
       packages = forAllSystems (system:
@@ -19,7 +19,7 @@
           source = sources.${system};
           toolkitbox = nixpkgs.legacyPackages.${system}.stdenvNoCC.mkDerivation {
             pname = "toolkitbox";
-            version = "0.10.0";
+            version = "0.10.1";
             src = nixpkgs.legacyPackages.${system}.fetchurl { inherit (source) url hash; };
             dontUnpack = true;
             installPhase = ''

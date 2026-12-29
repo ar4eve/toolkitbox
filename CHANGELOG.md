@@ -8,6 +8,13 @@ release tooling, and test fixtures that do not change user-facing behavior.
 
 ## [Unreleased]
 
+### Changed
+
+- Removed experimental packaging scaffolding and documentation for system
+  package registries that are not currently published. Supported install
+  channels remain install.sh, npm, Homebrew, Scoop, Nix, Go install, direct
+  binaries, and Linux packages.
+
 ## [0.10.1] - 2026-12-29
 
 ### Fixed
@@ -26,13 +33,10 @@ release tooling, and test fixtures that do not change user-facing behavior.
   `toolkitbox-linux-arm64`, `toolkitbox-linux-x64`, `toolkitbox-windows-arm64`,
   `toolkitbox-windows-x64`) using `optionalDependencies`, with `npm publish
   --provenance --access public` when `NPM_TOKEN` is configured.
-- WinGet manifests for `Ar4eve.Toolkitbox` (`portable` x64/arm64 installers) and
-  AUR `toolkitbox-bin` PKGBUILD/`.SRCINFO` generated from release checksums;
-  optional AUR publishing with an `AUR_SSH_PRIVATE_KEY` deploy key secret.
 - Nix flake for direct installation with `nix profile install
   github:ar4eve/toolkitbox`, updated from release checksums with SRI hashes.
-- Documentation and release tooling cover npm, WinGet, AUR, Nix, and pkg.go.dev
-  links; new packaging generator tests run in CI and release checks.
+- Documentation and release tooling cover npm, Nix, and pkg.go.dev links;
+  new packaging generator tests run in CI and release checks.
 
 ## [0.9.1] - 2026-12-28
 

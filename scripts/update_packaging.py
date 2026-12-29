@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Update release packaging manifests from a release checksums.txt.
 
-Updates Homebrew, Scoop, WinGet, AUR, and Nix flake packaging metadata.
+Updates Homebrew, Scoop, and Nix flake packaging metadata.
 
 Usage: python3 scripts/update_packaging.py VERSION checksums.txt [ROOT]
 """
@@ -10,9 +10,6 @@ import json
 import re
 import sys
 from pathlib import Path
-
-WINGET_VERSION = "1.28.0"
-WINGET_PACKAGE = "Ar4eve.Toolkitbox"
 
 
 def load_checksums(path):
@@ -66,138 +63,6 @@ def update_scoop(path, version, hashes):
             au["url"] = re.sub(r"/releases/download/v[^/]+/", f"/releases/download/v{version}/", au["url"])
     Path(path).write_text(json.dumps(data, indent=2) + "\n")
 
-
-def winget_version_yaml(version):
-    return f'''# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.{WINGET_VERSION}.schema.json
-PackageIdentifier: {WINGET_PACKAGE}
-PackageVersion: {version}
-DefaultLocale: en-US
-ManifestType: version
-ManifestVersion: {WINGET_VERSION}
-'''
-
-
-def winget_locale_yaml(version):
-    return f'''# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.{WINGET_VERSION}.schema.json
-PackageIdentifier: {WINGET_PACKAGE}
-PackageVersion: {version}
-PackageLocale: en-US
-Publisher: Ar4eve
-PublisherUrl: https://github.com/ar4eve
-PublisherSupportUrl: https://github.com/ar4eve/toolkitbox/issues
-PrivacyUrl: https://ar4eve.github.io/toolkitbox/privacy.html
-Author: Ambar Agrawal
-PackageName: Toolkitbox
-PackageUrl: https://ar4eve.github.io/toolkitbox/
-License: Apache-2.0
-LicenseUrl: https://github.com/ar4eve/toolkitbox/blob/main/LICENSE
-Copyright: Copyright 2026 Ambar Agrawal
-ShortDescription: Terminal dashboard for managing MCP servers, skills, and agents across AI coding tools.
-Description: Toolkitbox is a local-first terminal dashboard for MCP servers, skills, and agents across AI coding tools. It scans local configs, previews changes, backs up writes, and reports drift and secrets without telemetry.
-Moniker: toolkitbox
-Tags:
-  - ai
-  - agents
-  - mcp
-  - skills
-  - cli
-  - tui
-  - developer-tools
-ReleaseNotesUrl: https://github.com/ar4eve/toolkitbox/releases/tag/v{version}
-ManifestType: defaultLocale
-ManifestVersion: {WINGET_VERSION}
-'''
-
-
-def winget_installer_yaml(version, hashes):
-    x64 = require_hash(hashes, "toolkitbox-windows-amd64.exe").upper()
-    arm64 = require_hash(hashes, "toolkitbox-windows-arm64.exe").upper()
-    return f'''# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.{WINGET_VERSION}.schema.json
-PackageIdentifier: {WINGET_PACKAGE}
-PackageVersion: {version}
-InstallerType: portable
-Installers:
-  - Architecture: x64
-    InstallerUrl: https://github.com/ar4eve/toolkitbox/releases/download/v{version}/toolkitbox-windows-amd64.exe
-    InstallerSha256: {x64}
-    Commands:
-      - toolkitbox
-  - Architecture: arm64
-    InstallerUrl: https://github.com/ar4eve/toolkitbox/releases/download/v{version}/toolkitbox-windows-arm64.exe
-    InstallerSha256: {arm64}
-    Commands:
-      - toolkitbox
-ManifestType: installer
-ManifestVersion: {WINGET_VERSION}
-'''
-
-
-def update_winget(root, version, hashes):
-    out = Path(root) / "packaging" / "winget"
-    out.mkdir(parents=True, exist_ok=True)
-    (out / f"{WINGET_PACKAGE}.yaml").write_text(winget_version_yaml(version))
-    (out / f"{WINGET_PACKAGE}.locale.en-US.yaml").write_text(winget_locale_yaml(version))
-    (out / f"{WINGET_PACKAGE}.installer.yaml").write_text(winget_installer_yaml(version, hashes))
-
-
-def aur_pkgbuild(version, hashes):
-    x64 = require_hash(hashes, "toolkitbox-linux-amd64")
-    arm64 = require_hash(hashes, "toolkitbox-linux-arm64")
-    return f'''# Maintainer: Ambar Agrawal <https://github.com/ar4eve>
-pkgname=toolkitbox-bin
-pkgver={version}
-pkgrel=1
-pkgdesc="Terminal dashboard for managing MCP servers, skills, and agents across AI coding tools"
-arch=('x86_64' 'aarch64')
-url="https://github.com/ar4eve/toolkitbox"
-license=('Apache-2.0')
-provides=('toolkitbox')
-conflicts=('toolkitbox')
-options=('!strip')
-source_x86_64=("https://github.com/ar4eve/toolkitbox/releases/download/v${{pkgver}}/toolkitbox-linux-amd64")
-source_aarch64=("https://github.com/ar4eve/toolkitbox/releases/download/v${{pkgver}}/toolkitbox-linux-arm64")
-sha256sums_x86_64=('{x64}')
-sha256sums_aarch64=('{arm64}')
-
-package() {{
-  local bin
-  case "$CARCH" in
-    x86_64) bin="toolkitbox-linux-amd64" ;;
-    aarch64) bin="toolkitbox-linux-arm64" ;;
-  esac
-  install -Dm755 "${{srcdir}}/${{bin}}" "${{pkgdir}}/usr/bin/toolkitbox"
-}}
-'''
-
-
-def aur_srcinfo(version, hashes):
-    x64 = require_hash(hashes, "toolkitbox-linux-amd64")
-    arm64 = require_hash(hashes, "toolkitbox-linux-arm64")
-    return f'''pkgbase = toolkitbox-bin
-	pkgdesc = Terminal dashboard for managing MCP servers, skills, and agents across AI coding tools
-	pkgver = {version}
-	pkgrel = 1
-	url = https://github.com/ar4eve/toolkitbox
-	arch = x86_64
-	arch = aarch64
-	license = Apache-2.0
-	provides = toolkitbox
-	conflicts = toolkitbox
-	options = !strip
-	source_x86_64 = https://github.com/ar4eve/toolkitbox/releases/download/v{version}/toolkitbox-linux-amd64
-	sha256sums_x86_64 = {x64}
-	source_aarch64 = https://github.com/ar4eve/toolkitbox/releases/download/v{version}/toolkitbox-linux-arm64
-	sha256sums_aarch64 = {arm64}
-
-pkgname = toolkitbox-bin
-'''
-
-
-def update_aur(root, version, hashes):
-    out = Path(root) / "packaging" / "aur"
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "PKGBUILD").write_text(aur_pkgbuild(version, hashes))
-    (out / ".SRCINFO").write_text(aur_srcinfo(version, hashes))
 
 
 def sri_hash(hex_hash):
@@ -278,10 +143,8 @@ def main():
     hashes = load_checksums(sys.argv[2])
     update_formula(root / "packaging/homebrew/toolkitbox.rb", version, hashes)
     update_scoop(root / "packaging/scoop/toolkitbox.json", version, hashes)
-    update_winget(root, version, hashes)
-    update_aur(root, version, hashes)
     update_nix(root, version, hashes)
-    print(f"updated homebrew, scoop, winget, aur, and nix packaging for {version}")
+    print(f"updated homebrew, scoop, and nix packaging for {version}")
 
 
 if __name__ == "__main__":

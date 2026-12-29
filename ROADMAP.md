@@ -49,7 +49,6 @@ surface area.
 
 ## Later
 
-- AUR and winget manifests when there is user demand
 - Additional agent adapters guided by official config schemas
 - Community-requested workflows that keep toolkitbox local-first and avoid
   becoming a gateway or process supervisor

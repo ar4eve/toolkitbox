@@ -133,20 +133,13 @@ notes, generated changelog page, packaging manifests, and smoke checks.
 
 ## Registry publishing
 
-The release workflow builds npm tarballs and updates WinGet, AUR, and Nix
+The release workflow builds npm tarballs and updates Homebrew, Scoop, and Nix
 metadata from `checksums.txt`.
 
 - **npm**: add an `NPM_TOKEN` repository secret to publish six platform packages
   and the `toolkitbox` launcher package with provenance. Run
   `python3 scripts/build_npm_packages.py <version> . <out>` locally to inspect
   the tarballs first. Publish platform packages before the root package.
-- **AUR**: create/maintain `toolkitbox-bin` on AUR and add an
-  `AUR_SSH_PRIVATE_KEY` repository secret for automatic pushes of `PKGBUILD`
-  and `.SRCINFO` from `packaging/aur/`.
-- **WinGet**: generate/update manifests with `scripts/update_packaging.py`,
-  then submit them from Windows or a Windows runner with
-  `wingetcreate submit packaging/winget`. The generated identifier is
-  `Ar4eve.Toolkitbox`.
 - **Nix**: `flake.nix` is updated by `scripts/update_packaging.py` and is
   directly installable via `nix profile install github:ar4eve/toolkitbox` after
   the release commit.

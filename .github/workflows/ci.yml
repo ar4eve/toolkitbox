@@ -66,7 +66,7 @@ jobs:
           python3 scripts/test_release_notes.py
           python3 scripts/test_sbom.py
           python3 scripts/test_npm_packaging.py
-          python3 scripts/test_registry_packaging.py
+          python3 scripts/test_packaging_generators.py
           python3 scripts/generate_changelog_page.py --check
 
 
