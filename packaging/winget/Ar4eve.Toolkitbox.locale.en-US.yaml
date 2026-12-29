@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 PackageIdentifier: Ar4eve.Toolkitbox
-PackageVersion: 0.9.1
+PackageVersion: 0.10.0
 PackageLocale: en-US
 Publisher: Ar4eve
 PublisherUrl: https://github.com/ar4eve
@@ -23,6 +23,6 @@ Tags:
   - cli
   - tui
   - developer-tools
-ReleaseNotesUrl: https://github.com/ar4eve/toolkitbox/releases/tag/v0.9.1
+ReleaseNotesUrl: https://github.com/ar4eve/toolkitbox/releases/tag/v0.10.0
 ManifestType: defaultLocale
 ManifestVersion: 1.28.0

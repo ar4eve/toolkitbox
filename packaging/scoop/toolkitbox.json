@@ -1,16 +1,16 @@
 {
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Terminal dashboard for managing MCP servers, skills, and agents across 26 AI coding tools.",
   "homepage": "https://github.com/ar4eve/toolkitbox",
   "license": "Apache-2.0",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/ar4eve/toolkitbox/releases/download/v0.9.1/toolkitbox-windows-amd64.exe#/toolkitbox.exe",
-      "hash": "57f2c5640f7a4ad41b84518edc42767a4281819f6e3f9f806c4b6d2d7c2573dd"
+      "url": "https://github.com/ar4eve/toolkitbox/releases/download/v0.10.0/toolkitbox-windows-amd64.exe#/toolkitbox.exe",
+      "hash": "b283ef9862fe696466fca60822342c3f0d2a6788361e24919bf709759aaf4f7b"
     },
     "arm64": {
-      "url": "https://github.com/ar4eve/toolkitbox/releases/download/v0.9.1/toolkitbox-windows-arm64.exe#/toolkitbox.exe",
-      "hash": "b26d55a6ff203af3577aa1b6c611d6a0f8541d50381eec4253023c6891e8e4d9"
+      "url": "https://github.com/ar4eve/toolkitbox/releases/download/v0.10.0/toolkitbox-windows-arm64.exe#/toolkitbox.exe",
+      "hash": "1751be138d9cc124bbac4b100a6202af32105bbdccfd21b713e6603c89569dcb"
     }
   },
   "bin": "toolkitbox.exe",
@@ -20,10 +20,10 @@
   "autoupdate": {
     "architecture": {
       "64bit": {
-        "url": "https://github.com/ar4eve/toolkitbox/releases/download/v0.9.1/toolkitbox-windows-amd64.exe#/toolkitbox.exe"
+        "url": "https://github.com/ar4eve/toolkitbox/releases/download/v0.10.0/toolkitbox-windows-amd64.exe#/toolkitbox.exe"
       },
       "arm64": {
-        "url": "https://github.com/ar4eve/toolkitbox/releases/download/v0.9.1/toolkitbox-windows-arm64.exe#/toolkitbox.exe"
+        "url": "https://github.com/ar4eve/toolkitbox/releases/download/v0.10.0/toolkitbox-windows-arm64.exe#/toolkitbox.exe"
       }
     }
   }
