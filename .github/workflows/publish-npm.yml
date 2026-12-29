@@ -1,0 +1,60 @@
+name: Publish npm packages
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version or tag (for example v0.10.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          VERSION="${INPUT_VERSION#v}"
+          mkdir -p /tmp/npm-dist
+          gh release download "v${VERSION}" --repo "$GITHUB_REPOSITORY" \
+            -p toolkitbox-darwin-arm64 -p toolkitbox-darwin-amd64 \
+            -p toolkitbox-linux-arm64 -p toolkitbox-linux-amd64 \
+            -p toolkitbox-windows-arm64.exe -p toolkitbox-windows-amd64.exe \
+            -p checksums.txt -D /tmp/npm-dist --clobber
+          (cd /tmp/npm-dist && sha256sum -c checksums.txt --ignore-missing)
+      - name: Build npm packages
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          VERSION="${INPUT_VERSION#v}"
+          python3 scripts/build_npm_packages.py "$VERSION" /tmp/npm-dist /tmp/npm-tarballs
+      - name: Publish packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -eu
+          if [ -z "${NPM_TOKEN:-}" ]; then
+            echo "NPM_TOKEN repository secret is required" >&2
+            exit 1
+          fi
+          VERSION="${INPUT_VERSION#v}"
+          for pkg in toolkitbox-darwin-arm64 toolkitbox-darwin-x64 toolkitbox-linux-arm64 toolkitbox-linux-x64 toolkitbox-win32-arm64 toolkitbox-win32-x64 toolkitbox; do
+            npm publish "/tmp/npm-tarballs/${pkg}-${VERSION}.tgz" --access public --provenance
+          done
