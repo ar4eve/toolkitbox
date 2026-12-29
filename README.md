@@ -141,8 +141,18 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 Choose a version or install directory:
 
 ```bash
-curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.10.0 --dir /usr/local/bin
+curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh | sh -s -- --version v0.10.1 --dir /usr/local/bin
 ```
+
+### npm
+
+```bash
+npm install -g toolkitbox
+# or run without installing
+npx toolkitbox
+```
+
+The npm launcher installs the matching platform package for macOS, Linux, or Windows.
 
 ### Prebuilt binaries
 
@@ -199,14 +209,14 @@ scoop install toolkitbox
 Debian/Ubuntu (amd64; use `arm64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.10.0/toolkitbox_0.10.0_amd64.deb
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.10.1/toolkitbox_0.10.0_amd64.deb
 sudo dpkg -i toolkitbox_0.10.0_amd64.deb
 ```
 
 Fedora/RHEL (x86_64; use `aarch64` on arm64 systems):
 
 ```bash
-curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.10.0/toolkitbox-0.10.0-1.x86_64.rpm
+curl -fLO https://github.com/ar4eve/toolkitbox/releases/download/v0.10.1/toolkitbox-0.10.0-1.x86_64.rpm
 sudo rpm -i toolkitbox-0.10.0-1.x86_64.rpm
 ```
 
@@ -287,6 +297,7 @@ Toolkitbox has no built-in self-updater or background update check. Update it wi
 | Scoop | `scoop update` then `scoop update toolkitbox` |
 | Install script | Re-run the latest install script |
 | Go install | `go install github.com/ar4eve/toolkitbox@latest` |
+| npm | `npm install -g toolkitbox` |
 | Nix flake | `nix profile install github:ar4eve/toolkitbox` |
 | Direct binary | Download the latest binary and `checksums.txt` from Releases, verify, and replace `toolkitbox` |
 | Linux `.deb` / `.rpm` | Download the new package and reinstall (`sudo dpkg -i ...` or `sudo rpm -U ...`) |
@@ -299,7 +310,7 @@ curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install
 
 # Pin a specific release
 curl -fsSL https://github.com/ar4eve/toolkitbox/releases/latest/download/install.sh \
-  | sh -s -- --version v0.10.0
+  | sh -s -- --version v0.10.1
 
 # Go install (Go 1.26.12+)
 go install github.com/ar4eve/toolkitbox@latest

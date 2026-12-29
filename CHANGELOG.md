@@ -8,14 +8,23 @@ release tooling, and test fixtures that do not change user-facing behavior.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-29
+
+### Fixed
+
+- npm Windows platform packages use `toolkitbox-windows-arm64` and
+  `toolkitbox-windows-x64` names, avoiding npm registry spam detection on the
+  `win32` package names. The launcher mapping, release tooling, and publish
+  workflow were updated. Earlier unpublishable `win32` names are not referenced.
+
 ## [0.10.0] - 2026-12-29
 
 ### Added
 
 - npm distribution: release builds a root `toolkitbox` launcher package plus six
   platform packages (`toolkitbox-darwin-arm64`, `toolkitbox-darwin-x64`,
-  `toolkitbox-linux-arm64`, `toolkitbox-linux-x64`, `toolkitbox-win32-arm64`,
-  `toolkitbox-win32-x64`) using `optionalDependencies`, with `npm publish
+  `toolkitbox-linux-arm64`, `toolkitbox-linux-x64`, `toolkitbox-windows-arm64`,
+  `toolkitbox-windows-x64`) using `optionalDependencies`, with `npm publish
   --provenance --access public` when `NPM_TOKEN` is configured.
 - WinGet manifests for `Ar4eve.Toolkitbox` (`portable` x64/arm64 installers) and
   AUR `toolkitbox-bin` PKGBUILD/`.SRCINFO` generated from release checksums;
@@ -459,7 +468,8 @@ release tooling, and test fixtures that do not change user-facing behavior.
 - Comment-preserving writes and refusal behavior for comment-bearing or
   JSON5-normalized configs.
 
-[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/ar4eve/toolkitbox/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.10.1
 [0.10.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.10.0
 [0.9.1]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.9.1
 [0.9.0]: https://github.com/ar4eve/toolkitbox/releases/tag/v0.9.0

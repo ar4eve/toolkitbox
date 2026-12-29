@@ -89,7 +89,7 @@ jobs:
         run: |
           set -eu
           VERSION="${GITHUB_REF_NAME#v}"
-          for pkg in toolkitbox-darwin-arm64 toolkitbox-darwin-x64 toolkitbox-linux-arm64 toolkitbox-linux-x64 toolkitbox-win32-arm64 toolkitbox-win32-x64 toolkitbox; do
+          for pkg in toolkitbox-darwin-arm64 toolkitbox-darwin-x64 toolkitbox-linux-arm64 toolkitbox-linux-x64 toolkitbox-windows-arm64 toolkitbox-windows-x64 toolkitbox; do
             npm publish "/tmp/npm-tarballs/${pkg}-${VERSION}.tgz" --access public --provenance
           done
 

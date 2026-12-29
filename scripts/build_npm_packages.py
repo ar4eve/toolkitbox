@@ -18,8 +18,8 @@ PLATFORMS = {
     "darwin-x64": ("toolkitbox-darwin-x64", "darwin", "x64", "toolkitbox-darwin-amd64", "toolkitbox"),
     "linux-arm64": ("toolkitbox-linux-arm64", "linux", "arm64", "toolkitbox-linux-arm64", "toolkitbox"),
     "linux-x64": ("toolkitbox-linux-x64", "linux", "x64", "toolkitbox-linux-amd64", "toolkitbox"),
-    "win32-arm64": ("toolkitbox-win32-arm64", "win32", "arm64", "toolkitbox-windows-arm64.exe", "toolkitbox.exe"),
-    "win32-x64": ("toolkitbox-win32-x64", "win32", "x64", "toolkitbox-windows-amd64.exe", "toolkitbox.exe"),
+    "win32-arm64": ("toolkitbox-windows-arm64", "win32", "arm64", "toolkitbox-windows-arm64.exe", "toolkitbox.exe"),
+    "win32-x64": ("toolkitbox-windows-x64", "win32", "x64", "toolkitbox-windows-amd64.exe", "toolkitbox.exe"),
 }
 
 ROOT_NAME = "toolkitbox"
@@ -35,8 +35,8 @@ const PACKAGES = {
   'darwin-x64': 'toolkitbox-darwin-x64',
   'linux-arm64': 'toolkitbox-linux-arm64',
   'linux-x64': 'toolkitbox-linux-x64',
-  'win32-arm64': 'toolkitbox-win32-arm64',
-  'win32-x64': 'toolkitbox-win32-x64',
+  'win32-arm64': 'toolkitbox-windows-arm64',
+  'win32-x64': 'toolkitbox-windows-x64',
 };
 
 const key = `${process.platform}-${process.arch}`;
