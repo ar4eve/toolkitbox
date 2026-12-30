@@ -129,7 +129,7 @@ jobs:
               failure|skipped) echo "macOS job ended with $r"; exit 1 ;;
             esac
           done
-          if [ "$BUILD_RESULT" = "cancelled" ] || [ "$TEST_RESULT" = "cancelled" ]; then
+          if [ "$BUILD_RESULT" = "cancelled" ] || [ "$TEST_RESULT" = "cancelled" ] || [ "$BUILD_RESULT" = "abandoned" ] || [ "$TEST_RESULT" = "abandoned" ]; then
             jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" --paginate)
             cancelled_after_start=$(printf '%s' "$jobs" | jq '[.jobs[] | select((.name == "build-macos" or .name == "test-macos") and .conclusion == "cancelled" and .runner_id != 0)] | length')
             cancelled_before_start=$(printf '%s' "$jobs" | jq '[.jobs[] | select((.name == "build-macos" or .name == "test-macos") and .conclusion == "cancelled" and .runner_id == 0)] | length')
